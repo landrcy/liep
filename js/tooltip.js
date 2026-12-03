@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, COLORS, darkenHex } from './config.js?v=14';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=14';
-import { renderTankPreview } from './renderer.js?v=14';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, COLORS, darkenHex } from './config.js?v=15';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=15';
+import { renderTankPreview } from './renderer.js?v=15';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -333,6 +333,12 @@ class LiepTooltip {
       liveDetail = `Spread Tightness: -${Math.round((1 - Math.pow(0.76, val)) * 100)}% spread`;
     } else if (spDef.key === 'shellMass') {
       liveDetail = `Heavy Shell: +${(val * 8.5).toFixed(1)}% size · +${val * 11}% dmg · +${val * 18}% knockback`;
+    } else if (spDef.key === 'splitterCount') {
+      const tankDef = TANKS[player?.classId] || null;
+      const baseSplit = tankDef?.barrels?.find((br) => br.splitBase)?.splitBase || 2;
+      const totalSplit = baseSplit + val;
+      const unit = tankDef?.barrels?.some((br) => br.proj === 'gateShell') ? 'linked nodes' : 'diagonal darts';
+      liveDetail = `Split Output: ${totalSplit} ${unit} per shot (+1/pip · max ${cap})`;
     }
 
     const costTxt = isOc ? 'FREE (Overclock)' : `${SPECIAL_STAT_COST} skill pts / pip`;

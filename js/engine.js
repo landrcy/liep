@@ -6,22 +6,25 @@ import {
   COLORS, TEAM_COLORS, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=14';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=14';
-import { initBotBrain, updateBotAI } from './ai.js?v=14';
-import { sfx } from './audio.js?v=14';
+} from './config.js?v=15';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=15';
+import { initBotBrain, updateBotAI } from './ai.js?v=15';
+import { sfx } from './audio.js?v=15';
 
 let NEXT_ID = 1;
 
 const SMASHER_BLOCKED_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback']);
 const ALL_DRONE_KINDS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion']);
 const REVIVED_DRONE_KINDS = new Set(['necroDrone', 'triDrone', 'pentaDrone', 'octaDrone']);
-const NON_SLOWING_PROJS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion', 'trap', 'vortexOrb']);
+const NON_SLOWING_PROJS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion', 'trap', 'vortexOrb', 'gateNode']);
 const ADMIN_OP_CLASSES = new Set(['admin_hypernova', 'admin_omega_rail', 'arena_closer']);
 const MAX_SHARDS = 340;
 const MAX_PARTICLES = 140;
 const MAX_FX = 130;
 const COARSE_CELL = 480;
+const AREA_SIZE = 960;
+const AREA_MAX_OUTER = 9;
+const AREA_MAX_NEST = 15;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -227,23 +230,33 @@ export class GameEngine {
     this.buildTeamBases();
     if (this.mode.maze) this.buildMazeWalls();
 
-    // Populate initial polygons across the massive 3× arena + central Pentagon Nest
-    for (let i = 0; i < this.mode.maxPolygons; i++) {
-      this.spawnRandomPolygon();
+    // Populate initial polygons in separated-but-close clumps across the arena (capped per area!)
+    let clumpAttempts = 0;
+    while (this.polygons.length < this.mode.maxPolygons - 16 && clumpAttempts < 180) {
+      clumpAttempts++;
+      this.spawnPolygonClump(false);
     }
-    // Guarantee iconic Alpha Pentagons & Octagons in the spacious central Pentagon Nest
+    // Guarantee iconic Alpha Pentagons & Octagons in the central Pentagon Nest (respecting area cap!)
     const nestR = Math.min(this.arenaW, this.arenaH) * 0.12;
-    const alphaCount = this.mode.id === 'sandbox' ? 4 : 14;
+    const alphaCount = this.mode.id === 'sandbox' ? 3 : 8;
     for (let i = 0; i < alphaCount; i++) {
       const ang = (i / alphaCount) * Math.PI * 2 + Math.random() * 0.4;
       const dist = 120 + Math.random() * (nestR * 0.68);
-      this.spawnPolygon('alpha_pentagon', this.arenaW * 0.5 + Math.cos(ang) * dist, this.arenaH * 0.5 + Math.sin(ang) * dist);
+      const ax = this.arenaW * 0.5 + Math.cos(ang) * dist;
+      const ay = this.arenaH * 0.5 + Math.sin(ang) * dist;
+      if (this.countPolysInArea(ax, ay) < this.getAreaLimit(ax, ay)) {
+        this.spawnPolygon('alpha_pentagon', ax, ay, false);
+      }
     }
-    const octaCount = this.mode.id === 'sandbox' ? 4 : 9;
+    const octaCount = this.mode.id === 'sandbox' ? 3 : 6;
     for (let i = 0; i < octaCount; i++) {
       const ang = (i / octaCount) * Math.PI * 2 + Math.random() * 0.5;
       const dist = 150 + Math.random() * (nestR * 0.78);
-      this.spawnPolygon('octagon', this.arenaW * 0.5 + Math.cos(ang) * dist, this.arenaH * 0.5 + Math.sin(ang) * dist);
+      const ox = this.arenaW * 0.5 + Math.cos(ang) * dist;
+      const oy = this.arenaH * 0.5 + Math.sin(ang) * dist;
+      if (this.countPolysInArea(ox, oy) < this.getAreaLimit(ox, oy)) {
+        this.spawnPolygon('octagon', ox, oy, false);
+      }
     }
 
     // Rare chance to seed 1 darker 3D polyhedron deep inside the center Pentagon Nest!
@@ -252,7 +265,11 @@ export class GameEngine {
       const d = 60 + Math.random() * (nestR * 0.42);
       const r3 = Math.random();
       const t3 = r3 < 0.44 ? 'cube3d' : r3 < 0.78 ? 'tetra3d' : 'octa3d';
-      this.spawnPolygon(t3, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d);
+      const x3 = this.arenaW * 0.5 + Math.cos(a) * d;
+      const y3 = this.arenaH * 0.5 + Math.sin(a) * d;
+      if (this.countPolysInArea(x3, y3) < this.getAreaLimit(x3, y3)) {
+        this.spawnPolygon(t3, x3, y3, false);
+      }
     }
 
     // Bots spawn with a realistic mix of Lv 1 rookies & higher-level rivals up to Lv 20, then farm & fight upward!
@@ -729,7 +746,7 @@ export class GameEngine {
     return boss;
   }
 
-  spawnPolygon(type, x, y) {
+  spawnPolygon(type, x, y, fadeIn = false) {
     const def = POLYGON_DEFS[type] || POLYGON_DEFS.square;
     const dim = def.dim || 2;
     const poly = {
@@ -761,10 +778,31 @@ export class GameEngine {
       spinY: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.30),
       spinW: (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.25),
       hitFlash: 0,
-      alpha: 1,
+      alpha: fadeIn ? 0.01 : 1,
     };
     this.polygons.push(poly);
     return poly;
+  }
+
+  getAreaLimit(x, y) {
+    const nestR = Math.min(this.arenaW, this.arenaH) * 0.135;
+    const dx = x - this.arenaW * 0.5;
+    const dy = y - this.arenaH * 0.5;
+    return (dx * dx + dy * dy <= nestR * nestR) ? AREA_MAX_NEST : AREA_MAX_OUTER;
+  }
+
+  countPolysInArea(x, y) {
+    const ax = Math.floor(x / AREA_SIZE);
+    const ay = Math.floor(y / AREA_SIZE);
+    let count = 0;
+    for (let i = 0; i < this.polygons.length; i++) {
+      const p = this.polygons[i];
+      if (p.hp <= 0) continue;
+      if (Math.floor(p.x / AREA_SIZE) === ax && Math.floor(p.y / AREA_SIZE) === ay) {
+        count++;
+      }
+    }
+    return count;
   }
 
   trySpawnRareDimensionalShape() {
@@ -781,7 +819,7 @@ export class GameEngine {
     if (count4d === 0 && Math.random() < 0.032) {
       const a = Math.random() * Math.PI * 2;
       const d = Math.random() * nestR * 0.45;
-      this.spawnPolygon('tesseract4d', this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d);
+      this.spawnPolygon('tesseract4d', this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d, true);
       this.pushToast('ULTRA RARE: A 4D Tesseract has materialized in the center!', 'is-apex');
       return;
     }
@@ -792,36 +830,99 @@ export class GameEngine {
       const d = 40 + Math.random() * nestR * 0.72;
       const r = Math.random();
       const type = r < 0.40 ? 'cube3d' : r < 0.74 ? 'tetra3d' : 'octa3d';
-      const poly = this.spawnPolygon(type, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d);
+      const poly = this.spawnPolygon(type, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d, true);
       this.pushToast(`RARE: A giant ${poly.label} appeared in the center Nest!`);
     }
   }
 
-  spawnRandomPolygon() {
+  spawnPolygonClump(fadeIn = true) {
+    if (this.polygons.length >= this.mode.maxPolygons) return 0;
     const inNest = Math.random() < 0.24;
-    let x, y, type;
-    if (inNest) {
-      const a = Math.random() * Math.PI * 2;
-      const d = Math.sqrt(Math.random()) * Math.min(this.arenaW, this.arenaH) * 0.12;
-      x = this.arenaW * 0.5 + Math.cos(a) * d;
-      y = this.arenaH * 0.5 + Math.sin(a) * d;
-      const roll = Math.random();
-      if (roll < 0.004) type = 'green_pentagon';
-      else if (roll < 0.055) type = 'octagon';
-      else if (roll < 0.13) type = 'hexagon';
-      else type = 'pentagon';
-    } else {
-      x = 90 + Math.random() * (this.arenaW - 180);
-      y = 90 + Math.random() * (this.arenaH - 180);
-      if (this.isInsideWall(x, y, 42)) return;
-      const roll = Math.random();
-      if (roll < 0.0025) type = 'green_square';
-      else if (roll < 0.0038) type = 'green_triangle';
-      else if (roll < 0.54) type = 'square';
-      else if (roll < 0.86) type = 'triangle';
-      else type = 'pentagon';
+    const nestR = Math.min(this.arenaW, this.arenaH) * 0.12;
+    let cx = 0;
+    let cy = 0;
+    let limit = AREA_MAX_OUTER;
+    let areaCount = 0;
+    let found = false;
+
+    for (let attempt = 0; attempt < 9; attempt++) {
+      if (inNest) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * nestR;
+        cx = this.arenaW * 0.5 + Math.cos(a) * d;
+        cy = this.arenaH * 0.5 + Math.sin(a) * d;
+      } else {
+        cx = 135 + Math.random() * (this.arenaW - 270);
+        cy = 135 + Math.random() * (this.arenaH - 270);
+        if (this.isInsideWall(cx, cy, 78)) continue;
+      }
+      limit = this.getAreaLimit(cx, cy);
+      areaCount = this.countPolysInArea(cx, cy);
+      if (areaCount >= limit) continue;
+
+      // Prefer clump centers clearly separated from neighboring clumps on the first 6 attempts
+      if (attempt < 6) {
+        const minSep = inNest ? 145 : 225;
+        const minSep2 = minSep * minSep;
+        let tooClose = false;
+        for (let i = 0; i < this.polygons.length; i++) {
+          const p = this.polygons[i];
+          const dx = p.x - cx;
+          const dy = p.y - cy;
+          if (dx * dx + dy * dy < minSep2) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+      }
+
+      found = true;
+      break;
     }
-    this.spawnPolygon(type, x, y);
+
+    if (!found) return 0;
+
+    const slotsLeft = Math.min(limit - areaCount, this.mode.maxPolygons - this.polygons.length);
+    if (slotsLeft <= 0) return 0;
+    const desired = Math.min(slotsLeft, 3 + Math.floor(Math.random() * 3)); // 3-5 close shapes per clump!
+
+    // Choose a cohesive theme per clump so each clump looks natural & distinct
+    const clumpRoll = Math.random();
+    const baseAngle = Math.random() * Math.PI * 2;
+    let spawned = 0;
+
+    for (let i = 0; i < desired; i++) {
+      let type;
+      if (inNest) {
+        const roll = Math.random();
+        if (roll < 0.004) type = 'green_pentagon';
+        else if (roll < 0.055) type = 'octagon';
+        else if (roll < 0.14) type = 'hexagon';
+        else type = 'pentagon';
+      } else {
+        const roll = Math.random();
+        if (roll < 0.0025) type = 'green_square';
+        else if (roll < 0.0038) type = 'green_triangle';
+        else if (clumpRoll < 0.52) type = roll < 0.78 ? 'square' : 'triangle';
+        else if (clumpRoll < 0.84) type = roll < 0.72 ? 'triangle' : 'square';
+        else type = roll < 0.62 ? 'pentagon' : 'triangle';
+      }
+
+      const ang = baseAngle + (i / desired) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+      const dist = i === 0 ? Math.random() * 20 : (40 + Math.random() * 68);
+      const px = clamp(cx + Math.cos(ang) * dist, 55, this.arenaW - 55);
+      const py = clamp(cy + Math.sin(ang) * dist, 55, this.arenaH - 55);
+      if (this.isInsideWall(px, py, 34)) continue;
+      if (this.countPolysInArea(px, py) >= this.getAreaLimit(px, py)) continue;
+      this.spawnPolygon(type, px, py, fadeIn);
+      spawned++;
+    }
+    return spawned;
+  }
+
+  spawnRandomPolygon(fadeIn = true) {
+    return this.spawnPolygonClump(fadeIn);
   }
 
   grantXp(tank, amount) {
@@ -871,8 +972,11 @@ export class GameEngine {
   }
 
   getSpecialCap(tank) {
-    if (tank === this.player && this.admin.overclock) return 8;
-    return SPECIAL_STAT_MAX;
+    const defMax = SPECIAL_STAT_DEFS[tank?.specialKey]?.maxLevel || SPECIAL_STAT_MAX;
+    if (tank === this.player && this.admin.overclock) {
+      return defMax < SPECIAL_STAT_MAX ? defMax : 8;
+    }
+    return defMax;
   }
 
   getSpecialLevel(tank, key) {
@@ -966,7 +1070,9 @@ export class GameEngine {
         this.player.stats[s.key] = effCap;
       }
     }
-    this.player.specialLevel = this.player.specialKey ? (cap >= 15 ? 8 : SPECIAL_STAT_MAX) : 0;
+    const defMax = SPECIAL_STAT_DEFS[this.player.specialKey]?.maxLevel || SPECIAL_STAT_MAX;
+    const spCap = cap >= 15 ? (defMax < SPECIAL_STAT_MAX ? defMax : 8) : defMax;
+    this.player.specialLevel = this.player.specialKey ? spCap : 0;
     this.player.skillPoints = 0;
     this.recalcTankStats(this.player, true);
     if (this.onHudDirty) this.onHudDirty();
@@ -1099,6 +1205,7 @@ export class GameEngine {
     const spCluster = this.getSpecialLevel(tank, 'clusterYield');
     const spElectric = this.getSpecialLevel(tank, 'electricRange');
     const spThrust = this.getSpecialLevel(tank, 'thrusterBoost');
+    const spSplit = this.getSpecialLevel(tank, 'splitterCount');
 
     const effSpread = barrel.spread * Math.pow(0.76, spSpread);
     const angle = tank.angle + barrel.angle + (Math.random() - 0.5) * effSpread;
@@ -1185,6 +1292,8 @@ export class GameEngine {
       teslaArc: 1.85,
       boomerang: 3.6 * (1 + spBlade * 0.16),
       clusterBomb: 1.65,
+      splitShell: (barrel.splitDelay || 2.0) + 0.08,
+      gateShell: (barrel.splitDelay || 0.08) + 0.04,
       vortexOrb: tank.isBoss ? 2.15 : 3.8,
       missile: 2.6,
       trap: 10.5 * (1 + spTrap * 0.22),
@@ -1220,6 +1329,8 @@ export class GameEngine {
       alpha: 1,
       clusterCount: (barrel.clusterCount || 6) + spCluster,
       clusterBonus: 1 + spCluster * 0.09,
+      splitDelay: barrel.splitDelay || (barrel.proj === 'gateShell' ? 0.08 : 2.0),
+      splitCount: (barrel.splitBase || 2) + spSplit,
       chainCount: (barrel.chainCount || 2) + Math.floor((spElectric + 1) / 2),
       chainRange: baseRange + spElectric * 48,
       vortexPull: (barrel.vortexPull || 1.0) * (1 + spVortex * 0.26),
@@ -1495,6 +1606,186 @@ export class GameEngine {
     }
   }
 
+  splitStratagierShell(proj) {
+    if (!proj || proj._splitDone) return;
+    proj._splitDone = true;
+    const count = Math.max(2, proj.splitCount || 2);
+    const curSpd = Math.hypot(proj.vx, proj.vy);
+    const baseAngle = curSpd > 10 ? Math.atan2(proj.vy, proj.vx) : proj.angle;
+    const dartSpd = clamp(Math.max(curSpd * 1.42, 430), 380, 960);
+    const maxDeg = count === 2 ? 34 : Math.min(52, 26 + count * 5);
+    const maxRad = (maxDeg * Math.PI) / 180;
+    const dartRadius = clamp(proj.radius * 0.46, 6.2, 13.5);
+
+    this.spawnRingFx(proj.x, proj.y, proj.radius * 0.7, proj.radius * 2.4, proj.accent || '#38f2c2');
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
+      const ang = baseAngle + t * maxRad;
+      this.projectiles.push({
+        id: NEXT_ID++,
+        kind: 'splitDart',
+        ownerId: proj.ownerId,
+        ownerName: proj.ownerName,
+        team: proj.team,
+        color: proj.color,
+        accent: proj.accent || '#38f2c2',
+        x: proj.x + Math.cos(ang) * proj.radius * 0.55,
+        y: proj.y + Math.sin(ang) * proj.radius * 0.55,
+        vx: Math.cos(ang) * dartSpd,
+        vy: Math.sin(ang) * dartSpd,
+        angle: ang,
+        radius: dartRadius,
+        hp: proj.maxHp * 0.62,
+        maxHp: proj.maxHp * 0.62,
+        dmg: proj.dmg * 0.68,
+        kbPower: (proj.kbPower || 1) * 0.72,
+        life: 1.45,
+        maxLife: 1.45,
+        alpha: 1,
+        age: 0,
+      });
+    }
+  }
+
+  splitElectricGateShell(proj) {
+    if (!proj || proj._splitDone) return;
+    proj._splitDone = true;
+    const count = Math.max(2, proj.splitCount || 2);
+    const curSpd = Math.hypot(proj.vx, proj.vy);
+    const baseAngle = curSpd > 10 ? Math.atan2(proj.vy, proj.vx) : proj.angle;
+    const nodeSpd = clamp(Math.max(curSpd * 1.12, 470), 420, 880);
+    const maxDeg = count === 2 ? 38 : Math.min(58, 28 + count * 6);
+    const maxRad = (maxDeg * Math.PI) / 180;
+    const nodeRadius = clamp(proj.radius * 0.52, 7.5, 14.5);
+    const shotAge = proj.age || 0.08;
+    const gateStopAt = 0.50;
+    const gateFlashEnd = 0.92; // 0.42s bright warning flash after stopping at 0.50s
+    const gateZapEnd = 2.92;   // 2.00s active electric gate zap, then disappears!
+
+    this.spawnRingFx(proj.x, proj.y, proj.radius * 0.5, proj.radius * 1.85, proj.accent || '#38bdf8');
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
+      const ang = baseAngle + t * maxRad;
+      this.projectiles.push({
+        id: NEXT_ID++,
+        kind: 'gateNode',
+        ownerId: proj.ownerId,
+        ownerName: proj.ownerName,
+        team: proj.team,
+        color: proj.color,
+        accent: proj.accent || '#38bdf8',
+        x: proj.x + Math.cos(ang) * proj.radius * 0.45,
+        y: proj.y + Math.sin(ang) * proj.radius * 0.45,
+        vx: Math.cos(ang) * nodeSpd,
+        vy: Math.sin(ang) * nodeSpd,
+        angle: ang,
+        radius: nodeRadius,
+        hp: proj.maxHp * 1.15,
+        maxHp: proj.maxHp * 1.15,
+        dmg: proj.dmg * 0.72,
+        kbPower: (proj.kbPower || 1) * 0.55,
+        life: gateZapEnd - shotAge + 0.05,
+        maxLife: gateZapEnd,
+        shotAge,
+        gateStopAt,
+        gateFlashEnd,
+        gateZapEnd,
+        gateState: 'fly',
+        flashProgress: 0,
+        zapProgress: 0,
+        partnerId: null,
+        _partner: null,
+        hitCooldowns: new Map(),
+        zapHitCooldowns: new Map(),
+        alpha: 1,
+        age: 0,
+      });
+    }
+  }
+
+  updateElectricGates(dt, ownerMap) {
+    const nodes = [];
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const p = this.projectiles[i];
+      if (p.kind === 'gateNode' && p.life > 0 && p.hp > 0) {
+        p.partnerId = null;
+        p._partner = null;
+        nodes.push(p);
+      }
+    }
+    if (nodes.length < 2) return;
+
+    const maxLinkD2 = 560 * 560;
+    // Connect each Electric Gate node to its 1 closest active partner from the same owner
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      let best = null;
+      let bestD2 = maxLinkD2;
+      for (let j = 0; j < nodes.length; j++) {
+        if (i === j) continue;
+        const b = nodes[j];
+        if (b.ownerId !== a.ownerId) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = b;
+        }
+      }
+      if (best) {
+        a.partnerId = best.id;
+        a._partner = best;
+      }
+    }
+
+    // Apply continuous lethal electric gate beam damage for active zapping pairs!
+    const beamPad = 12;
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      const b = a._partner;
+      if (!b || a.gateState !== 'zap' || b.gateState !== 'zap') continue;
+      // Avoid double-damaging mutual pairs (process once per unordered pair, while keeping asymmetric 1-way links!)
+      if (b._partner === a && a.id > b.id) continue;
+
+      const owner = ownerMap.get(a.ownerId) || null;
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+      const halfLen = Math.hypot(b.x - a.x, b.y - a.y) * 0.5;
+
+      this.forEachNear('tanks', mx, my, halfLen + 74, (t) => {
+        if (!t.alive || t.id === a.ownerId) return;
+        if (a.team && t.team && a.team === t.team) return;
+        if (this.pointToSegmentDist(t.x, t.y, a.x, a.y, b.x, b.y) <= t.radius + beamPad) {
+          const cdKey = `t:${t.id}`;
+          if (!a.zapHitCooldowns.has(cdKey)) {
+            a.zapHitCooldowns.set(cdKey, 0.11);
+            this.damageTank(t, a.dmg * 0.30, owner, a.ownerName);
+          }
+        }
+      });
+
+      this.forEachNear('polys', mx, my, halfLen + 88, (poly) => {
+        if (poly.hp <= 0 || poly.alpha < 0.25) return;
+        if (this.pointToSegmentDist(poly.x, poly.y, a.x, a.y, b.x, b.y) <= poly.radius + beamPad) {
+          const cdKey = `p:${poly.id}`;
+          if (!a.zapHitCooldowns.has(cdKey)) {
+            a.zapHitCooldowns.set(cdKey, 0.11);
+            this.damagePolygon(poly, a.dmg * 0.42, owner);
+          }
+        }
+      });
+
+      this.forEachNear('projs', mx, my, halfLen + 42, (ep) => {
+        if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === a.ownerId || ep.kind === 'gateNode') return;
+        if (a.team && ep.team && a.team === ep.team) return;
+        if (this.pointToSegmentDist(ep.x, ep.y, a.x, a.y, b.x, b.y) <= ep.radius + beamPad) {
+          ep.hp -= a.dmg * 2.4 * dt;
+        }
+      });
+    }
+  }
+
   spawnRingFx(x, y, r0, r1, color) {
     if (this.fx.length >= MAX_FX || !this.isNearCamera(x, y, 300)) return;
     this.fx.push({ type: 'ring', x, y, r0, r1, color, life: 0.28, maxLife: 0.28 });
@@ -1597,8 +1888,7 @@ export class GameEngine {
     }
 
     const baseAng0 = (poly.angle || 0) + Math.random() * Math.PI * 2;
-    const isBig = poly.radius >= 42 || poly.shiny || (poly.dim && poly.dim >= 3);
-    const life = isBig ? 36 : 22;
+    const life = 5.0; // Broken block shards despawn after 5 seconds!
 
     for (let i = 0; i < count; i++) {
       const frac = weights[i] / (wSum / count); // ~0.65..1.45
@@ -1658,6 +1948,7 @@ export class GameEngine {
 
       this.shards.push({
         id: NEXT_ID++,
+        kind: 'shard',
         x: clamp(poly.x + Math.cos(dirA) * spawnDist, r + 8, this.arenaW - r - 8),
         y: clamp(poly.y + Math.sin(dirA) * spawnDist, r + 8, this.arenaH - r - 8),
         vx: Math.cos(dirA) * burstSpd + (poly.vx || 0) * 0.35,
@@ -1679,11 +1970,113 @@ export class GameEngine {
       });
     }
 
-    // Keep shard count bounded for silky 60fps (evict oldest low-XP slivers first!)
+    // Keep shard count bounded for silky 60fps (never evict tank XP cannons before small block slivers!)
     while (this.shards.length > MAX_SHARDS) {
-      let dropIdx = this.shards.findIndex((s) => s.xp <= 30);
+      let dropIdx = this.shards.findIndex((s) => s.kind !== 'cannon' && s.xp <= 30);
+      if (dropIdx < 0) dropIdx = this.shards.findIndex((s) => s.kind !== 'cannon');
       if (dropIdx < 0) dropIdx = 0;
       this.shards.splice(dropIdx, 1);
+    }
+  }
+
+  spawnTankCannonDrops(victim, totalXp) {
+    const def = TANKS[victim.classId] || TANKS.tank;
+    const rawBarrels = (def.barrels || []).filter((br) => !br.decorative);
+    const pieces = [];
+
+    if (rawBarrels.length > 0) {
+      // Launch up to 12 of the dying tank's actual cannons flying off radially!
+      const maxDrops = Math.min(rawBarrels.length, 12);
+      const step = rawBarrels.length / maxDrops;
+      for (let i = 0; i < maxDrops; i++) {
+        const br = rawBarrels[Math.floor(i * step)];
+        const worldAng = victim.angle + (br.angle || 0);
+        const cosA = Math.cos(worldAng);
+        const sinA = Math.sin(worldAng);
+        const offX = ((br.offsetX || 0) + (br.length || 1.85) * 0.55) * victim.radius;
+        const offY = (br.offsetY || 0) * victim.radius;
+        pieces.push({
+          x: victim.x + cosA * offX - sinA * offY,
+          y: victim.y + sinA * offX + cosA * offY,
+          worldAng,
+          cannonShape: br.shape || 'normal',
+          cannonLen: clamp((br.length || 1.85) * victim.radius, 18, 68),
+          cannonWid: clamp((br.width || 0.84) * victim.radius, 11, 40),
+          accent: br.accent || null,
+        });
+      }
+    } else if (def.turrets && def.turrets.length > 0) {
+      // Auto-turret tanks launch their turret cannons!
+      const maxDrops = Math.min(def.turrets.length, 8);
+      for (let i = 0; i < maxDrops; i++) {
+        const tur = def.turrets[i];
+        const worldAng = victim.angle + (tur.offsetAngle || 0);
+        const dist = (tur.offsetR || 0.7) * victim.radius;
+        pieces.push({
+          x: victim.x + Math.cos(worldAng) * dist,
+          y: victim.y + Math.sin(worldAng) * dist,
+          worldAng,
+          cannonShape: 'normal',
+          cannonLen: clamp(victim.radius * 1.15, 20, 46),
+          cannonWid: clamp(victim.radius * 0.48, 11, 24),
+          accent: null,
+        });
+      }
+    } else {
+      // Barrel-less melee/Smasher hulls shatter & launch 4 armored hull plates for their kill XP!
+      for (let i = 0; i < 4; i++) {
+        const worldAng = victim.angle + (i / 4) * Math.PI * 2 + Math.PI * 0.25;
+        pieces.push({
+          x: victim.x + Math.cos(worldAng) * victim.radius * 0.7,
+          y: victim.y + Math.sin(worldAng) * victim.radius * 0.7,
+          worldAng,
+          cannonShape: 'plate',
+          cannonLen: clamp(victim.radius * 1.15, 20, 48),
+          cannonWid: clamp(victim.radius * 0.62, 13, 28),
+          accent: null,
+        });
+      }
+    }
+
+    const count = pieces.length;
+    const total = Math.max(count, Math.round(totalXp || 120));
+    const baseXp = Math.floor(total / count);
+    const remXp = total - baseXp * count;
+    const life = 10.0;
+
+    for (let i = 0; i < count; i++) {
+      const pc = pieces[i];
+      const scatter = (Math.random() - 0.5) * 0.42;
+      const launchAng = pc.worldAng + scatter;
+      const launchSpd = 175 + Math.random() * 145;
+      const r = clamp(Math.max(pc.cannonLen, pc.cannonWid) * 0.36, 12, 28);
+      this.shards.push({
+        id: NEXT_ID++,
+        kind: 'cannon',
+        cannonShape: pc.cannonShape,
+        cannonLen: pc.cannonLen,
+        cannonWid: pc.cannonWid,
+        accent: pc.accent,
+        ownerColor: victim.color,
+        x: clamp(pc.x, r + 10, this.arenaW - r - 10),
+        y: clamp(pc.y, r + 10, this.arenaH - r - 10),
+        vx: Math.cos(launchAng) * launchSpd + (victim.vx || 0) * 0.32,
+        vy: Math.sin(launchAng) * launchSpd + (victim.vy || 0) * 0.32,
+        angle: pc.worldAng,
+        vAngle: (Math.random() < 0.5 ? -1 : 1) * (4.4 + Math.random() * 5.2),
+        radius: r,
+        xp: baseXp + (i < remXp ? 1 : 0),
+        color: COLORS.barrel,
+        shiny: !!victim.isBoss,
+        dim: 2,
+        verts: null,
+        crack: null,
+        phase: Math.random() * Math.PI * 2,
+        pickupDelay: 0.28,
+        life,
+        maxLife: life,
+        collected: false,
+      });
     }
   }
 
@@ -1782,13 +2175,20 @@ export class GameEngine {
       this.spawnRingFx(victim.x, victim.y, victim.radius, victim.radius * 3.0, victim.color);
       this.removeTankEntities(victim.id);
 
+      // Launch the dying tank's cannons off — players & bots pick them up for the kill XP!
       const xpReward = victim.isBoss ? 30000 : Math.min(24000, Math.round(120 + victim.score * 0.45));
+      this.spawnTankCannonDrops(victim, xpReward);
+
       if (attackerTank && attackerTank.alive && attackerTank !== victim) {
         attackerTank.kills++;
-        this.grantXp(attackerTank, xpReward);
         if (attackerTank === this.player) {
           sfx.playPop(true);
-          this.pushToast(victim.isBoss ? `BOSS SLAIN: ${victim.name}! (+30,000 XP)` : `You destroyed ${victim.name}!`, victim.isBoss ? 'is-apex' : '');
+          this.pushToast(
+            victim.isBoss
+              ? `BOSS SLAIN: ${victim.name}! Collect its launched cannons (+30,000 XP)!`
+              : `Destroyed ${victim.name}! Pick up their launched cannons for +${xpReward.toLocaleString()} XP!`,
+            victim.isBoss ? 'is-apex' : ''
+          );
         } else if (victim.isBoss) {
           this.pushToast(`${attackerTank.name} defeated ${victim.name}!`, 'is-boss');
         }
@@ -1824,28 +2224,31 @@ export class GameEngine {
     // Update world mouse coordinates
     this.updateMouseWorld();
 
-    // 1. Maintain Polygons (dt-independent rate), Nest Crashers, Rare 3D/4D Shapes, Bots, and Bosses
+    // 1. Maintain Polygons in fading-in separated clumps (>50% calmer refill, per-area capped!), Nest Crashers, Rare 3D/4D Shapes, Bots & Bosses
     this.polySpawnTimer += dt;
-    const polyInterval = 0.014;
-    let spawnedPolys = 0;
-    while (this.polySpawnTimer >= polyInterval && spawnedPolys < 6) {
+    const polyInterval = 0.95;
+    if (this.polySpawnTimer >= polyInterval) {
       this.polySpawnTimer -= polyInterval;
       if (this.polygons.length < this.mode.maxPolygons) {
-        this.spawnRandomPolygon();
+        this.spawnPolygonClump(true);
       }
-      spawnedPolys++;
     }
-    if (this.polySpawnTimer > 0.1) this.polySpawnTimer = 0;
+    if (this.polySpawnTimer > 2.0) this.polySpawnTimer = 0;
 
     this.crasherTimer -= dt;
     if (this.crasherTimer <= 0) {
-      this.crasherTimer = 1.9;
-      const crashers = this.polygons.filter((p) => p.isCrasher).length;
-      if (crashers < 26) {
+      this.crasherTimer = 3.8;
+      let crashers = 0;
+      for (let i = 0; i < this.polygons.length; i++) if (this.polygons[i].isCrasher) crashers++;
+      if (crashers < 14 && this.polygons.length < this.mode.maxPolygons) {
         const nestR = Math.min(this.arenaW, this.arenaH) * 0.11;
         const a = Math.random() * Math.PI * 2;
         const d = 80 + Math.random() * nestR;
-        this.spawnPolygon(Math.random() < 0.28 ? 'big_crasher' : 'crasher', this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d);
+        const cx = this.arenaW * 0.5 + Math.cos(a) * d;
+        const cy = this.arenaH * 0.5 + Math.sin(a) * d;
+        if (this.countPolysInArea(cx, cy) < this.getAreaLimit(cx, cy)) {
+          this.spawnPolygon(Math.random() < 0.28 ? 'big_crasher' : 'crasher', cx, cy, true);
+        }
       }
     }
 
@@ -2065,7 +2468,7 @@ export class GameEngine {
       const wantsFire = tank.input.fire || (isMe && this.autoFire);
       const specialReloadMult = Math.pow(1.0695, this.getSpecialLevel(tank, 'shellMass'))
         * Math.pow(1.058, this.getSpecialLevel(tank, 'clusterYield'))
-        * Math.pow(1.052, this.getSpecialLevel(tank, 'railPierce'))
+        * Math.pow(1.052, this.getSpecialLevel(tank, 'railPierce') + this.getSpecialLevel(tank, 'splitterCount'))
         * Math.pow(1.047, this.getSpecialLevel(tank, 'electricRange'))
         * Math.pow(1.042, this.getSpecialLevel(tank, 'vortexPull') + this.getSpecialLevel(tank, 'bladeArc') + this.getSpecialLevel(tank, 'trapLife'))
         * Math.pow(1.036, this.getSpecialLevel(tank, 'prismPierce'));
@@ -2119,10 +2522,11 @@ export class GameEngine {
       }
     }
 
-    // 3. Update Polygons & Nest Crashers
+    // 3. Update Polygons & Nest Crashers (with smooth spawn fade-in!)
     const crashDrag = Math.pow(0.92, dt * 60);
     const polyDrag = Math.pow(0.96, dt * 60);
     for (const poly of this.polygons) {
+      if (poly.alpha < 1) poly.alpha = Math.min(1, poly.alpha + dt * 1.35);
       if (poly.hitFlash > 0) poly.hitFlash = Math.max(0, poly.hitFlash - dt);
       if (poly.isCrasher) {
         // Pink Crashers chase any nearby tank inside or near the Pentagon Nest!
@@ -2157,7 +2561,7 @@ export class GameEngine {
       this.resolveCircleWalls(poly);
     }
 
-    // 3B. Update Broken XP Shards (jagged fractured pieces that tanks pick up for XP!)
+    // 3B. Update Broken XP Shards & Launched Tank Cannons (collectible XP drops!)
     if (this.shards.length) {
       const shardDrag = Math.pow(0.92, dt * 60);
       const shardSpinDrag = Math.pow(0.955, dt * 60);
@@ -2181,7 +2585,7 @@ export class GameEngine {
 
           for (const t of this.tanks) {
             if (!t.alive || t.isBoss) continue;
-            const pullR = t.radius * 2.35 + sh.radius + 54;
+            const pullR = t.radius * 2.35 + sh.radius + (sh.kind === 'cannon' ? 68 : 54);
             const dx = t.x - sh.x;
             const dy = t.y - sh.y;
             const d2 = dx * dx + dy * dy;
@@ -2199,9 +2603,10 @@ export class GameEngine {
             const collectR = nearestTank.radius + sh.radius + 8;
             if (nearestDist <= collectR) {
               this.grantXp(nearestTank, sh.xp);
-              this.spawnRingFx(sh.x, sh.y, sh.radius * 0.4, sh.radius * 1.9, lightenHex(sh.color, 0.48));
+              const popCol = sh.kind === 'cannon' ? lightenHex(sh.ownerColor || sh.color, 0.45) : lightenHex(sh.color, 0.48);
+              this.spawnRingFx(sh.x, sh.y, sh.radius * 0.4, sh.radius * 1.9, popCol);
               if (nearestTank === this.player) {
-                sfx.playPickup(sh.xp >= 150);
+                sfx.playPickup(sh.xp >= 150 || sh.kind === 'cannon');
               }
               sh.collected = true;
               anyRemoved = true;
@@ -2227,7 +2632,7 @@ export class GameEngine {
           }
         }
         sh.vAngle *= shardSpinDrag;
-        // Subtle idle drift-wobble spin so broken pieces feel gently alive on the floor
+        // Subtle idle drift-wobble spin so broken pieces & detached cannons feel alive on the floor
         sh.angle += (sh.vAngle + Math.sin(this.simTime * 1.6 + sh.phase) * 0.14) * dt;
         sh.x = clamp(sh.x + sh.vx * dt, sh.radius + 6, this.arenaW - sh.radius - 6);
         sh.y = clamp(sh.y + sh.vy * dt, sh.radius + 6, this.arenaH - sh.radius - 6);
@@ -2239,14 +2644,16 @@ export class GameEngine {
       }
     }
 
-    // 4. Update Projectiles (Drones, Revived Triangles/Pentagons/Octagons, Minions, Traps, Missiles, Vortexes, Boomerangs, Bullets)
+    // 4. Update Projectiles (Drones, Revived Shapes, Minions, Traps, Missiles, Vortexes, Boomerangs, Splitters, Electric Gates, Bullets)
     const ownerMap = this.tankById;
     const trapDrag = Math.pow(0.88, dt * 60);
     const vortexDrag = Math.pow(0.975, dt * 60);
     const clusterDrag = Math.pow(0.985, dt * 60);
     const bulletDrag = Math.pow(0.992, dt * 60);
+    const projCount = this.projectiles.length;
 
-    for (const p of this.projectiles) {
+    for (let pi = 0; pi < projCount; pi++) {
+      const p = this.projectiles[pi];
       p.age += dt;
       p.life -= dt;
       if (p.hitCooldowns) {
@@ -2259,6 +2666,12 @@ export class GameEngine {
         for (const [k, v] of p.tankHitCooldowns.entries()) {
           if (v - dt <= 0) p.tankHitCooldowns.delete(k);
           else p.tankHitCooldowns.set(k, v - dt);
+        }
+      }
+      if (p.zapHitCooldowns) {
+        for (const [k, v] of p.zapHitCooldowns.entries()) {
+          if (v - dt <= 0) p.zapHitCooldowns.delete(k);
+          else p.zapHitCooldowns.set(k, v - dt);
         }
       }
 
@@ -2448,6 +2861,55 @@ export class GameEngine {
         p.vx *= clusterDrag;
         p.vy *= clusterDrag;
         if (p.life <= 0) this.detonateCluster(p);
+      } else if (p.kind === 'splitShell') {
+        // Stratagier / Grand Stratagier large shell: flies cleanly, then splits at 2.0s into pointy diagonal darts!
+        p.vx *= bulletDrag;
+        p.vy *= bulletDrag;
+        if (Math.hypot(p.vx, p.vy) > 10) p.angle = Math.atan2(p.vy, p.vx);
+        if (p.age >= (p.splitDelay || 2.0) || p.life <= 0) {
+          this.splitStratagierShell(p);
+          p.life = 0;
+          p._caught = true;
+          continue;
+        }
+      } else if (p.kind === 'splitDart') {
+        p.vx *= bulletDrag;
+        p.vy *= bulletDrag;
+        if (Math.hypot(p.vx, p.vy) > 10) p.angle = Math.atan2(p.vy, p.vx);
+      } else if (p.kind === 'gateShell') {
+        // Electric Gate launcher carrier: splits quickly into 2 (+1/pip) linked Electric Gate node bullets!
+        p.vx *= bulletDrag;
+        p.vy *= bulletDrag;
+        if (p.age >= (p.splitDelay || 0.08) || p.life <= 0) {
+          this.splitElectricGateShell(p);
+          p.life = 0;
+          p._caught = true;
+          continue;
+        }
+      } else if (p.kind === 'gateNode') {
+        // Electric Gate node: flies 0.50s from shot -> stops -> flashes 0.42s -> zaps closest partner 2.0s -> vanishes!
+        p.shotAge = (p.shotAge || 0) + dt;
+        if (p.shotAge < (p.gateStopAt || 0.50)) {
+          p.gateState = 'fly';
+          p.vx *= bulletDrag;
+          p.vy *= bulletDrag;
+          if (Math.hypot(p.vx, p.vy) > 10) p.angle = Math.atan2(p.vy, p.vx);
+        } else if (p.shotAge < (p.gateFlashEnd || 0.92)) {
+          p.gateState = 'flash';
+          p.vx = 0;
+          p.vy = 0;
+          p.flashProgress = (p.shotAge - (p.gateStopAt || 0.50)) / Math.max(0.01, (p.gateFlashEnd || 0.92) - (p.gateStopAt || 0.50));
+        } else if (p.shotAge < (p.gateZapEnd || 2.92)) {
+          p.gateState = 'zap';
+          p.vx = 0;
+          p.vy = 0;
+          p.zapProgress = (p.shotAge - (p.gateFlashEnd || 0.92)) / Math.max(0.01, (p.gateZapEnd || 2.92) - (p.gateFlashEnd || 0.92));
+        } else {
+          this.spawnRingFx(p.x, p.y, p.radius * 0.5, p.radius * 2.1, p.accent || '#38bdf8');
+          p.life = 0;
+          p._caught = true;
+          continue;
+        }
       } else {
         // Classic subtle bullet drag
         p.vx *= bulletDrag;
@@ -2458,7 +2920,7 @@ export class GameEngine {
       p.y += p.vy * dt;
 
       // Arena bounds & Maze wall handling
-      const staysInBounds = p.kind === 'trap' || (ALL_DRONE_KINDS.has(p.kind) && p.kind !== 'swarm');
+      const staysInBounds = p.kind === 'trap' || p.kind === 'gateNode' || (ALL_DRONE_KINDS.has(p.kind) && p.kind !== 'swarm');
       if (p.x < 0 || p.x > this.arenaW || p.y < 0 || p.y > this.arenaH) {
         if (staysInBounds) {
           p.x = clamp(p.x, p.radius, this.arenaW - p.radius);
@@ -2490,10 +2952,13 @@ export class GameEngine {
       }
 
       // Smooth fade-out right before expiration
-      if (p.life < 0.25 && p.maxLife < 500) {
+      if (p.life < 0.25 && p.maxLife < 500 && p.kind !== 'splitShell' && p.kind !== 'gateShell') {
         p.alpha = Math.max(0, p.life / 0.25);
       }
     }
+
+    // 4B. Link every Electric Gate node to its 1 closest partner & apply lethal 2-second electric gate zaps!
+    this.updateElectricGates(dt, ownerMap);
 
     // 5. Spatial-Hash Collisions (Authentic Diep.io Penetration vs Body Damage clashing!)
     this.handleCollisions(dt, ownerMap);
@@ -2592,7 +3057,7 @@ export class GameEngine {
         if (p.hp <= 0 || p.life <= 0) continue;
         const owner = ownerMap.get(p.ownerId);
         for (const poly of bucket.polys) {
-          if (poly.hp <= 0) continue;
+          if (poly.hp <= 0 || poly.alpha < 0.25) continue;
           const pk = pairKey(p, poly);
           if (checkedPairs.has(pk)) continue;
           const dx = poly.x - p.x;
@@ -2607,7 +3072,8 @@ export class GameEngine {
             this.damagePolygon(poly, dealt, owner);
             if (p.kind !== 'vortexOrb') {
               const railDrain = 0.35 * Math.pow(0.88, p.railBonus || 0);
-              p.hp -= poly.bodyDmg * (p.kind === 'railSlug' ? railDrain : 0.85);
+              const drainMult = p.kind === 'railSlug' ? railDrain : p.kind === 'gateNode' ? 0.16 : 0.85;
+              p.hp -= poly.bodyDmg * drainMult;
             }
             if (p.hitCooldowns) p.hitCooldowns.set(poly.id, p.kind === 'vortexOrb' ? 0.14 : 0.22);
 
@@ -2658,7 +3124,7 @@ export class GameEngine {
               const sr = p.radius + sh.radius;
               if (sdx * sdx + sdy * sdy <= sr * sr) {
                 p.hp -= 18 + t.stats.bodyDmg * 4.6;
-                if (p.hp > 0) {
+                if (p.hp > 0 && !(p.kind === 'gateNode' && p.gateState !== 'fly')) {
                   const sd = Math.hypot(sdx, sdy) || 1;
                   p.vx = (sdx / sd) * Math.hypot(p.vx, p.vy) * 0.7;
                   p.vy = (sdy / sd) * Math.hypot(p.vx, p.vy) * 0.7;
@@ -2684,7 +3150,8 @@ export class GameEngine {
             this.damageTank(t, dealt, owner, p.ownerName);
             if (p.kind !== 'vortexOrb') {
               const railDrain = 0.42 * Math.pow(0.88, p.railBonus || 0);
-              p.hp -= t.bodyDmg * (p.kind === 'railSlug' ? railDrain : 0.72);
+              const drainMult = p.kind === 'railSlug' ? railDrain : p.kind === 'gateNode' ? 0.35 : 0.72;
+              p.hp -= t.bodyDmg * drainMult;
             }
             if (!p.tankHitCooldowns) p.tankHitCooldowns = new Map();
             const tankHitCd = p.kind === 'vortexOrb' ? 0.14 : ALL_DRONE_KINDS.has(p.kind) ? 0.18 : 0.30;
@@ -2746,14 +3213,18 @@ export class GameEngine {
             p.hp -= d2;
             p2.hp -= d1;
 
-            // Bullet-vs-bullet knockback push!
+            // Bullet-vs-bullet knockback push (stationary Electric Gate pylons hold position!)
             const d = Math.hypot(dx, dy) || 1;
             const nx = dx / d;
             const ny = dy / d;
-            p2.vx += nx * 64 * (p.kbPower || 1);
-            p2.vy += ny * 64 * (p.kbPower || 1);
-            p.vx -= nx * 64 * (p2.kbPower || 1);
-            p.vy -= ny * 64 * (p2.kbPower || 1);
+            if (!(p2.kind === 'gateNode' && p2.gateState !== 'fly')) {
+              p2.vx += nx * 64 * (p.kbPower || 1);
+              p2.vy += ny * 64 * (p.kbPower || 1);
+            }
+            if (!(p.kind === 'gateNode' && p.gateState !== 'fly')) {
+              p.vx -= nx * 64 * (p2.kbPower || 1);
+              p.vy -= ny * 64 * (p2.kbPower || 1);
+            }
 
             // Surviving piercing bullet loses velocity after smashing through an opposing bullet!
             if (p.hp > 0 && !NON_SLOWING_PROJS.has(p.kind)) {
@@ -2795,7 +3266,7 @@ export class GameEngine {
       for (const t of bucket.tanks) {
         if (!t.alive) continue;
         for (const poly of bucket.polys) {
-          if (poly.hp <= 0) continue;
+          if (poly.hp <= 0 || poly.alpha < 0.25) continue;
           const pk = pairKey(t, poly);
           if (checkedPairs.has(pk)) continue;
           const dx = poly.x - t.x;
@@ -2862,6 +3333,43 @@ export class GameEngine {
               t2.vx += nx * 95 * dtScale;
               t2.vy += ny * 95 * dtScale;
             }
+          }
+        }
+      }
+
+      // F. Soft Polygon vs Polygon Separation (gentle cushioned drift apart, zero damage!)
+      const polys = bucket.polys;
+      for (let i = 0; i < polys.length; i++) {
+        const p1 = polys[i];
+        if (p1.hp <= 0) continue;
+        for (let j = i + 1; j < polys.length; j++) {
+          const p2 = polys[j];
+          if (p2.hp <= 0) continue;
+          const pk = pairKey(p1, p2);
+          if (checkedPairs.has(pk)) continue;
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          const rSum = p1.radius + p2.radius + 3;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < rSum * rSum) {
+            checkedPairs.add(pk);
+            const d = d2 > 0.001 ? Math.sqrt(d2) : 0.001;
+            const nx = d2 > 0.001 ? dx / d : Math.cos((p1.id + p2.id) * 1.7);
+            const ny = d2 > 0.001 ? dy / d : Math.sin((p1.id + p2.id) * 1.7);
+            const overlap = rSum - d;
+            const totalR = p1.radius + p2.radius || 1;
+            const w1 = p2.radius / totalR;
+            const w2 = p1.radius / totalR;
+            const nudge = overlap * 0.14;
+            p1.x -= nx * nudge * w1;
+            p1.y -= ny * nudge * w1;
+            p2.x += nx * nudge * w2;
+            p2.y += ny * nudge * w2;
+            const softPush = Math.min(overlap, 22) * 2.8 * dtScale;
+            p1.vx -= nx * softPush * w1;
+            p1.vy -= ny * softPush * w1;
+            p2.vx += nx * softPush * w2;
+            p2.vy += ny * softPush * w2;
           }
         }
       }

@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=14';
-import { TANKS } from './tanks.js?v=14';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=15';
+import { TANKS } from './tanks.js?v=15';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -472,6 +472,48 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.rect(len * 0.72, -hw * 0.96, len * 0.18, wid * 0.96);
     ctx.fill();
     ctx.stroke();
+  } else if (barrel.shape === 'splitter') {
+    // Stratagier / Grand Stratagier tactical splitter cannon: wide barrel + diagonal chevron collar + forked muzzle notch
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.88);
+    ctx.lineTo(len, -hw * 1.04);
+    ctx.lineTo(len * 0.86, 0);
+    ctx.lineTo(len, hw * 1.04);
+    ctx.lineTo(0, hw * 0.88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Angled splitter stabilizer collar
+    ctx.fillStyle = darkenHex(barrelColor, 0.20);
+    ctx.beginPath();
+    ctx.moveTo(len * 0.34, -hw * 0.96);
+    ctx.lineTo(len * 0.56, -hw * 0.98);
+    ctx.lineTo(len * 0.70, 0);
+    ctx.lineTo(len * 0.56, hw * 0.98);
+    ctx.lineTo(len * 0.34, hw * 0.96);
+    ctx.lineTo(len * 0.48, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'gate') {
+    // Electric Gate twin-prong conductor cannon: central coil housing + dual outer electric gate prongs
+    ctx.beginPath();
+    ctx.rect(0, -hw * 0.72, len * 0.74, wid * 0.72);
+    ctx.fill();
+    ctx.stroke();
+    // Upper and lower forked gate conductor prongs
+    ctx.fillStyle = darkenHex(barrelColor, 0.14);
+    ctx.beginPath();
+    ctx.rect(len * 0.42, -hw * 1.04, len * 0.58, wid * 0.30);
+    ctx.rect(len * 0.42, hw * 0.44, len * 0.58, wid * 0.30);
+    ctx.fill();
+    ctx.stroke();
+    // Bright cyan capacitor arc bridge between the prongs
+    ctx.fillStyle = barrel.accent || '#38bdf8';
+    ctx.beginPath();
+    ctx.rect(len * 0.54, -hw * 0.36, len * 0.24, wid * 0.36);
+    ctx.fill();
+    ctx.stroke();
   } else {
     // Classic Diep.io crisp rectangle barrel
     ctx.beginPath();
@@ -812,53 +854,156 @@ export class ArenaRenderer {
     ctx.lineJoin = 'round';
     for (const poly of engine.polygons) {
       if (poly.x < minX || poly.x > maxX || poly.y < minY || poly.y > maxY) continue;
+      const pAlpha = poly.alpha ?? 1;
+      if (pAlpha <= 0.01) continue;
       const fill = poly.hitFlash > 0 ? '#ff6464' : poly.color;
 
+      ctx.save();
+      if (pAlpha < 0.999) ctx.globalAlpha = pAlpha;
       if (poly.dim === 4) {
-        ctx.save();
         draw4DTesseract(ctx, poly, poly.color);
-        ctx.restore();
       } else if (poly.dim === 3) {
-        ctx.save();
         draw3DPolygon(ctx, poly, poly.color);
-        ctx.restore();
       } else {
+        const drawR = pAlpha < 0.999 ? poly.radius * (0.84 + 0.16 * pAlpha) : poly.radius;
         // Fast flat vector halo for Shiny Green shapes (avoids expensive Canvas2D shadowBlur pass!)
         if (poly.shiny) {
           const haloPulse = 0.5 + 0.5 * Math.sin(nowSec * 5 + poly.id);
           ctx.save();
-          ctx.globalAlpha = 0.24 + haloPulse * 0.16;
+          ctx.globalAlpha = pAlpha * (0.24 + haloPulse * 0.16);
           ctx.fillStyle = '#89ff69';
-          drawRegularPoly(ctx, poly.x, poly.y, poly.radius + 6 + haloPulse * 3, poly.sides, poly.angle);
+          drawRegularPoly(ctx, poly.x, poly.y, drawR + 6 + haloPulse * 3, poly.sides, poly.angle);
           ctx.fill();
           ctx.restore();
         }
         ctx.fillStyle = fill;
         ctx.strokeStyle = darkenHex(fill, 0.28);
         ctx.lineWidth = poly.radius > 60 ? 4.5 : 3;
-        drawRegularPoly(ctx, poly.x, poly.y, poly.radius, poly.sides, poly.angle);
+        drawRegularPoly(ctx, poly.x, poly.y, drawR, poly.sides, poly.angle);
         ctx.fill();
         ctx.stroke();
       }
+      ctx.restore();
 
-      if (poly.hp < poly.maxHp && poly.hp > 0) {
+      if (poly.hp < poly.maxHp && poly.hp > 0 && pAlpha >= 0.4) {
         const barOff = poly.dim >= 3 ? poly.radius + 18 : poly.radius + 9;
         this.drawHealthBar(ctx, poly.x, poly.y + barOff, Math.max(28, poly.radius * 1.45), poly.hp / poly.maxHp);
       }
     }
 
-    // 5B. Broken XP Shards (Path2D-cached jagged poorly broken-off chunks with slightly animated lighter-color highlight!)
+    // 5B. Broken XP Shards (5s) & Launched Tank Cannons (collectible kill XP!) with animated lighter highlights
     if (engine.shards && engine.shards.length) {
       for (const sh of engine.shards) {
         if (sh.x < minX || sh.x > maxX || sh.y < minY || sh.y > maxY) continue;
-        if (!sh.verts || sh.verts.length < 3) continue;
 
+        const isCannon = sh.kind === 'cannon';
+        const fadeWin = isCannon ? 2.4 : 1.5;
+        const blinkWin = isCannon ? 1.1 : 0.85;
         let alpha = 1;
-        if (sh.life < 3.5) {
-          const fade = Math.max(0, Math.min(1, sh.life / 3.5));
-          alpha = sh.life < 1.8 ? fade * (0.55 + 0.45 * Math.sin(nowSec * 16 + sh.id)) : fade;
+        if (sh.life < fadeWin) {
+          const fade = Math.max(0, Math.min(1, sh.life / fadeWin));
+          alpha = sh.life < blinkWin ? fade * (0.55 + 0.45 * Math.sin(nowSec * 16 + sh.id)) : fade;
         }
         if (alpha <= 0.02) continue;
+
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.8 + sh.phase);
+        const sweep = Math.sin(nowSec * 2.1 + sh.phase * 1.7);
+
+        if (isCannon) {
+          // Detached tumbling Diep tank cannon (or Smasher armor plate) carrying the slain tank's XP!
+          const len = sh.cannonLen || 34;
+          const wid = sh.cannonWid || 16;
+          const hl = len * 0.5;
+          const hw = wid * 0.5;
+          const baseMetal = lightenHex(sh.color || theme.barrel, 0.16 + pulse * 0.14);
+          const ownerTint = sh.ownerColor || COLORS.player;
+          const haloCol = lightenHex(ownerTint, 0.55);
+          const strokeCol = theme.stroke;
+
+          ctx.save();
+          ctx.translate(sh.x, sh.y);
+          ctx.rotate(sh.angle);
+          ctx.lineJoin = 'round';
+
+          const traceCannon = () => {
+            ctx.beginPath();
+            if (sh.cannonShape === 'plate') {
+              ctx.moveTo(hl, 0);
+              ctx.lineTo(hl * 0.2, -hw);
+              ctx.lineTo(-hl, -hw * 0.85);
+              ctx.lineTo(-hl * 0.72, 0);
+              ctx.lineTo(-hl, hw * 0.85);
+              ctx.lineTo(hl * 0.2, hw);
+            } else if (sh.cannonShape === 'trap' || sh.cannonShape === 'drone') {
+              ctx.moveTo(-hl, -hw * 0.7);
+              ctx.lineTo(hl, -hw * 1.06);
+              ctx.lineTo(hl, hw * 1.06);
+              ctx.lineTo(-hl, hw * 0.7);
+            } else if (sh.cannonShape === 'trapper') {
+              ctx.moveTo(-hl, -hw * 0.62);
+              ctx.lineTo(hl * 0.42, -hw * 0.62);
+              ctx.lineTo(hl, -hw * 1.1);
+              ctx.lineTo(hl, hw * 1.1);
+              ctx.lineTo(hl * 0.42, hw * 0.62);
+              ctx.lineTo(-hl, hw * 0.62);
+            } else {
+              ctx.rect(-hl, -hw, len, wid);
+            }
+            ctx.closePath();
+          };
+
+          // 1. Animated lighter owner-tinted highlight halo so dropped XP cannons pop clearly
+          ctx.globalAlpha = alpha * (0.34 + pulse * 0.28);
+          ctx.strokeStyle = haloCol;
+          ctx.lineWidth = 5.2 + pulse * 3.0;
+          traceCannon();
+          ctx.stroke();
+
+          // 2. Lighter highlighted metallic barrel body
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = sh.cannonShape === 'plate' ? lightenHex(ownerTint, 0.20 + pulse * 0.14) : baseMetal;
+          traceCannon();
+          ctx.fill();
+
+          // 3. Clipped owner-color breech band + sliding sheen highlight
+          ctx.save();
+          traceCannon();
+          ctx.clip();
+          if (sh.cannonShape !== 'plate') {
+            ctx.fillStyle = lightenHex(ownerTint, 0.22);
+            ctx.globalAlpha = alpha * 0.88;
+            ctx.fillRect(-hl, -hw * 1.2, Math.max(6, len * 0.24), wid * 2.4);
+          }
+          ctx.rotate(-0.45);
+          const bandX = sweep * len * 0.62;
+          const bandW = Math.max(6, wid * 0.6);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
+          ctx.globalAlpha = alpha * (0.55 + pulse * 0.45);
+          ctx.fillRect(bandX - bandW * 0.5, -len, bandW, len * 2);
+          ctx.restore();
+
+          // 4. Crisp Diep outline
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 2.6;
+          traceCannon();
+          ctx.stroke();
+
+          // 5. Fractured breech notch detail on detached end
+          ctx.globalAlpha = alpha * 0.62;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-hl, -hw * 0.42);
+          ctx.lineTo(-hl + Math.min(8, len * 0.18), 0);
+          ctx.lineTo(-hl, hw * 0.42);
+          ctx.stroke();
+
+          ctx.restore();
+          continue;
+        }
+
+        if (!sh.verts || sh.verts.length < 3) continue;
 
         // Build and cache Path2D once per shard for blazing-fast rendering!
         let path = sh._path;
@@ -873,8 +1018,6 @@ export class ArenaRenderer {
           sh._path = path;
         }
 
-        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.8 + sh.phase);
-        const sweep = Math.sin(nowSec * 2.1 + sh.phase * 1.7);
         const baseFill = lightenHex(sh.color, 0.20 + pulse * 0.14);
         const haloCol = sh.dim === 4 ? '#d8b4fe' : lightenHex(sh.color, 0.64);
         const rimCol = sh.dim === 4 ? '#bae6fd' : lightenHex(sh.color, 0.80);
@@ -1003,7 +1146,112 @@ export class ArenaRenderer {
       }
     }
 
-    // 7. Projectiles (Bullets, Drones, Minions, Traps, Missiles, Rail Slugs, Vortex Orbs, Boomerangs, Cluster Bombs, Tesla Bolts)
+    // 6.5 Electric Gate Links (Fly tether -> Stop/Flash charge -> 2.0s Crackling Electric Gate Zap Beam!)
+    for (const a of engine.projectiles) {
+      if (a.kind !== 'gateNode' || a.life <= 0 || a.hp <= 0) continue;
+      const b = a._partner;
+      if (!b || b.life <= 0 || b.hp <= 0) continue;
+      if (b._partner === a && a.id > b.id) continue;
+      if (Math.max(a.x, b.x) < minX || Math.min(a.x, b.x) > maxX || Math.max(a.y, b.y) < minY || Math.min(a.y, b.y) > maxY) continue;
+
+      const alphaLink = Math.min(a.alpha ?? 1, b.alpha ?? 1);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist;
+      const ny = dx / dist;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      if (a.gateState === 'zap' && b.gateState === 'zap') {
+        // Active 2-second lethal crackling Electric Gate beam!
+        const segs = Math.max(5, Math.min(12, Math.round(dist / 32)));
+        const pts1 = [[a.x, a.y]];
+        const pts2 = [[a.x, a.y]];
+        const tick = Math.floor(nowSec * 30);
+        for (let s = 1; s < segs; s++) {
+          const u = s / segs;
+          const bx = a.x + dx * u;
+          const by = a.y + dy * u;
+          const jag1 = Math.sin(tick * 2.7 + s * 4.1 + a.id) * 9.5 + Math.cos(nowSec * 48 + s * 2.3) * 4.5;
+          const jag2 = Math.cos(tick * 3.3 + s * 5.7 + b.id) * 7.0;
+          pts1.push([bx + nx * jag1, by + ny * jag1]);
+          pts2.push([bx - nx * jag2, by - ny * jag2]);
+        }
+        pts1.push([b.x, b.y]);
+        pts2.push([b.x, b.y]);
+
+        // Outer electric aura halo
+        ctx.globalAlpha = alphaLink * 0.32;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 17;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+
+        // Main jagged bolt: crisp dark-cyan Diep outline -> bright electric cyan -> white-hot core
+        ctx.globalAlpha = alphaLink * 0.96;
+        ctx.beginPath();
+        for (let i = 0; i < pts1.length; i++) {
+          if (i === 0) ctx.moveTo(pts1[i][0], pts1[i][1]);
+          else ctx.lineTo(pts1[i][0], pts1[i][1]);
+        }
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 10.5;
+        ctx.stroke();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 6.0;
+        ctx.stroke();
+        ctx.strokeStyle = '#f0f9ff';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Secondary crackle arc strand
+        ctx.globalAlpha = alphaLink * 0.72;
+        ctx.beginPath();
+        for (let i = 0; i < pts2.length; i++) {
+          if (i === 0) ctx.moveTo(pts2[i][0], pts2[i][1]);
+          else ctx.lineTo(pts2[i][0], pts2[i][1]);
+        }
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+      } else if (a.gateState === 'flash' || b.gateState === 'flash') {
+        // Stopped & flashing warning tether right before zapping!
+        const blink = 0.5 + 0.5 * Math.sin(nowSec * 42 + a.id);
+        ctx.globalAlpha = alphaLink * (0.45 + blink * 0.5);
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 6.5;
+        ctx.setLineDash([12, 8]);
+        ctx.lineDashOffset = -nowSec * 90;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.strokeStyle = blink > 0.5 ? '#ffffff' : '#7dd3fc';
+        ctx.lineWidth = 3.0;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        // Flying linked preview tether
+        ctx.globalAlpha = alphaLink * 0.42;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 7]);
+        ctx.lineDashOffset = -nowSec * 45;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    // 7. Projectiles (Bullets, Drones, Minions, Traps, Missiles, Rail Slugs, Vortex Orbs, Boomerangs, Cluster Bombs, Tesla Bolts, Splitters, Electric Gates)
     for (const p of engine.projectiles) {
       if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
       ctx.save();
@@ -1100,6 +1348,115 @@ export class ArenaRenderer {
         ctx.lineTo(-p.radius * 0.95, p.radius * 0.72);
         ctx.lineTo(p.radius * 0.35, p.radius * 0.72);
         ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'splitShell') {
+        // Stratagier / Grand Stratagier large splitting shell with primed diagonal chevron seam!
+        const timeLeft = Math.max(0, (p.splitDelay || 2.0) - (p.age || 0));
+        const pulse = timeLeft < 0.45 ? (0.5 + 0.5 * Math.sin(nowSec * 36)) : 0;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pulse > 0.5 ? lightenHex(pCol, 0.25) : pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Diagonal split-seam chevron mark showing the incoming V-split!
+        ctx.strokeStyle = pulse > 0.5 ? '#ffffff' : lightenHex(pCol, 0.58);
+        ctx.lineWidth = Math.max(2.0, p.radius * 0.14);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-p.radius * 0.35, -p.radius * 0.48);
+        ctx.lineTo(p.radius * 0.48, 0);
+        ctx.lineTo(-p.radius * 0.35, p.radius * 0.48);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'splitDart') {
+        // Stratagier small sharp pointy diagonal dart bullet!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = 'miter';
+        ctx.beginPath();
+        ctx.moveTo(p.radius * 1.95, 0);
+        ctx.lineTo(-p.radius * 1.15, -p.radius * 0.88);
+        ctx.lineTo(-p.radius * 0.62, 0);
+        ctx.lineTo(-p.radius * 1.15, p.radius * 0.88);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Crisp bright nose-ridge highlight for sharp pointy read
+        ctx.fillStyle = lightenHex(pCol, 0.52);
+        ctx.beginPath();
+        ctx.moveTo(p.radius * 1.28, 0);
+        ctx.lineTo(-p.radius * 0.42, -p.radius * 0.30);
+        ctx.lineTo(-p.radius * 0.18, 0);
+        ctx.lineTo(-p.radius * 0.42, p.radius * 0.30);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'gateShell') {
+        // Brief Electric Gate carrier right before splitting into linked pylon nodes
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (p.kind === 'gateNode') {
+        // Electric Gate linked pylon node: fly -> stop & flash -> 2s zap -> disappear!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const isFlash = p.gateState === 'flash';
+        const isZap = p.gateState === 'zap';
+        const flashOn = isFlash && Math.sin(nowSec * 44 + p.id) > 0;
+
+        if (isFlash) {
+          // Expanding bright warning flash halo while stopped & charging!
+          const u = p.flashProgress || 0;
+          ctx.save();
+          ctx.globalAlpha = (p.alpha ?? 1) * (0.65 - u * 0.35);
+          ctx.strokeStyle = flashOn ? '#ffffff' : '#38bdf8';
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius * (1.25 + u * 1.15), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (isZap) {
+          // Electrified spinning spark collar while actively zapping!
+          ctx.save();
+          ctx.rotate(nowSec * 9 + p.id);
+          ctx.fillStyle = '#38bdf8';
+          ctx.strokeStyle = '#0369a1';
+          ctx.lineWidth = 2.0;
+          drawStarPoly(ctx, 0, 0, p.radius * 1.52, p.radius * 0.88, 4, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Main Diep pylon body (flashes bright white/cyan during stop-flash phase!)
+        ctx.fillStyle = flashOn ? '#ffffff' : isZap ? '#7dd3fc' : pCol;
+        ctx.strokeStyle = isZap || flashOn ? '#0284c7' : pStroke;
+        ctx.lineWidth = 2.6;
+        drawRegularPoly(ctx, 0, 0, p.radius * 1.12, 6, isZap ? nowSec * 4 : p.angle);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner charged capacitor core
+        ctx.fillStyle = isZap ? '#ffffff' : flashOn ? '#38bdf8' : '#e0f2fe';
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.44, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();

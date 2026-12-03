@@ -3,12 +3,12 @@
 import {
   GAME_MODES, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_COST,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=14';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=14';
-import { renderTankPreview } from './renderer.js?v=14';
-import { sfx } from './audio.js?v=14';
-import { ClassTreeView } from './tree.js?v=14';
-import { tooltip } from './tooltip.js?v=14';
+} from './config.js?v=15';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=15';
+import { renderTankPreview } from './renderer.js?v=15';
+import { sfx } from './audio.js?v=15';
+import { ClassTreeView } from './tree.js?v=15';
+import { tooltip } from './tooltip.js?v=15';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -474,11 +474,12 @@ export class GameUI {
       }
 
       const sVal = p.specialLevel || 0;
+      const baseSpecialCap = spDef.maxLevel || 5;
       const kids = sr.segs.children;
       for (let i = 0; i < kids.length; i++) {
         const filled = i < sVal;
         kids[i].classList.toggle('is-filled', filled);
-        kids[i].classList.toggle('is-overclock', filled && i >= 5);
+        kids[i].classList.toggle('is-overclock', filled && i >= baseSpecialCap);
       }
 
       const canAffordSpecial = isOc || p.skillPoints >= SPECIAL_STAT_COST;

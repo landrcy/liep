@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=14';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=14';
-import { renderTankPreview } from './renderer.js?v=14';
-import { tooltip } from './tooltip.js?v=14';
+import { SPECIAL_STAT_DEFS } from './config.js?v=15';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=15';
+import { renderTankPreview } from './renderer.js?v=15';
+import { tooltip } from './tooltip.js?v=15';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -15,7 +15,6 @@ export const BRANCH_TABS = [
   { id: 'machine_gun', label: 'Machine Gun', color: '#ff7d7d' },
   { id: 'flank_guard', label: 'Flank',       color: '#ffe869' },
   { id: 'artificer',   label: 'Artificer',   color: '#7b9dff' },
-  { id: 'javelin',     label: 'Javelin',     color: '#d28cff' },
   { id: 'brawler',     label: 'Melee',       color: '#ffab6b' },
   { id: 'special',     label: 'Bosses & OP', color: '#f59e0b' },
 ];
@@ -26,18 +25,16 @@ const BRANCH_COLORS = {
   machine_gun: '#ff7d7d',
   flank_guard: '#ffe869',
   artificer: '#7b9dff',
-  javelin: '#d28cff',
   brawler: '#ffab6b',
   tank: '#00b2e1',
 };
 
 const BRANCH_LABELS = {
   twin: 'TWIN BRANCH',
-  sniper: 'SNIPER & DRONE BRANCH',
+  sniper: 'SNIPER, DRONE & JAVELIN',
   machine_gun: 'MACHINE GUN & DESTROYER',
   flank_guard: 'FLANK & TRI-ANGLE',
   artificer: 'ARTIFICER (LIEP)',
-  javelin: 'JAVELIN (LIEP)',
   brawler: 'MELEE & SMASHER',
 };
 

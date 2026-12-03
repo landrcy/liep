@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=14';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=15';
 
 export const BOT_SKILL_TIERS = {
   none: {
@@ -216,16 +216,22 @@ const PATH_ARCHETYPES = [
     steps: [['artificer'], ['graviton'], ['singularity', 'pulsar'], ['event_horizon'], ['black_hole']],
   },
   {
-    name: 'Javelin Railgun',
+    name: 'Sniper Javelin Railgun',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'knockback', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['rail_emperor', 'star_piercer']],
+    steps: [['sniper'], ['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['rail_emperor', 'star_piercer']],
   },
   {
-    name: 'Javelin Boomerang & Mortar',
+    name: 'Sniper Javelin Stratagier',
+    mindsets: ['aggressive', 'farmer', 'greedy'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
+    steps: [['sniper'], ['javelin'], ['stratagier'], ['grand_stratagier', 'electric_gate']],
+  },
+  {
+    name: 'Sniper Javelin Boomerang & Mortar',
     mindsets: ['farmer', 'aggressive', 'greedy', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon']],
+    steps: [['sniper'], ['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon']],
   },
 ];
 
@@ -362,12 +368,14 @@ export function updateBotAI(tank, engine, dt) {
       while (tank.skillPoints > 0 && spentCount < maxBatch) {
         let spent = false;
 
-        // Smart bots also invest 2-pt pips into their class Special Stat (Prism Pierce, Electric Range, etc.)!
+        // Smart bots also invest 2-pt pips into their class Special Stat (Prism Pierce, Electric Range, Splitter Count, etc.)!
+        const spCap = engine.getSpecialCap(tank);
+        const spDesired = Math.min(spCap, sk.id === 'god' || sk.id === 'expert' ? 4 : sk.id === 'high' ? 3 : 2);
         const wantSpecial = tank.specialKey
           && tank.skillPoints >= 2
-          && (tank.specialLevel || 0) < (sk.id === 'god' || sk.id === 'expert' ? 4 : sk.id === 'high' ? 3 : 2)
+          && (tank.specialLevel || 0) < spDesired
           && (sk.id !== 'none' && mindset !== 'dumb')
-          && Math.random() < (tank.specialKey === 'prismPierce' || tank.specialKey === 'electricRange' ? 0.38 : 0.22);
+          && Math.random() < (tank.specialKey === 'prismPierce' || tank.specialKey === 'electricRange' || tank.specialKey === 'splitterCount' ? 0.38 : 0.22);
         if (wantSpecial && engine.spendSpecialPoint(tank)) {
           spent = true;
           spentCount++;

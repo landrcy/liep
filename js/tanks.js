@@ -12,7 +12,7 @@ function b(o = {}) {
     width: o.width ?? 0.84,
     offsetX: o.offsetX ?? 0,
     offsetY: o.offsetY ?? 0,
-    shape: o.shape || 'normal', // normal | trap | traper | drone | rail | beam | vortex | launcher
+    shape: o.shape || 'normal', // normal | trap | traper | drone | rail | beam | vortex | launcher | splitter | gate
     delay: o.delay ?? 0,        // 0..1 phase offset in reload cycle
     reload: o.reload ?? 1.0,    // multiplier on reload period (lower = faster)
     dmg: o.dmg ?? 1.0,
@@ -21,12 +21,14 @@ function b(o = {}) {
     size: o.size ?? 1.0,
     spread: (o.spread ?? 2) * DEG,
     recoil: o.recoil ?? 1.0,
-    proj: o.proj || 'bullet',   // bullet | drone | necroDrone | swarm | minion | trap | missile | railSlug | plasmaBeam | vortexOrb | boomerang | clusterBomb | teslaArc
+    proj: o.proj || 'bullet',   // bullet | drone | necroDrone | swarm | minion | trap | missile | railSlug | plasmaBeam | vortexOrb | boomerang | clusterBomb | teslaArc | splitShell | gateShell
     maxChildren: o.maxChildren ?? 0,
     accent: o.accent || null,
     clusterCount: o.clusterCount ?? 6,
     chainCount: o.chainCount ?? 3,
     vortexPull: o.vortexPull ?? 1.0,
+    splitDelay: o.splitDelay ?? 0,
+    splitBase: o.splitBase ?? 2,
     decorative: !!o.decorative,
   };
 }
@@ -67,7 +69,7 @@ export const TANKS = {
     branch: 'Core',
     desc: 'Classic balanced starter tank.',
     barrels: [b()],
-    upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'javelin', 'brawler'],
+    upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'brawler'],
     ignoreUpgrades: { 30: ['smasher'] },
   },
 
@@ -90,7 +92,7 @@ export const TANKS = {
     desc: 'Extended barrel, high bullet speed, and wider field of view.',
     fovMult: 1.18,
     barrels: [b({ length: 2.28, width: 0.78, reload: 1.32, dmg: 1.25, pen: 1.22, spd: 1.38, spread: 0.6, recoil: 1.25 })],
-    upgrades: ['assassin', 'hunter', 'overseer', 'trapper'],
+    upgrades: ['assassin', 'hunter', 'overseer', 'trapper', 'javelin'],
   },
   machine_gun: {
     name: 'Machine Gun',
@@ -122,18 +124,6 @@ export const TANKS = {
       b({ shape: 'beam', length: 1.92, width: 0.86, accent: '#38bdf8', reload: 1.05, dmg: 1.0, pen: 1.1, spd: 1.18, proj: 'teslaArc', chainCount: 2 }),
     ],
     upgrades: ['arc_coil', 'prism', 'graviton'],
-  },
-  javelin: {
-    name: 'Javelin',
-    tier: 2,
-    branch: 'Javelin (Liep)',
-    desc: 'Tactical kinetic chassis — unlocks Railguns, Boomerangs, and Cluster Mortars.',
-    specialStat: 'railPierce',
-    fovMult: 1.08,
-    barrels: [
-      b({ shape: 'rail', length: 2.15, width: 0.68, accent: '#f59e0b', reload: 1.24, dmg: 1.22, pen: 1.32, spd: 1.48, spread: 0.5, recoil: 1.35 }),
-    ],
-    upgrades: ['railgun', 'boomerang', 'mortar'],
   },
   brawler: {
     name: 'Brawler',
@@ -358,37 +348,62 @@ export const TANKS = {
     ],
     upgrades: ['pulsar', 'singularity'],
   },
-  // --- Liep.io Tier 3 Javelin ---
+  // --- Sniper -> Tier 3 Javelin (Buffed!) ---
+  javelin: {
+    name: 'Javelin',
+    tier: 3,
+    branch: 'Sniper → Javelin',
+    desc: 'Buffed tactical Sniper-branch kinetic lance — unlocks Railgun, Boomerang, Mortar, and Stratagier!',
+    specialStat: 'railPierce',
+    fovMult: 1.24,
+    barrels: [
+      b({ shape: 'rail', length: 2.38, width: 0.72, accent: '#f59e0b', reload: 1.15, dmg: 1.55, pen: 1.65, spd: 1.72, spread: 0.35, recoil: 1.4 }),
+    ],
+    upgrades: ['railgun', 'boomerang', 'mortar', 'stratagier'],
+  },
+  // --- Sniper -> Javelin Tier 4 (Level 45) ---
   railgun: {
     name: 'Railgun',
-    tier: 3,
-    branch: 'Javelin (Liep)',
+    tier: 4,
+    branch: 'Sniper → Javelin',
     desc: 'Hyper-velocity kinetic rail slug that pierces straight through lines of targets.',
-    fovMult: 1.26,
+    fovMult: 1.30,
     barrels: [
-      b({ shape: 'rail', length: 2.65, width: 0.66, accent: '#38bdf8', proj: 'railSlug', reload: 1.75, dmg: 2.15, pen: 2.8, spd: 2.45, size: 0.95, spread: 0, recoil: 2.6 }),
+      b({ shape: 'rail', length: 2.68, width: 0.68, accent: '#38bdf8', proj: 'railSlug', reload: 1.68, dmg: 2.35, pen: 3.1, spd: 2.55, size: 0.98, spread: 0, recoil: 2.6 }),
     ],
     upgrades: ['gauss', 'railcannon'],
   },
   boomerang: {
     name: 'Boomerang',
-    tier: 3,
-    branch: 'Javelin (Liep)',
+    tier: 4,
+    branch: 'Sniper → Javelin',
     desc: 'Throws spinning piercing curved blades that arc back to strike twice.',
     barrels: [
-      b({ shape: 'launcher', length: 1.85, width: 1.06, accent: '#fb923c', proj: 'boomerang', reload: 1.18, dmg: 1.25, pen: 2.1, spd: 1.22, size: 1.25, recoil: 0.6 }),
+      b({ shape: 'launcher', length: 1.88, width: 1.08, accent: '#fb923c', proj: 'boomerang', reload: 1.12, dmg: 1.38, pen: 2.3, spd: 1.26, size: 1.28, recoil: 0.6 }),
     ],
     upgrades: ['chakram', 'cyclone'],
   },
   mortar: {
     name: 'Mortar',
-    tier: 3,
-    branch: 'Javelin (Liep)',
+    tier: 4,
+    branch: 'Sniper → Javelin',
     desc: 'Heavy siege shell that detonates into a radial cluster of 6 shrapnel rounds.',
     barrels: [
-      b({ shape: 'launcher', length: 1.92, width: 1.38, accent: '#f97316', proj: 'clusterBomb', clusterCount: 6, reload: 2.1, dmg: 2.1, pen: 2.2, spd: 0.92, size: 1.5, recoil: 2.5 }),
+      b({ shape: 'launcher', length: 1.96, width: 1.42, accent: '#f97316', proj: 'clusterBomb', clusterCount: 6, reload: 2.02, dmg: 2.3, pen: 2.45, spd: 0.95, size: 1.54, recoil: 2.5 }),
     ],
     upgrades: ['cluster', 'barrage'],
+  },
+  stratagier: {
+    name: 'Stratagier',
+    tier: 4,
+    branch: 'Sniper → Javelin',
+    desc: 'Fires large tactical shells that split after 2 seconds into 2 sharp diagonal darts — upgrade Splitter Count (max Lv 3) for +1 split dart per pip!',
+    specialStat: 'splitterCount',
+    fovMult: 1.26,
+    barrels: [
+      b({ shape: 'splitter', length: 2.18, width: 1.26, accent: '#38f2c2', proj: 'splitShell', splitDelay: 2.0, splitBase: 2, reload: 1.56, dmg: 1.72, pen: 1.88, spd: 1.02, size: 1.58, spread: 0.4, recoil: 1.85 }),
+    ],
+    upgrades: ['grand_stratagier', 'electric_gate'],
   },
 
   // ==================== TIER 4 (LEVEL 45 — CLASSIC DIEP.IO) ====================
@@ -688,7 +703,7 @@ export const TANKS = {
     barrels: [
       b({ shape: 'launcher', length: 2.04, width: 1.38, proj: 'missile', reload: 2.05, dmg: 2.5, pen: 2.8, spd: 1.05, size: 1.48, recoil: 2.6, accent: '#f97316' }),
     ],
-    upgrades: ['supernova', 'cataclysm'],
+    upgrades: ['supernova'],
   },
   sprayer: {
     name: 'Sprayer',
@@ -925,67 +940,93 @@ export const TANKS = {
   },
   gauss: {
     name: 'Gauss',
-    tier: 4,
-    branch: 'Javelin (Liep)',
+    tier: 5,
+    branch: 'Sniper → Javelin',
     desc: 'Twin synchronized electromagnetic rails firing rapid piercing hyper-slugs.',
-    fovMult: 1.30,
+    fovMult: 1.34,
     barrels: [
-      b({ shape: 'rail', offsetY: -0.44, length: 2.58, width: 0.58, accent: '#38bdf8', proj: 'railSlug', delay: 0, reload: 1.55, dmg: 1.65, pen: 2.4, spd: 2.55, size: 0.82, spread: 0, recoil: 1.6 }),
-      b({ shape: 'rail', offsetY: 0.44, length: 2.58, width: 0.58, accent: '#38bdf8', proj: 'railSlug', delay: 0.5, reload: 1.55, dmg: 1.65, pen: 2.4, spd: 2.55, size: 0.82, spread: 0, recoil: 1.6 }),
+      b({ shape: 'rail', offsetY: -0.44, length: 2.58, width: 0.58, accent: '#38bdf8', proj: 'railSlug', delay: 0, reload: 1.48, dmg: 1.82, pen: 2.65, spd: 2.65, size: 0.85, spread: 0, recoil: 1.6 }),
+      b({ shape: 'rail', offsetY: 0.44, length: 2.58, width: 0.58, accent: '#38bdf8', proj: 'railSlug', delay: 0.5, reload: 1.48, dmg: 1.82, pen: 2.65, spd: 2.65, size: 0.85, spread: 0, recoil: 1.6 }),
     ],
     upgrades: ['ion_lance'],
   },
   railcannon: {
     name: 'Railcannon',
-    tier: 4,
-    branch: 'Javelin (Liep)',
+    tier: 5,
+    branch: 'Sniper → Javelin',
     desc: 'Colossal anti-materiel railgun slicing through Alpha Pentagons & boss swarms.',
-    fovMult: 1.38,
+    fovMult: 1.40,
     barrels: [
-      b({ shape: 'rail', length: 2.86, width: 0.94, accent: '#0ea5e9', proj: 'railSlug', reload: 2.15, dmg: 3.4, pen: 4.5, spd: 2.85, size: 1.25, spread: 0, recoil: 3.8 }),
+      b({ shape: 'rail', length: 2.86, width: 0.94, accent: '#0ea5e9', proj: 'railSlug', reload: 2.05, dmg: 3.65, pen: 4.8, spd: 2.95, size: 1.28, spread: 0, recoil: 3.8 }),
     ],
     upgrades: ['ion_lance'],
   },
   chakram: {
     name: 'Chakram',
-    tier: 4,
-    branch: 'Javelin (Liep)',
+    tier: 5,
+    branch: 'Sniper → Javelin',
     desc: 'Hurls three piercing boomerang blades in a sweeping return fan.',
     barrels: [
-      b({ shape: 'launcher', angle: 0, length: 1.92, width: 0.92, accent: '#fb923c', proj: 'boomerang', reload: 1.22, dmg: 1.25, pen: 2.2, spd: 1.28, size: 1.22, recoil: 0.4 }),
-      b({ shape: 'launcher', angle: -28, length: 1.72, width: 0.78, accent: '#fdba74', proj: 'boomerang', delay: 0.25, reload: 1.22, dmg: 0.98, pen: 1.9, spd: 1.22, size: 1.05, recoil: 0.3 }),
-      b({ shape: 'launcher', angle: 28, length: 1.72, width: 0.78, accent: '#fdba74', proj: 'boomerang', delay: 0.50, reload: 1.22, dmg: 0.98, pen: 1.9, spd: 1.22, size: 1.05, recoil: 0.3 }),
+      b({ shape: 'launcher', angle: 0, length: 1.92, width: 0.92, accent: '#fb923c', proj: 'boomerang', reload: 1.15, dmg: 1.38, pen: 2.45, spd: 1.32, size: 1.24, recoil: 0.4 }),
+      b({ shape: 'launcher', angle: -28, length: 1.72, width: 0.78, accent: '#fdba74', proj: 'boomerang', delay: 0.25, reload: 1.15, dmg: 1.08, pen: 2.1, spd: 1.26, size: 1.08, recoil: 0.3 }),
+      b({ shape: 'launcher', angle: 28, length: 1.72, width: 0.78, accent: '#fdba74', proj: 'boomerang', delay: 0.50, reload: 1.15, dmg: 1.08, pen: 2.1, spd: 1.26, size: 1.08, recoil: 0.3 }),
     ],
     upgrades: ['maelstrom'],
   },
   cyclone: {
     name: 'Cyclone',
-    tier: 4,
-    branch: 'Javelin (Liep)',
+    tier: 5,
+    branch: 'Sniper → Javelin',
     desc: 'Four angled launchers surround you in a swirling vortex of returning razor blades.',
-    barrels: ringBarrels(4, { shape: 'launcher', length: 1.75, width: 0.88, accent: '#fb923c', proj: 'boomerang', reload: 1.15, dmg: 1.08, pen: 2.0, spd: 1.18, size: 1.15, stagger: true, recoil: 0.15 }),
+    barrels: ringBarrels(4, { shape: 'launcher', length: 1.75, width: 0.88, accent: '#fb923c', proj: 'boomerang', reload: 1.08, dmg: 1.2, pen: 2.25, spd: 1.24, size: 1.18, stagger: true, recoil: 0.15 }),
     upgrades: ['maelstrom'],
   },
   cluster: {
     name: 'Cluster',
-    tier: 4,
-    branch: 'Javelin (Liep)',
+    tier: 5,
+    branch: 'Sniper → Javelin',
     desc: 'Heavy warhead detonating into 8 high-speed explosive shrapnel bursts.',
     barrels: [
-      b({ shape: 'launcher', length: 2.0, width: 1.56, accent: '#ef4444', proj: 'clusterBomb', clusterCount: 8, reload: 2.15, dmg: 2.6, pen: 2.8, spd: 0.95, size: 1.72, recoil: 2.9 }),
+      b({ shape: 'launcher', length: 2.0, width: 1.56, accent: '#ef4444', proj: 'clusterBomb', clusterCount: 8, reload: 2.05, dmg: 2.85, pen: 3.1, spd: 0.98, size: 1.76, recoil: 2.9 }),
     ],
     upgrades: ['cataclysm'],
   },
   barrage: {
     name: 'Barrage',
-    tier: 4,
-    branch: 'Javelin (Liep)',
+    tier: 5,
+    branch: 'Sniper → Javelin',
     desc: 'Dual alternating siege mortars blanketing the battlefield in cluster fire.',
     barrels: [
-      b({ shape: 'launcher', offsetY: -0.52, length: 1.88, width: 1.04, accent: '#f97316', proj: 'clusterBomb', clusterCount: 5, delay: 0, reload: 1.75, dmg: 1.65, pen: 1.9, spd: 0.98, size: 1.22, recoil: 1.5 }),
-      b({ shape: 'launcher', offsetY: 0.52, length: 1.88, width: 1.04, accent: '#f97316', proj: 'clusterBomb', clusterCount: 5, delay: 0.5, reload: 1.75, dmg: 1.65, pen: 1.9, spd: 0.98, size: 1.22, recoil: 1.5 }),
+      b({ shape: 'launcher', offsetY: -0.52, length: 1.88, width: 1.04, accent: '#f97316', proj: 'clusterBomb', clusterCount: 5, delay: 0, reload: 1.68, dmg: 1.82, pen: 2.15, spd: 1.02, size: 1.26, recoil: 1.5 }),
+      b({ shape: 'launcher', offsetY: 0.52, length: 1.88, width: 1.04, accent: '#f97316', proj: 'clusterBomb', clusterCount: 5, delay: 0.5, reload: 1.68, dmg: 1.82, pen: 2.15, spd: 1.02, size: 1.26, recoil: 1.5 }),
     ],
     upgrades: ['cataclysm'],
+  },
+  grand_stratagier: {
+    name: 'Grand Stratagier',
+    tier: 5,
+    branch: 'Sniper → Javelin',
+    desc: 'Upgraded Stratagier firing massive faster-reloading splitter shells that burst after 2 seconds into 3 sharp diagonal darts (+1 per Splitter Count pip)!',
+    specialStat: 'splitterCount',
+    sizeMult: 1.08,
+    fovMult: 1.32,
+    barrels: [
+      b({ shape: 'splitter', length: 2.38, width: 1.44, accent: '#2dd4bf', proj: 'splitShell', splitDelay: 2.0, splitBase: 3, reload: 1.34, dmg: 2.25, pen: 2.45, spd: 1.14, size: 1.78, spread: 0.25, recoil: 2.25 }),
+    ],
+    upgrades: [],
+  },
+  electric_gate: {
+    name: 'Electric Gate',
+    tier: 5,
+    branch: 'Sniper → Javelin',
+    desc: 'Splits shots into 2 (+1/pip) linked nodes that connect to their closest partner, stop at 0.5s, flash, and zap each other for 2 seconds with a lethal electric gate before vanishing!',
+    specialStat: 'splitterCount',
+    sizeMult: 1.06,
+    fovMult: 1.32,
+    barrels: [
+      b({ shape: 'gate', length: 2.26, width: 1.28, accent: '#38bdf8', proj: 'gateShell', splitDelay: 0.10, splitBase: 2, reload: 1.50, dmg: 1.85, pen: 2.45, spd: 1.18, size: 1.38, spread: 0.3, recoil: 1.65 }),
+    ],
+    upgrades: [],
   },
 
   // ==================== TIER 5 APEX EVOLUTIONS (LEVEL 60!) ====================
@@ -1410,41 +1451,41 @@ export const TANKS = {
   },
   ion_lance: {
     name: 'Ion Lance',
-    tier: 5,
-    branch: 'Javelin Apex',
+    tier: 6,
+    branch: 'Javelin Ascended (Lv 90)',
     desc: 'Triple electromagnetic rail array firing a synchronized hyper-piercing beam burst!',
-    sizeMult: 1.10,
-    fovMult: 1.44,
+    sizeMult: 1.12,
+    fovMult: 1.46,
     barrels: [
-      b({ shape: 'rail', angle: -10, offsetY: -0.45, length: 2.65, width: 0.54, accent: '#38bdf8', proj: 'railSlug', delay: 0.08, reload: 1.75, dmg: 1.65, pen: 2.6, spd: 2.85, size: 0.85, spread: 0, recoil: 1.2 }),
-      b({ shape: 'rail', angle: 10, offsetY: 0.45, length: 2.65, width: 0.54, accent: '#38bdf8', proj: 'railSlug', delay: 0.08, reload: 1.75, dmg: 1.65, pen: 2.6, spd: 2.85, size: 0.85, spread: 0, recoil: 1.2 }),
-      b({ shape: 'rail', angle: 0, length: 3.12, width: 0.88, accent: '#22d3ee', proj: 'railSlug', delay: 0, reload: 1.75, dmg: 3.1, pen: 4.4, spd: 3.15, size: 1.22, spread: 0, recoil: 2.6 }),
+      b({ shape: 'rail', angle: -10, offsetY: -0.45, length: 2.65, width: 0.54, accent: '#38bdf8', proj: 'railSlug', delay: 0.08, reload: 1.65, dmg: 1.85, pen: 2.9, spd: 2.92, size: 0.88, spread: 0, recoil: 1.2 }),
+      b({ shape: 'rail', angle: 10, offsetY: 0.45, length: 2.65, width: 0.54, accent: '#38bdf8', proj: 'railSlug', delay: 0.08, reload: 1.65, dmg: 1.85, pen: 2.9, spd: 2.92, size: 0.88, spread: 0, recoil: 1.2 }),
+      b({ shape: 'rail', angle: 0, length: 3.12, width: 0.88, accent: '#22d3ee', proj: 'railSlug', delay: 0, reload: 1.65, dmg: 3.4, pen: 4.8, spd: 3.22, size: 1.25, spread: 0, recoil: 2.6 }),
     ],
     upgrades: ['rail_emperor', 'star_piercer'],
   },
   maelstrom: {
     name: 'Maelstrom',
-    tier: 5,
-    branch: 'Javelin Apex',
+    tier: 6,
+    branch: 'Javelin Ascended (Lv 90)',
     desc: '6-way swirling razor boomerang cyclone + twin front blasters!',
-    sizeMult: 1.12,
+    sizeMult: 1.14,
     barrels: [
-      ...ringBarrels(6, { shape: 'launcher', length: 1.78, width: 0.82, accent: '#fb923c', proj: 'boomerang', reload: 1.05, dmg: 1.15, pen: 2.3, spd: 1.28, size: 1.18, stagger: true, recoil: 0.1 }),
-      b({ angle: 0, offsetY: -0.34, length: 2.02, width: 0.56, delay: 0, reload: 0.72, dmg: 0.75, pen: 0.92, spd: 1.35, recoil: 0.2 }),
-      b({ angle: 0, offsetY: 0.34, length: 2.02, width: 0.56, delay: 0.5, reload: 0.72, dmg: 0.75, pen: 0.92, spd: 1.35, recoil: 0.2 }),
+      ...ringBarrels(6, { shape: 'launcher', length: 1.78, width: 0.82, accent: '#fb923c', proj: 'boomerang', reload: 1.0, dmg: 1.28, pen: 2.55, spd: 1.32, size: 1.22, stagger: true, recoil: 0.1 }),
+      b({ angle: 0, offsetY: -0.34, length: 2.02, width: 0.56, delay: 0, reload: 0.68, dmg: 0.84, pen: 1.02, spd: 1.38, recoil: 0.2 }),
+      b({ angle: 0, offsetY: 0.34, length: 2.02, width: 0.56, delay: 0.5, reload: 0.68, dmg: 0.84, pen: 1.02, spd: 1.38, recoil: 0.2 }),
     ],
     upgrades: ['razorstorm'],
   },
   cataclysm: {
     name: 'Cataclysm',
-    tier: 5,
-    branch: 'Javelin Apex',
+    tier: 6,
+    branch: 'Javelin Ascended (Lv 90)',
     desc: 'Triple heavy siege cluster mortars raining 24 explosive bomblets per salvo!',
-    sizeMult: 1.14,
+    sizeMult: 1.16,
     barrels: [
-      b({ shape: 'launcher', angle: -24, length: 1.85, width: 1.08, accent: '#f97316', proj: 'clusterBomb', clusterCount: 7, delay: 0.2, reload: 1.95, dmg: 1.9, pen: 2.3, spd: 0.95, size: 1.35, recoil: 1.2 }),
-      b({ shape: 'launcher', angle: 24, length: 1.85, width: 1.08, accent: '#f97316', proj: 'clusterBomb', clusterCount: 7, delay: 0.2, reload: 1.95, dmg: 1.9, pen: 2.3, spd: 0.95, size: 1.35, recoil: 1.2 }),
-      b({ shape: 'launcher', angle: 0, length: 2.15, width: 1.56, accent: '#ef4444', proj: 'clusterBomb', clusterCount: 10, delay: 0, reload: 1.95, dmg: 3.1, pen: 3.4, spd: 1.0, size: 1.85, recoil: 2.4 }),
+      b({ shape: 'launcher', angle: -24, length: 1.85, width: 1.08, accent: '#f97316', proj: 'clusterBomb', clusterCount: 7, delay: 0.2, reload: 1.88, dmg: 2.1, pen: 2.6, spd: 0.98, size: 1.38, recoil: 1.2 }),
+      b({ shape: 'launcher', angle: 24, length: 1.85, width: 1.08, accent: '#f97316', proj: 'clusterBomb', clusterCount: 7, delay: 0.2, reload: 1.88, dmg: 2.1, pen: 2.6, spd: 0.98, size: 1.38, recoil: 1.2 }),
+      b({ shape: 'launcher', angle: 0, length: 2.15, width: 1.56, accent: '#ef4444', proj: 'clusterBomb', clusterCount: 10, delay: 0, reload: 1.88, dmg: 3.45, pen: 3.8, spd: 1.04, size: 1.9, recoil: 2.4 }),
     ],
     upgrades: ['armageddon'],
   },
@@ -2195,6 +2236,7 @@ for (const [id, def] of Object.entries(TANKS)) {
     else if (projs.has('vortexOrb')) def.specialStat = 'vortexPull';
     else if (projs.has('clusterBomb')) def.specialStat = 'clusterYield';
     else if (projs.has('boomerang')) def.specialStat = 'bladeArc';
+    else if (projs.has('splitShell') || projs.has('gateShell')) def.specialStat = 'splitterCount';
     else if (projs.has('railSlug')) def.specialStat = 'railPierce';
     else if (projs.has('trap')) def.specialStat = 'trapLife';
     else if (def.maxDrones || projs.has('drone') || projs.has('minion') || projs.has('swarm')) def.specialStat = 'droneCap';
@@ -2247,11 +2289,11 @@ export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
 
 export const ALL_TANK_LIST = Object.values(TANKS);
 export const BOT_UPGRADE_CLASSES = {
-  2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'javelin', 'brawler'],
-  3: ['triple_shot', 'quad_tank', 'assassin', 'overseer', 'destroyer', 'tri_angle', 'smasher', 'charger', 'vanguard', 'arc_coil', 'prism', 'graviton', 'railgun', 'boomerang', 'mortar'],
-  4: ['triplet', 'penta_shot', 'octo_tank', 'ranger', 'overlord', 'necromancer', 'annihilator', 'booster', 'fighter', 'spike', 'colossus', 'battering_ram', 'berserker', 'mace_knight', 'tesla', 'helios', 'singularity', 'railcannon', 'chakram', 'cluster'],
-  5: ['hyper_triplet', 'deca_shot', 'dodeca_tank', 'emperor', 'abovemancer', 'lich_lord', 'obliterator', 'afterburner', 'valkyrie', 'sawblade', 'juggernaut', 'titan', 'reaper', 'dread_ram', 'tempest', 'hyperion', 'event_horizon', 'ion_lance', 'maelstrom', 'cataclysm'],
-  6: ['ascendmancer', 'trimancer'],
+  2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'brawler'],
+  3: ['triple_shot', 'quad_tank', 'assassin', 'overseer', 'javelin', 'destroyer', 'tri_angle', 'smasher', 'charger', 'vanguard', 'arc_coil', 'prism', 'graviton'],
+  4: ['triplet', 'penta_shot', 'octo_tank', 'ranger', 'overlord', 'necromancer', 'annihilator', 'booster', 'fighter', 'spike', 'colossus', 'battering_ram', 'berserker', 'mace_knight', 'tesla', 'helios', 'singularity', 'railgun', 'boomerang', 'mortar', 'stratagier'],
+  5: ['hyper_triplet', 'deca_shot', 'dodeca_tank', 'emperor', 'abovemancer', 'lich_lord', 'obliterator', 'afterburner', 'valkyrie', 'sawblade', 'juggernaut', 'titan', 'reaper', 'dread_ram', 'tempest', 'hyperion', 'event_horizon', 'gauss', 'railcannon', 'chakram', 'cyclone', 'cluster', 'barrage', 'grand_stratagier', 'electric_gate'],
+  6: ['ascendmancer', 'trimancer', 'ion_lance', 'maelstrom', 'cataclysm'],
   7: [
     'omni_cannon', 'bullet_nova', 'star_piercer', 'deadeye', 'wraith', 'rail_emperor',
     'overmind', 'allmancer', 'trifecta_prime', 'pharaoh', 'automaton', 'carrier',
