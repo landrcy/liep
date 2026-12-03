@@ -1,0 +1,1500 @@
+// Complete liep.io Tank Roster — 100+ Unique Classes
+// Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
+// (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
+
+const DEG = Math.PI / 180;
+
+// Barrel factory helper with sane Diep.io defaults
+function b(o = {}) {
+  return {
+    angle: (o.angle || 0) * DEG,
+    length: o.length ?? 1.85,
+    width: o.width ?? 0.84,
+    offsetX: o.offsetX ?? 0,
+    offsetY: o.offsetY ?? 0,
+    shape: o.shape || 'normal', // normal | trap | traper | drone | rail | beam | vortex | launcher
+    delay: o.delay ?? 0,        // 0..1 phase offset in reload cycle
+    reload: o.reload ?? 1.0,    // multiplier on reload period (lower = faster)
+    dmg: o.dmg ?? 1.0,
+    pen: o.pen ?? 1.0,
+    spd: o.spd ?? 1.0,
+    size: o.size ?? 1.0,
+    spread: (o.spread ?? 2) * DEG,
+    recoil: o.recoil ?? 1.0,
+    proj: o.proj || 'bullet',   // bullet | drone | necroDrone | swarm | minion | trap | missile | railSlug | plasmaBeam | vortexOrb | boomerang | clusterBomb | teslaArc
+    maxChildren: o.maxChildren ?? 0,
+    accent: o.accent || null,
+    clusterCount: o.clusterCount ?? 6,
+    chainCount: o.chainCount ?? 3,
+    vortexPull: o.vortexPull ?? 1.0,
+    decorative: !!o.decorative,
+  };
+}
+
+function ringBarrels(count, opts = {}, startDeg = 0) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const step = 360 / count;
+    out.push(b({
+      ...opts,
+      angle: startDeg + i * step,
+      delay: opts.stagger ? (i % 2) * 0.5 : (opts.cascade ? i / count : (opts.delay || 0)),
+    }));
+  }
+  return out;
+}
+
+function autoTurret(o = {}) {
+  return {
+    offsetR: o.offsetR ?? 0,
+    offsetAngle: (o.offsetAngle || 0) * DEG,
+    size: o.size ?? 0.52,
+    reload: o.reload ?? 0.95,
+    dmg: o.dmg ?? 0.65,
+    pen: o.pen ?? 0.75,
+    spd: o.spd ?? 1.05,
+    proj: o.proj || 'bullet',
+    barrels: o.barrels ?? 1,
+    range: o.range ?? 480,
+  };
+}
+
+export const TANKS = {
+  // ==================== TIER 1 (LEVEL 1) ====================
+  tank: {
+    name: 'Tank',
+    tier: 1,
+    branch: 'Core',
+    desc: 'Classic balanced starter tank.',
+    barrels: [b()],
+    upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'javelin'],
+    ignoreUpgrades: { 30: ['smasher'] },
+  },
+
+  // ==================== TIER 2 (LEVEL 15) ====================
+  twin: {
+    name: 'Twin',
+    tier: 2,
+    branch: 'Twin',
+    desc: 'Dual rapid front cannons for heavy bullet streams.',
+    barrels: [
+      b({ offsetY: -0.46, delay: 0, dmg: 0.72, pen: 0.88, reload: 0.96, recoil: 0.65 }),
+      b({ offsetY: 0.46, delay: 0.5, dmg: 0.72, pen: 0.88, reload: 0.96, recoil: 0.65 }),
+    ],
+    upgrades: ['triple_shot', 'quad_tank', 'twin_flank'],
+  },
+  sniper: {
+    name: 'Sniper',
+    tier: 2,
+    branch: 'Sniper',
+    desc: 'Extended barrel, high bullet speed, and wider field of view.',
+    fovMult: 1.18,
+    barrels: [b({ length: 2.28, width: 0.78, reload: 1.32, dmg: 1.25, pen: 1.22, spd: 1.38, spread: 0.6, recoil: 1.25 })],
+    upgrades: ['assassin', 'hunter', 'overseer', 'trapper'],
+  },
+  machine_gun: {
+    name: 'Machine Gun',
+    tier: 2,
+    branch: 'Machine Gun',
+    desc: 'Wide flared cannon spraying fast high-volume fire.',
+    barrels: [b({ shape: 'trap', length: 1.82, width: 1.15, reload: 0.56, dmg: 0.74, pen: 0.86, spread: 14, recoil: 0.85 })],
+    upgrades: ['destroyer', 'gunner', 'sprayer'],
+  },
+  flank_guard: {
+    name: 'Flank Guard',
+    tier: 2,
+    branch: 'Flank',
+    desc: 'Front and rear cannons for 360° awareness.',
+    barrels: [
+      b({ angle: 0, length: 1.85, recoil: 0.8 }),
+      b({ angle: 180, length: 1.52, delay: 0.5, dmg: 0.85, recoil: 0.8 }),
+    ],
+    upgrades: ['tri_angle', 'quad_tank', 'twin_flank', 'auto_3'],
+  },
+  artificer: {
+    name: 'Artificer',
+    tier: 2,
+    branch: 'Artificer (Liep)',
+    desc: 'Experimental energy core — unlocks Arc Lightning, Plasma Beams, and Gravity Wells.',
+    barrels: [
+      b({ shape: 'beam', length: 1.92, width: 0.86, accent: '#38bdf8', reload: 1.05, dmg: 1.05, pen: 1.12, spd: 1.18, proj: 'teslaArc', chainCount: 2 }),
+    ],
+    upgrades: ['arc_coil', 'prism', 'graviton'],
+  },
+  javelin: {
+    name: 'Javelin',
+    tier: 2,
+    branch: 'Javelin (Liep)',
+    desc: 'Tactical kinetic chassis — unlocks Railguns, Boomerangs, and Cluster Mortars.',
+    fovMult: 1.08,
+    barrels: [
+      b({ shape: 'rail', length: 2.15, width: 0.68, accent: '#f59e0b', reload: 1.24, dmg: 1.22, pen: 1.32, spd: 1.48, spread: 0.5, recoil: 1.35 }),
+    ],
+    upgrades: ['railgun', 'boomerang', 'mortar'],
+  },
+
+  // ==================== TIER 3 (LEVEL 30) ====================
+  triple_shot: {
+    name: 'Triple Shot',
+    tier: 3,
+    branch: 'Twin',
+    desc: 'Three wide-angled cannons blanketing an arc.',
+    barrels: [
+      b({ angle: 0, dmg: 0.72, pen: 0.86, recoil: 0.55 }),
+      b({ angle: -42, dmg: 0.72, pen: 0.86, recoil: 0.55 }),
+      b({ angle: 42, dmg: 0.72, pen: 0.86, recoil: 0.55 }),
+    ],
+    upgrades: ['triplet', 'penta_shot', 'spread_shot'],
+  },
+  quad_tank: {
+    name: 'Quad Tank',
+    tier: 3,
+    branch: 'Twin',
+    desc: 'Four directional cannons for effortless farming.',
+    barrels: ringBarrels(4, { dmg: 0.78, pen: 0.9, recoil: 0.35 }),
+    upgrades: ['octo_tank', 'auto_5'],
+  },
+  twin_flank: {
+    name: 'Twin Flank',
+    tier: 3,
+    branch: 'Twin',
+    desc: 'Paired dual cannons pointing forward and backward.',
+    barrels: [
+      b({ angle: 0, offsetY: -0.45, delay: 0, dmg: 0.65, pen: 0.82, recoil: 0.45 }),
+      b({ angle: 0, offsetY: 0.45, delay: 0.5, dmg: 0.65, pen: 0.82, recoil: 0.45 }),
+      b({ angle: 180, offsetY: -0.45, delay: 0, dmg: 0.65, pen: 0.82, recoil: 0.45 }),
+      b({ angle: 180, offsetY: 0.45, delay: 0.5, dmg: 0.65, pen: 0.82, recoil: 0.45 }),
+    ],
+    upgrades: ['triple_twin', 'battleship'],
+  },
+  assassin: {
+    name: 'Assassin',
+    tier: 3,
+    branch: 'Sniper',
+    desc: 'Long-range high-velocity marksman with huge FoV.',
+    fovMult: 1.32,
+    barrels: [b({ length: 2.55, width: 0.76, reload: 1.52, dmg: 1.55, pen: 1.45, spd: 1.62, spread: 0.3, recoil: 1.5 })],
+    upgrades: ['ranger', 'stalker'],
+  },
+  hunter: {
+    name: 'Hunter',
+    tier: 3,
+    branch: 'Sniper',
+    desc: 'Fires a staggered two-round burst of high-penetration shells.',
+    fovMult: 1.20,
+    barrels: [
+      b({ length: 2.28, width: 0.64, delay: 0, reload: 1.48, dmg: 0.95, pen: 1.15, spd: 1.38, size: 0.82, recoil: 0.8 }),
+      b({ length: 1.98, width: 0.92, delay: 0.14, reload: 1.48, dmg: 1.15, pen: 1.25, spd: 1.30, size: 1.08, recoil: 0.9 }),
+    ],
+    upgrades: ['predator', 'streamliner'],
+  },
+  overseer: {
+    name: 'Overseer',
+    tier: 3,
+    branch: 'Sniper',
+    desc: 'Commands up to 8 agile triangular drones (Right-Click to repel!).',
+    fovMult: 1.16,
+    maxDrones: 8,
+    barrels: [
+      b({ angle: 90, shape: 'drone', length: 1.42, width: 1.26, proj: 'drone', reload: 2.1, dmg: 1.15, pen: 1.35, spd: 1.0, maxChildren: 4, recoil: 0 }),
+      b({ angle: -90, shape: 'drone', length: 1.42, width: 1.26, proj: 'drone', reload: 2.1, dmg: 1.15, pen: 1.35, spd: 1.0, maxChildren: 4, recoil: 0 }),
+    ],
+    upgrades: ['overlord', 'necromancer', 'manager', 'factory', 'overtrapper', 'battleship'],
+  },
+  trapper: {
+    name: 'Trapper',
+    tier: 3,
+    branch: 'Sniper',
+    desc: 'Deploys spiky defensive caltrop traps that block incoming fire.',
+    fovMult: 1.08,
+    barrels: [
+      b({ shape: 'trapper', length: 1.65, width: 1.1, proj: 'trap', reload: 1.15, dmg: 1.25, pen: 2.0, spd: 0.95, size: 1.15, recoil: 0.7 }),
+    ],
+    upgrades: ['tri_trapper', 'mega_trapper', 'gunner_trapper', 'auto_trapper', 'overtrapper'],
+  },
+  destroyer: {
+    name: 'Destroyer',
+    tier: 3,
+    branch: 'Machine Gun',
+    desc: 'Colossal cannonball with devastating damage and huge recoil kick.',
+    barrels: [
+      b({ length: 1.88, width: 1.56, reload: 2.6, dmg: 3.6, pen: 3.4, spd: 0.96, size: 1.85, recoil: 4.4 }),
+    ],
+    upgrades: ['hybrid', 'annihilator', 'skimmer', 'rocketeer'],
+  },
+  gunner: {
+    name: 'Gunner',
+    tier: 3,
+    branch: 'Machine Gun',
+    desc: 'Four miniature rapid-fire barrels that slip past enemy bullets.',
+    barrels: [
+      b({ length: 1.60, width: 0.36, offsetY: -0.62, delay: 0.0, reload: 0.72, dmg: 0.36, pen: 0.56, spd: 1.15, size: 0.52, recoil: 0.25 }),
+      b({ length: 1.60, width: 0.36, offsetY: 0.62, delay: 0.25, reload: 0.72, dmg: 0.36, pen: 0.56, spd: 1.15, size: 0.52, recoil: 0.25 }),
+      b({ length: 1.86, width: 0.36, offsetY: -0.30, delay: 0.50, reload: 0.72, dmg: 0.36, pen: 0.56, spd: 1.15, size: 0.52, recoil: 0.25 }),
+      b({ length: 1.86, width: 0.36, offsetY: 0.30, delay: 0.75, reload: 0.72, dmg: 0.36, pen: 0.56, spd: 1.15, size: 0.52, recoil: 0.25 }),
+    ],
+    upgrades: ['auto_gunner', 'gunner_trapper', 'streamliner'],
+  },
+  tri_angle: {
+    name: 'Tri-Angle',
+    tier: 3,
+    branch: 'Flank',
+    desc: 'Twin angled rear thrusters propel this high-speed hunter forward.',
+    speedMult: 1.12,
+    barrels: [
+      b({ angle: 0, length: 1.88, dmg: 0.95, pen: 0.95, recoil: 0.6 }),
+      b({ angle: 150, length: 1.65, width: 0.78, delay: 0.3, dmg: 0.52, pen: 0.6, recoil: 2.35 }),
+      b({ angle: -150, length: 1.65, width: 0.78, delay: 0.3, dmg: 0.52, pen: 0.6, recoil: 2.35 }),
+    ],
+    upgrades: ['booster', 'fighter'],
+  },
+  auto_3: {
+    name: 'Auto 3',
+    tier: 3,
+    branch: 'Flank',
+    desc: 'Three independently aiming auto-turrets track targets all around you.',
+    barrels: [],
+    turrets: [
+      autoTurret({ offsetR: 0.85, offsetAngle: 0 }),
+      autoTurret({ offsetR: 0.85, offsetAngle: 120 }),
+      autoTurret({ offsetR: 0.85, offsetAngle: 240 }),
+    ],
+    upgrades: ['auto_5', 'auto_gunner'],
+  },
+  smasher: {
+    name: 'Smasher',
+    tier: 3,
+    branch: 'Smasher',
+    desc: 'No cannons — spinning armored hexagon hull with stats capped at 10/10!',
+    body: 'hexagon',
+    smasher: true,
+    hpMult: 1.32,
+    bodyDmgMult: 1.45,
+    speedMult: 1.12,
+    barrels: [],
+    upgrades: ['landmine', 'spike', 'auto_smasher'],
+  },
+  // --- Liep.io Tier 3 Artificer ---
+  arc_coil: {
+    name: 'Arc Coil',
+    tier: 3,
+    branch: 'Artificer (Liep)',
+    desc: 'Fires electric plasma bolts that chain-lightning jump between nearby enemies.',
+    barrels: [
+      b({ shape: 'beam', length: 2.02, width: 0.76, offsetY: -0.32, accent: '#67e8f9', proj: 'teslaArc', chainCount: 3, reload: 1.02, dmg: 0.95, pen: 1.05, spd: 1.35, delay: 0 }),
+      b({ shape: 'beam', length: 2.02, width: 0.76, offsetY: 0.32, accent: '#67e8f9', proj: 'teslaArc', chainCount: 3, reload: 1.02, dmg: 0.95, pen: 1.05, spd: 1.35, delay: 0.5 }),
+    ],
+    upgrades: ['tesla', 'stormbringer'],
+  },
+  prism: {
+    name: 'Prism',
+    tier: 3,
+    branch: 'Artificer (Liep)',
+    desc: 'Channels a continuous piercing solar beam that melts polygons and tanks.',
+    fovMult: 1.12,
+    barrels: [
+      b({ shape: 'beam', length: 2.05, width: 0.92, accent: '#facc15', proj: 'plasmaBeam', reload: 0.22, dmg: 0.55, pen: 1.5, spd: 1.0, recoil: 0.15 }),
+    ],
+    upgrades: ['helios', 'refractor'],
+  },
+  graviton: {
+    name: 'Graviton',
+    tier: 3,
+    branch: 'Artificer (Liep)',
+    desc: 'Launches orbiting gravity orbs that pull shapes, bullets, and foes inward.',
+    barrels: [
+      b({ shape: 'vortex', length: 1.88, width: 1.24, accent: '#a855f7', proj: 'vortexOrb', vortexPull: 1.0, reload: 2.1, dmg: 1.45, pen: 2.8, spd: 0.62, size: 1.45, recoil: 1.2 }),
+    ],
+    upgrades: ['pulsar', 'singularity'],
+  },
+  // --- Liep.io Tier 3 Javelin ---
+  railgun: {
+    name: 'Railgun',
+    tier: 3,
+    branch: 'Javelin (Liep)',
+    desc: 'Hyper-velocity kinetic rail slug that pierces straight through lines of targets.',
+    fovMult: 1.26,
+    barrels: [
+      b({ shape: 'rail', length: 2.65, width: 0.66, accent: '#38bdf8', proj: 'railSlug', reload: 1.75, dmg: 2.15, pen: 2.8, spd: 2.45, size: 0.95, spread: 0, recoil: 2.6 }),
+    ],
+    upgrades: ['gauss', 'railcannon'],
+  },
+  boomerang: {
+    name: 'Boomerang',
+    tier: 3,
+    branch: 'Javelin (Liep)',
+    desc: 'Throws spinning piercing curved blades that arc back to strike twice.',
+    barrels: [
+      b({ shape: 'launcher', length: 1.85, width: 1.06, accent: '#fb923c', proj: 'boomerang', reload: 1.18, dmg: 1.25, pen: 2.1, spd: 1.22, size: 1.25, recoil: 0.6 }),
+    ],
+    upgrades: ['chakram', 'cyclone'],
+  },
+  mortar: {
+    name: 'Mortar',
+    tier: 3,
+    branch: 'Javelin (Liep)',
+    desc: 'Heavy siege shell that detonates into a radial cluster of 6 shrapnel rounds.',
+    barrels: [
+      b({ shape: 'launcher', length: 1.92, width: 1.38, accent: '#f97316', proj: 'clusterBomb', clusterCount: 6, reload: 2.1, dmg: 2.1, pen: 2.2, spd: 0.92, size: 1.5, recoil: 2.5 }),
+    ],
+    upgrades: ['cluster', 'barrage'],
+  },
+
+  // ==================== TIER 4 (LEVEL 45 — CLASSIC DIEP.IO) ====================
+  triplet: {
+    name: 'Triplet',
+    tier: 4,
+    branch: 'Twin',
+    desc: 'Triple focused front barrels delivering relentless bullet density.',
+    barrels: [
+      b({ length: 1.65, width: 0.66, offsetY: -0.52, delay: 0.5, dmg: 0.62, pen: 0.78, reload: 0.88, recoil: 0.45 }),
+      b({ length: 1.65, width: 0.66, offsetY: 0.52, delay: 0.5, dmg: 0.62, pen: 0.78, reload: 0.88, recoil: 0.45 }),
+      b({ length: 1.98, width: 0.74, offsetY: 0, delay: 0, dmg: 0.70, pen: 0.86, reload: 0.88, recoil: 0.55 }),
+    ],
+    upgrades: ['hyper_triplet'],
+  },
+  penta_shot: {
+    name: 'Penta Shot',
+    tier: 4,
+    branch: 'Twin',
+    desc: 'Five sweeping cannons forming an impenetrable bullet wall + high recoil.',
+    barrels: [
+      b({ angle: -44, length: 1.52, width: 0.72, delay: 0.4, dmg: 0.64, pen: 0.84, recoil: 0.68 }),
+      b({ angle: 44, length: 1.52, width: 0.72, delay: 0.4, dmg: 0.64, pen: 0.84, recoil: 0.68 }),
+      b({ angle: -22, length: 1.76, width: 0.76, delay: 0.2, dmg: 0.68, pen: 0.88, recoil: 0.68 }),
+      b({ angle: 22, length: 1.76, width: 0.76, delay: 0.2, dmg: 0.68, pen: 0.88, recoil: 0.68 }),
+      b({ angle: 0, length: 2.0, width: 0.82, delay: 0, dmg: 0.74, pen: 0.92, recoil: 0.75 }),
+    ],
+    upgrades: ['deca_shot', 'prism_fan'],
+  },
+  spread_shot: {
+    name: 'Spread Shot',
+    tier: 4,
+    branch: 'Twin',
+    desc: 'One central cannon flanked by 10 cascading mini-barrels across 160°.',
+    barrels: [
+      b({ angle: -75, length: 1.12, width: 0.44, delay: 0.5, dmg: 0.45, pen: 0.7, size: 0.64, recoil: 0.12 }),
+      b({ angle: 75, length: 1.12, width: 0.44, delay: 0.5, dmg: 0.45, pen: 0.7, size: 0.64, recoil: 0.12 }),
+      b({ angle: -60, length: 1.24, width: 0.46, delay: 0.4, dmg: 0.48, pen: 0.72, size: 0.66, recoil: 0.12 }),
+      b({ angle: 60, length: 1.24, width: 0.46, delay: 0.4, dmg: 0.48, pen: 0.72, size: 0.66, recoil: 0.12 }),
+      b({ angle: -45, length: 1.38, width: 0.48, delay: 0.3, dmg: 0.50, pen: 0.75, size: 0.68, recoil: 0.12 }),
+      b({ angle: 45, length: 1.38, width: 0.48, delay: 0.3, dmg: 0.50, pen: 0.75, size: 0.68, recoil: 0.12 }),
+      b({ angle: -30, length: 1.52, width: 0.50, delay: 0.2, dmg: 0.52, pen: 0.78, size: 0.70, recoil: 0.14 }),
+      b({ angle: 30, length: 1.52, width: 0.50, delay: 0.2, dmg: 0.52, pen: 0.78, size: 0.70, recoil: 0.14 }),
+      b({ angle: -15, length: 1.66, width: 0.52, delay: 0.1, dmg: 0.54, pen: 0.80, size: 0.72, recoil: 0.16 }),
+      b({ angle: 15, length: 1.66, width: 0.52, delay: 0.1, dmg: 0.54, pen: 0.80, size: 0.72, recoil: 0.16 }),
+      b({ angle: 0, length: 1.88, width: 0.84, delay: 0, dmg: 0.88, pen: 0.96, size: 1.0, recoil: 0.4 }),
+    ],
+    upgrades: ['prism_fan', 'deca_shot'],
+  },
+  octo_tank: {
+    name: 'Octo Tank',
+    tier: 4,
+    branch: 'Twin',
+    desc: '8 omni-directional cannons — press C+E to become an unstoppable bullet hurricane.',
+    barrels: ringBarrels(8, { length: 1.78, width: 0.76, stagger: true, dmg: 0.66, pen: 0.86, recoil: 0.1 }),
+    upgrades: ['dodeca_tank'],
+  },
+  auto_5: {
+    name: 'Auto 5',
+    tier: 4,
+    branch: 'Flank',
+    desc: 'Five smart auto-turrets that lock onto threats or focus your cursor.',
+    fovMult: 1.12,
+    barrels: [],
+    turrets: [0, 72, 144, 216, 288].map((a) => autoTurret({ offsetR: 0.86, offsetAngle: a, reload: 0.88 })),
+    upgrades: ['auto_8'],
+  },
+  triple_twin: {
+    name: 'Triple Twin',
+    tier: 4,
+    branch: 'Twin',
+    desc: 'Three pairs of twin cannons spaced 120° apart for massive area suppression.',
+    barrels: [0, 120, 240].flatMap((a) => [
+      b({ angle: a, offsetY: -0.44, delay: 0, dmg: 0.58, pen: 0.80, recoil: 0.2 }),
+      b({ angle: a, offsetY: 0.44, delay: 0.5, dmg: 0.58, pen: 0.80, recoil: 0.2 }),
+    ]),
+    upgrades: ['quad_twin'],
+  },
+  battleship: {
+    name: 'Battleship',
+    tier: 4,
+    branch: 'Twin',
+    desc: 'Four side spawners continuously launch swarms of rapid homing micro-drones.',
+    fovMult: 1.12,
+    maxDrones: 28,
+    barrels: [
+      b({ angle: 90, offsetY: -0.42, shape: 'drone', length: 1.38, width: 0.74, proj: 'swarm', reload: 0.55, dmg: 0.34, pen: 0.58, spd: 1.4, size: 0.55, recoil: 0 }),
+      b({ angle: 90, offsetY: 0.42, shape: 'drone', length: 1.38, width: 0.74, proj: 'swarm', reload: 0.55, dmg: 0.34, pen: 0.58, spd: 1.4, size: 0.55, delay: 0.5, recoil: 0 }),
+      b({ angle: -90, offsetY: -0.42, shape: 'drone', length: 1.38, width: 0.74, proj: 'swarm', reload: 0.55, dmg: 0.34, pen: 0.58, spd: 1.4, size: 0.55, recoil: 0 }),
+      b({ angle: -90, offsetY: 0.42, shape: 'drone', length: 1.38, width: 0.74, proj: 'swarm', reload: 0.55, dmg: 0.34, pen: 0.58, spd: 1.4, size: 0.55, delay: 0.5, recoil: 0 }),
+    ],
+    upgrades: ['dreadnought'],
+  },
+  ranger: {
+    name: 'Ranger',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Extreme field of view with blistering long-range sniper rounds.',
+    fovMult: 1.48,
+    barrels: [
+      b({ shape: 'trap', length: 1.45, width: 1.12, decorative: true }),
+      b({ length: 2.72, width: 0.78, reload: 1.62, dmg: 1.78, pen: 1.68, spd: 1.85, spread: 0.15, recoil: 1.7 }),
+    ],
+    upgrades: ['rail_ranger'],
+  },
+  stalker: {
+    name: 'Stalker',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Fades completely invisible while stationary for deadly sniper ambushes.',
+    fovMult: 1.36,
+    stealth: 1.25,
+    barrels: [
+      b({ shape: 'drone', length: 2.58, width: 0.84, reload: 1.56, dmg: 1.65, pen: 1.55, spd: 1.75, spread: 0.2, recoil: 1.5 }),
+    ],
+    upgrades: ['phantom'],
+  },
+  predator: {
+    name: 'Predator',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Hold Right-Click to scope far ahead & unleash a stacked 3-shell burst.',
+    fovMult: 1.28,
+    zoomAbility: 260,
+    barrels: [
+      b({ length: 2.45, width: 0.58, delay: 0.0, reload: 1.62, dmg: 0.82, pen: 1.10, spd: 1.48, size: 0.72, recoil: 0.55 }),
+      b({ length: 2.15, width: 0.80, delay: 0.10, reload: 1.62, dmg: 0.96, pen: 1.20, spd: 1.42, size: 0.94, recoil: 0.65 }),
+      b({ length: 1.85, width: 1.04, delay: 0.20, reload: 1.62, dmg: 1.15, pen: 1.32, spd: 1.36, size: 1.16, recoil: 0.75 }),
+    ],
+    upgrades: ['apex_predator'],
+  },
+  streamliner: {
+    name: 'Streamliner',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Five telescopic stacked barrels firing a laser-straight continuous stream.',
+    fovMult: 1.22,
+    barrels: [0, 1, 2, 3, 4].map((i) => b({
+      length: 2.38 - i * 0.20,
+      width: 0.66,
+      delay: i * 0.2,
+      reload: 0.82,
+      dmg: 0.36,
+      pen: 0.78,
+      spd: 1.35,
+      size: 0.66,
+      spread: 1.2,
+      recoil: 0.16,
+    })),
+    upgrades: ['minigun'],
+  },
+  overlord: {
+    name: 'Overlord',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Four drone spawners rapidly replenish 8 lethal cursor-guided drones.',
+    fovMult: 1.20,
+    maxDrones: 8,
+    barrels: ringBarrels(4, { shape: 'drone', length: 1.44, width: 1.26, proj: 'drone', reload: 1.55, dmg: 1.25, pen: 1.48, spd: 1.08, maxChildren: 2, recoil: 0 }),
+    upgrades: ['emperor'],
+  },
+  necromancer: {
+    name: 'Necromancer',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Touch or smash yellow Squares to recruit an army of up to 28 square drones!',
+    body: 'square',
+    fovMult: 1.18,
+    necroConvert: 'square',
+    maxDrones: 28,
+    barrels: [
+      b({ angle: 90, shape: 'drone', length: 1.42, width: 1.22, decorative: true }),
+      b({ angle: -90, shape: 'drone', length: 1.42, width: 1.22, decorative: true }),
+    ],
+    upgrades: ['lich_lord'],
+  },
+  manager: {
+    name: 'Manager',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Cloaks invisible while commanding 8 stealthy attack drones.',
+    fovMult: 1.20,
+    stealth: 1.45,
+    maxDrones: 8,
+    barrels: [
+      b({ shape: 'drone', length: 1.52, width: 1.28, proj: 'drone', reload: 1.35, dmg: 1.25, pen: 1.48, spd: 1.08, maxChildren: 8, recoil: 0 }),
+    ],
+    upgrades: ['emperor', 'phantom'],
+  },
+  factory: {
+    name: 'Factory',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Manufactures 6 autonomous armed mini-tanks that orbit and open fire!',
+    body: 'square',
+    fovMult: 1.18,
+    maxDrones: 6,
+    barrels: [
+      b({ shape: 'drone', length: 1.54, width: 1.34, proj: 'minion', reload: 2.35, dmg: 1.45, pen: 2.1, spd: 0.92, size: 1.32, maxChildren: 6, recoil: 0 }),
+    ],
+    upgrades: ['foundry'],
+  },
+  overtrapper: {
+    name: 'Overtrapper',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Combines caltrop traps with twin automatic defense drones.',
+    fovMult: 1.10,
+    maxDrones: 4,
+    barrels: [
+      b({ angle: 0, shape: 'trapper', length: 1.70, width: 1.14, proj: 'trap', reload: 1.15, dmg: 1.3, pen: 2.1, size: 1.18, recoil: 0.65 }),
+      b({ angle: 120, shape: 'drone', length: 1.38, width: 1.12, proj: 'drone', reload: 2.2, dmg: 1.1, pen: 1.35, maxChildren: 2, recoil: 0 }),
+      b({ angle: -120, shape: 'drone', length: 1.38, width: 1.12, proj: 'drone', reload: 2.2, dmg: 1.1, pen: 1.35, maxChildren: 2, recoil: 0 }),
+    ],
+    upgrades: ['fortress', 'aegis'],
+  },
+  tri_trapper: {
+    name: 'Tri-Trapper',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Builds an unbreakable 360° fortress of interlocking caltrop traps.',
+    barrels: ringBarrels(3, { shape: 'trapper', length: 1.62, width: 1.10, proj: 'trap', reload: 0.96, dmg: 1.25, pen: 2.2, size: 1.15, recoil: 0.15 }),
+    upgrades: ['fortress', 'aegis'],
+  },
+  mega_trapper: {
+    name: 'Mega Trapper',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Launches colossal high-HP fortress traps that block Annihilator shots.',
+    barrels: [
+      b({ shape: 'trapper', length: 1.85, width: 1.62, proj: 'trap', reload: 1.95, dmg: 2.4, pen: 4.5, size: 1.85, recoil: 1.4 }),
+    ],
+    upgrades: ['fortress', 'aegis'],
+  },
+  gunner_trapper: {
+    name: 'Gunner Trapper',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Dual front gunner barrels backed by a rear trap launcher.',
+    fovMult: 1.16,
+    barrels: [
+      b({ angle: 0, length: 1.92, width: 0.44, offsetY: -0.34, delay: 0, reload: 0.62, dmg: 0.64, pen: 0.92, spd: 1.32, size: 0.62, recoil: 0.3 }),
+      b({ angle: 0, length: 1.92, width: 0.44, offsetY: 0.34, delay: 0.5, reload: 0.62, dmg: 0.64, pen: 0.92, spd: 1.32, size: 0.62, recoil: 0.3 }),
+      b({ angle: 180, shape: 'trapper', length: 1.66, width: 1.20, proj: 'trap', reload: 1.25, dmg: 1.35, pen: 2.2, size: 1.22, recoil: 0.9 }),
+    ],
+    upgrades: ['aegis', 'fortress'],
+  },
+  auto_trapper: {
+    name: 'Auto Trapper',
+    tier: 4,
+    branch: 'Sniper',
+    desc: 'Fortify behind traps while a roof auto-turret snipes approaching foes.',
+    fovMult: 1.12,
+    barrels: [
+      b({ shape: 'trapper', length: 1.72, width: 1.16, proj: 'trap', reload: 1.05, dmg: 1.3, pen: 2.2, size: 1.18, recoil: 0.55 }),
+    ],
+    turrets: [autoTurret({ offsetR: 0, size: 0.62, reload: 0.78, dmg: 0.85, pen: 0.95, range: 540 })],
+    upgrades: ['fortress'],
+  },
+  hybrid: {
+    name: 'Hybrid',
+    tier: 4,
+    branch: 'Machine Gun',
+    desc: 'Devastating Destroyer cannon paired with 2 self-defending rear drones.',
+    maxDrones: 2,
+    barrels: [
+      b({ angle: 0, length: 1.90, width: 1.56, reload: 2.55, dmg: 3.7, pen: 3.6, spd: 0.98, size: 1.85, recoil: 4.5 }),
+      b({ angle: 180, shape: 'drone', length: 1.38, width: 1.20, proj: 'drone', reload: 2.4, dmg: 1.15, pen: 1.35, maxChildren: 2, recoil: 0 }),
+    ],
+    upgrades: ['obliterator', 'supernova'],
+  },
+  annihilator: {
+    name: 'Annihilator',
+    tier: 4,
+    branch: 'Machine Gun',
+    desc: 'The largest cannonball in Diep — one-shots glass builds & launches you with recoil!',
+    barrels: [
+      b({ length: 1.94, width: 1.92, reload: 2.68, dmg: 4.3, pen: 4.1, spd: 0.95, size: 2.25, recoil: 5.8 }),
+    ],
+    upgrades: ['obliterator', 'supernova'],
+  },
+  skimmer: {
+    name: 'Skimmer',
+    tier: 4,
+    branch: 'Machine Gun',
+    desc: 'Fires spinning propulsion missiles that spray bullets as they fly.',
+    barrels: [
+      b({ shape: 'launcher', length: 1.92, width: 1.48, proj: 'missile', reload: 2.2, dmg: 2.3, pen: 2.6, spd: 0.85, size: 1.55, recoil: 2.4 }),
+    ],
+    upgrades: ['supernova'],
+  },
+  rocketeer: {
+    name: 'Rocketeer',
+    tier: 4,
+    branch: 'Machine Gun',
+    desc: 'Launches accelerating thruster-rockets that surge to blistering speed.',
+    barrels: [
+      b({ shape: 'launcher', length: 2.04, width: 1.38, proj: 'missile', reload: 2.05, dmg: 2.5, pen: 2.8, spd: 1.05, size: 1.48, recoil: 2.6, accent: '#f97316' }),
+    ],
+    upgrades: ['supernova', 'cataclysm'],
+  },
+  sprayer: {
+    name: 'Sprayer',
+    tier: 4,
+    branch: 'Machine Gun',
+    desc: 'Double-barreled Machine Gun alternating heavy shells & micro-bullets.',
+    barrels: [
+      b({ length: 2.08, width: 0.62, delay: 0.5, reload: 0.58, dmg: 0.52, pen: 0.72, spd: 1.16, size: 0.65, spread: 10, recoil: 0.35 }),
+      b({ shape: 'trap', length: 1.84, width: 1.18, delay: 0, reload: 0.58, dmg: 0.82, pen: 0.94, spread: 14, recoil: 0.72 }),
+    ],
+    upgrades: ['minigun'],
+  },
+  auto_gunner: {
+    name: 'Auto Gunner',
+    tier: 4,
+    branch: 'Machine Gun',
+    desc: 'Quad high-speed gunner barrels topped with a smart tracking turret.',
+    barrels: [
+      b({ length: 1.62, width: 0.36, offsetY: -0.62, delay: 0.0, reload: 0.66, dmg: 0.42, pen: 0.64, spd: 1.2, size: 0.54, recoil: 0.22 }),
+      b({ length: 1.62, width: 0.36, offsetY: 0.62, delay: 0.25, reload: 0.66, dmg: 0.42, pen: 0.64, spd: 1.2, size: 0.54, recoil: 0.22 }),
+      b({ length: 1.88, width: 0.36, offsetY: -0.30, delay: 0.50, reload: 0.66, dmg: 0.42, pen: 0.64, spd: 1.2, size: 0.54, recoil: 0.22 }),
+      b({ length: 1.88, width: 0.36, offsetY: 0.30, delay: 0.75, reload: 0.66, dmg: 0.42, pen: 0.64, spd: 1.2, size: 0.54, recoil: 0.22 }),
+    ],
+    turrets: [autoTurret({ offsetR: 0, size: 0.56, reload: 0.78, dmg: 0.78, pen: 0.92, range: 520 })],
+    upgrades: ['minigun'],
+  },
+  booster: {
+    name: 'Booster',
+    tier: 4,
+    branch: 'Flank',
+    desc: 'Four rear thruster cannons turn you into the fastest missile in the arena.',
+    speedMult: 1.18,
+    barrels: [
+      b({ angle: 0, length: 1.88, dmg: 0.92, pen: 0.95, recoil: 0.55 }),
+      b({ angle: 138, length: 1.48, width: 0.66, delay: 0.25, dmg: 0.42, pen: 0.52, recoil: 1.95 }),
+      b({ angle: -138, length: 1.48, width: 0.66, delay: 0.25, dmg: 0.42, pen: 0.52, recoil: 1.95 }),
+      b({ angle: 156, length: 1.72, width: 0.74, delay: 0.0, dmg: 0.48, pen: 0.58, recoil: 2.15 }),
+      b({ angle: -156, length: 1.72, width: 0.74, delay: 0.0, dmg: 0.48, pen: 0.58, recoil: 2.15 }),
+    ],
+    upgrades: ['afterburner'],
+  },
+  fighter: {
+    name: 'Fighter',
+    tier: 4,
+    branch: 'Flank',
+    desc: 'High-speed Tri-Angle armed with deadly 90° wing cannons for strafing kills.',
+    speedMult: 1.14,
+    barrels: [
+      b({ angle: 0, length: 1.90, dmg: 0.98, pen: 1.0, recoil: 0.6 }),
+      b({ angle: 90, length: 1.70, width: 0.78, delay: 0.2, dmg: 0.85, pen: 0.95, recoil: 0.2 }),
+      b({ angle: -90, length: 1.70, width: 0.78, delay: 0.2, dmg: 0.85, pen: 0.95, recoil: 0.2 }),
+      b({ angle: 150, length: 1.65, width: 0.76, delay: 0.4, dmg: 0.52, pen: 0.62, recoil: 2.25 }),
+      b({ angle: -150, length: 1.65, width: 0.76, delay: 0.4, dmg: 0.52, pen: 0.62, recoil: 2.25 }),
+    ],
+    upgrades: ['valkyrie'],
+  },
+  landmine: {
+    name: 'Landmine',
+    tier: 4,
+    branch: 'Smasher',
+    desc: 'Double-hex stealth hull — vanish completely and ambush passing tanks!',
+    body: 'hexagon',
+    smasher: true,
+    stealth: 0.85,
+    hpMult: 1.40,
+    bodyDmgMult: 1.55,
+    speedMult: 1.12,
+    barrels: [],
+    upgrades: ['juggernaut'],
+  },
+  spike: {
+    name: 'Spike',
+    tier: 4,
+    branch: 'Smasher',
+    desc: 'Razor-spiked 12-point star hull with massive bonus Body Damage.',
+    body: 'star',
+    smasher: true,
+    hpMult: 1.42,
+    bodyDmgMult: 1.95,
+    speedMult: 1.15,
+    barrels: [],
+    upgrades: ['sawblade', 'juggernaut'],
+  },
+  auto_smasher: {
+    name: 'Auto Smasher',
+    tier: 4,
+    branch: 'Smasher',
+    desc: 'Armored Smasher hull with an auto-aiming roof turret.',
+    body: 'hexagon',
+    smasher: true,
+    hpMult: 1.38,
+    bodyDmgMult: 1.45,
+    speedMult: 1.12,
+    barrels: [],
+    turrets: [autoTurret({ offsetR: 0, size: 0.60, reload: 0.72, dmg: 0.9, pen: 1.0, range: 520 })],
+    upgrades: ['juggernaut'],
+  },
+
+  // ==================== TIER 4 (LEVEL 45 — LIEP.IO ARTIFICER & JAVELIN) ====================
+  tesla: {
+    name: 'Tesla',
+    tier: 4,
+    branch: 'Artificer (Liep)',
+    desc: 'Triple coil emitters firing electric arcs that chain across up to 4 enemies.',
+    barrels: [
+      b({ shape: 'beam', angle: 0, length: 2.15, width: 0.74, accent: '#67e8f9', proj: 'teslaArc', chainCount: 4, reload: 0.95, dmg: 1.05, pen: 1.2, spd: 1.45 }),
+      b({ shape: 'beam', angle: -24, length: 1.85, width: 0.62, accent: '#67e8f9', proj: 'teslaArc', chainCount: 3, reload: 0.95, dmg: 0.78, pen: 1.0, spd: 1.4, delay: 0.33 }),
+      b({ shape: 'beam', angle: 24, length: 1.85, width: 0.62, accent: '#67e8f9', proj: 'teslaArc', chainCount: 3, reload: 0.95, dmg: 0.78, pen: 1.0, spd: 1.4, delay: 0.66 }),
+    ],
+    upgrades: ['tempest'],
+  },
+  stormbringer: {
+    name: 'Stormbringer',
+    tier: 4,
+    branch: 'Artificer (Liep)',
+    desc: '4-way omnidirectional lightning coils with orbiting electric defense nodes.',
+    orbitShields: 3,
+    barrels: ringBarrels(4, { shape: 'beam', length: 1.88, width: 0.72, accent: '#22d3ee', proj: 'teslaArc', chainCount: 3, reload: 0.92, dmg: 0.82, pen: 1.05, spd: 1.38, stagger: true, recoil: 0.15 }),
+    upgrades: ['tempest'],
+  },
+  helios: {
+    name: 'Helios',
+    tier: 4,
+    branch: 'Artificer (Liep)',
+    desc: 'Wide superheated solar plasma lance that slices clean through shields & crowds.',
+    fovMult: 1.18,
+    barrels: [
+      b({ shape: 'beam', length: 2.24, width: 1.24, accent: '#facc15', proj: 'plasmaBeam', reload: 0.18, dmg: 0.88, pen: 2.2, size: 1.45, recoil: 0.25 }),
+    ],
+    upgrades: ['hyperion'],
+  },
+  refractor: {
+    name: 'Refractor',
+    tier: 4,
+    branch: 'Artificer (Liep)',
+    desc: 'Three diverging optical emitters sweeping a wide fan of focused laser beams.',
+    fovMult: 1.16,
+    barrels: [
+      b({ shape: 'beam', angle: 0, length: 2.15, width: 0.76, accent: '#38bdf8', proj: 'plasmaBeam', reload: 0.22, dmg: 0.56, pen: 1.6, size: 0.95, recoil: 0.12 }),
+      b({ shape: 'beam', angle: -24, length: 1.88, width: 0.64, accent: '#f472b6', proj: 'plasmaBeam', reload: 0.22, dmg: 0.44, pen: 1.4, size: 0.8, recoil: 0.08 }),
+      b({ shape: 'beam', angle: 24, length: 1.88, width: 0.64, accent: '#a855f7', proj: 'plasmaBeam', reload: 0.22, dmg: 0.44, pen: 1.4, size: 0.8, recoil: 0.08 }),
+    ],
+    upgrades: ['hyperion'],
+  },
+  pulsar: {
+    name: 'Pulsar',
+    tier: 4,
+    branch: 'Artificer (Liep)',
+    desc: 'Fires twin kinetic blasters alongside a central gravity well that drags foes in.',
+    barrels: [
+      b({ shape: 'vortex', angle: 0, length: 1.92, width: 1.16, accent: '#a855f7', proj: 'vortexOrb', vortexPull: 1.25, reload: 2.0, dmg: 1.6, pen: 3.1, spd: 0.68, size: 1.45, recoil: 1.1 }),
+      b({ angle: -18, length: 1.82, width: 0.56, delay: 0.25, reload: 0.78, dmg: 0.68, pen: 0.88, spd: 1.28, size: 0.72, recoil: 0.3 }),
+      b({ angle: 18, length: 1.82, width: 0.56, delay: 0.75, reload: 0.78, dmg: 0.68, pen: 0.88, spd: 1.28, size: 0.72, recoil: 0.3 }),
+    ],
+    upgrades: ['event_horizon'],
+  },
+  singularity: {
+    name: 'Singularity',
+    tier: 4,
+    branch: 'Artificer (Liep)',
+    desc: 'Unleashes colossal black-hole orbs with massive gravity pull and implosion damage.',
+    barrels: [
+      b({ shape: 'vortex', length: 2.04, width: 1.58, accent: '#c084fc', proj: 'vortexOrb', vortexPull: 2.1, reload: 2.6, dmg: 2.5, pen: 4.8, spd: 0.55, size: 2.05, recoil: 1.8 }),
+    ],
+    upgrades: ['event_horizon'],
+  },
+  gauss: {
+    name: 'Gauss',
+    tier: 4,
+    branch: 'Javelin (Liep)',
+    desc: 'Twin synchronized electromagnetic rails firing rapid piercing hyper-slugs.',
+    fovMult: 1.30,
+    barrels: [
+      b({ shape: 'rail', offsetY: -0.44, length: 2.58, width: 0.58, accent: '#38bdf8', proj: 'railSlug', delay: 0, reload: 1.55, dmg: 1.65, pen: 2.4, spd: 2.55, size: 0.82, spread: 0, recoil: 1.6 }),
+      b({ shape: 'rail', offsetY: 0.44, length: 2.58, width: 0.58, accent: '#38bdf8', proj: 'railSlug', delay: 0.5, reload: 1.55, dmg: 1.65, pen: 2.4, spd: 2.55, size: 0.82, spread: 0, recoil: 1.6 }),
+    ],
+    upgrades: ['ion_lance'],
+  },
+  railcannon: {
+    name: 'Railcannon',
+    tier: 4,
+    branch: 'Javelin (Liep)',
+    desc: 'Colossal anti-materiel railgun slicing through Alpha Pentagons & boss swarms.',
+    fovMult: 1.38,
+    barrels: [
+      b({ shape: 'rail', length: 2.86, width: 0.94, accent: '#0ea5e9', proj: 'railSlug', reload: 2.15, dmg: 3.4, pen: 4.5, spd: 2.85, size: 1.25, spread: 0, recoil: 3.8 }),
+    ],
+    upgrades: ['ion_lance'],
+  },
+  chakram: {
+    name: 'Chakram',
+    tier: 4,
+    branch: 'Javelin (Liep)',
+    desc: 'Hurls three piercing boomerang blades in a sweeping return fan.',
+    barrels: [
+      b({ shape: 'launcher', angle: 0, length: 1.92, width: 0.92, accent: '#fb923c', proj: 'boomerang', reload: 1.22, dmg: 1.25, pen: 2.2, spd: 1.28, size: 1.22, recoil: 0.4 }),
+      b({ shape: 'launcher', angle: -28, length: 1.72, width: 0.78, accent: '#fdba74', proj: 'boomerang', delay: 0.25, reload: 1.22, dmg: 0.98, pen: 1.9, spd: 1.22, size: 1.05, recoil: 0.3 }),
+      b({ shape: 'launcher', angle: 28, length: 1.72, width: 0.78, accent: '#fdba74', proj: 'boomerang', delay: 0.50, reload: 1.22, dmg: 0.98, pen: 1.9, spd: 1.22, size: 1.05, recoil: 0.3 }),
+    ],
+    upgrades: ['maelstrom'],
+  },
+  cyclone: {
+    name: 'Cyclone',
+    tier: 4,
+    branch: 'Javelin (Liep)',
+    desc: 'Four angled launchers surround you in a swirling vortex of returning razor blades.',
+    barrels: ringBarrels(4, { shape: 'launcher', length: 1.75, width: 0.88, accent: '#fb923c', proj: 'boomerang', reload: 1.15, dmg: 1.08, pen: 2.0, spd: 1.18, size: 1.15, stagger: true, recoil: 0.15 }),
+    upgrades: ['maelstrom'],
+  },
+  cluster: {
+    name: 'Cluster',
+    tier: 4,
+    branch: 'Javelin (Liep)',
+    desc: 'Heavy warhead detonating into 8 high-speed explosive shrapnel bursts.',
+    barrels: [
+      b({ shape: 'launcher', length: 2.0, width: 1.56, accent: '#ef4444', proj: 'clusterBomb', clusterCount: 8, reload: 2.15, dmg: 2.6, pen: 2.8, spd: 0.95, size: 1.72, recoil: 2.9 }),
+    ],
+    upgrades: ['cataclysm'],
+  },
+  barrage: {
+    name: 'Barrage',
+    tier: 4,
+    branch: 'Javelin (Liep)',
+    desc: 'Dual alternating siege mortars blanketing the battlefield in cluster fire.',
+    barrels: [
+      b({ shape: 'launcher', offsetY: -0.52, length: 1.88, width: 1.04, accent: '#f97316', proj: 'clusterBomb', clusterCount: 5, delay: 0, reload: 1.75, dmg: 1.65, pen: 1.9, spd: 0.98, size: 1.22, recoil: 1.5 }),
+      b({ shape: 'launcher', offsetY: 0.52, length: 1.88, width: 1.04, accent: '#f97316', proj: 'clusterBomb', clusterCount: 5, delay: 0.5, reload: 1.75, dmg: 1.65, pen: 1.9, spd: 0.98, size: 1.22, recoil: 1.5 }),
+    ],
+    upgrades: ['cataclysm'],
+  },
+
+  // ==================== TIER 5 APEX EVOLUTIONS (LEVEL 60!) ====================
+  hyper_triplet: {
+    name: 'Hyper Triplet',
+    tier: 5,
+    branch: 'Twin Apex',
+    desc: '5-barrel tiered focused super-stream that shreds boss HP in seconds.',
+    sizeMult: 1.08,
+    barrels: [
+      b({ length: 1.52, width: 0.52, offsetY: -0.74, delay: 0.6, dmg: 0.56, pen: 0.78, reload: 0.78, recoil: 0.3 }),
+      b({ length: 1.52, width: 0.52, offsetY: 0.74, delay: 0.6, dmg: 0.56, pen: 0.78, reload: 0.78, recoil: 0.3 }),
+      b({ length: 1.82, width: 0.62, offsetY: -0.40, delay: 0.3, dmg: 0.66, pen: 0.88, reload: 0.78, recoil: 0.35 }),
+      b({ length: 1.82, width: 0.62, offsetY: 0.40, delay: 0.3, dmg: 0.66, pen: 0.88, reload: 0.78, recoil: 0.35 }),
+      b({ length: 2.14, width: 0.74, offsetY: 0, delay: 0, dmg: 0.82, pen: 1.0, reload: 0.78, recoil: 0.45 }),
+    ],
+  },
+  deca_shot: {
+    name: 'Deca Shot',
+    tier: 5,
+    branch: 'Twin Apex',
+    desc: '7-barrel front wave + rear thruster twin — surf backwards across a sea of bullets.',
+    sizeMult: 1.08,
+    barrels: [
+      ...[-54, -36, -18, 0, 18, 36, 54].map((a, i) => b({
+        angle: a, length: 2.08 - Math.abs(a) * 0.009, width: 0.66, delay: (Math.abs(i - 3) * 0.12),
+        dmg: 0.66, pen: 0.88, reload: 0.92, recoil: 0.45,
+      })),
+      b({ angle: 162, length: 1.45, width: 0.62, delay: 0.5, dmg: 0.48, pen: 0.6, recoil: 0.9 }),
+      b({ angle: -162, length: 1.45, width: 0.62, delay: 0.5, dmg: 0.48, pen: 0.6, recoil: 0.9 }),
+    ],
+  },
+  prism_fan: {
+    name: 'Prism Fan',
+    tier: 5,
+    branch: 'Twin Apex',
+    desc: 'Fires a 7-arc storm of chained electric rounds + a central rail-piercer.',
+    sizeMult: 1.08,
+    barrels: [
+      ...[-48, -32, -16, 16, 32, 48].map((a, i) => b({
+        angle: a, shape: 'beam', length: 1.82 - Math.abs(a) * 0.008, width: 0.54, accent: '#67e8f9',
+        proj: 'teslaArc', chainCount: 2, delay: (i % 3) * 0.25, dmg: 0.58, pen: 0.86, spd: 1.3, recoil: 0.18,
+      })),
+      b({ angle: 0, shape: 'rail', length: 2.25, width: 0.74, accent: '#38bdf8', proj: 'railSlug', reload: 1.15, dmg: 1.5, pen: 2.2, spd: 2.2, recoil: 0.7 }),
+    ],
+  },
+  dodeca_tank: {
+    name: 'Dodeca Tank',
+    tier: 5,
+    branch: 'Twin Apex',
+    desc: '12-barrel circular bullet nova with orbiting kinetic shields.',
+    sizeMult: 1.12,
+    orbitShields: 4,
+    barrels: ringBarrels(12, { length: 1.82, width: 0.62, stagger: true, dmg: 0.62, pen: 0.86, reload: 0.96, recoil: 0.05 }),
+  },
+  auto_8: {
+    name: 'Auto 8',
+    tier: 5,
+    branch: 'Flank Apex',
+    desc: '8 perimeter auto-turrets + central super-turret locking onto every threat simultaneously.',
+    sizeMult: 1.12,
+    fovMult: 1.24,
+    barrels: [],
+    turrets: [
+      ...Array.from({ length: 8 }, (_, i) => autoTurret({ offsetR: 0.92, offsetAngle: i * 45, size: 0.42, reload: 0.82, dmg: 0.68, pen: 0.85, range: 560 })),
+      autoTurret({ offsetR: 0, size: 0.64, reload: 0.65, dmg: 0.95, pen: 1.15, range: 640 }),
+    ],
+  },
+  quad_twin: {
+    name: 'Quad Twin',
+    tier: 5,
+    branch: 'Twin Apex',
+    desc: 'Four twin-cannon arrays facing N/E/S/W for 360° high-penetration dominance.',
+    sizeMult: 1.10,
+    barrels: [0, 90, 180, 270].flatMap((a) => [
+      b({ angle: a, offsetY: -0.42, delay: 0, dmg: 0.62, pen: 0.86, reload: 0.92, recoil: 0.1 }),
+      b({ angle: a, offsetY: 0.42, delay: 0.5, dmg: 0.62, pen: 0.86, reload: 0.92, recoil: 0.1 }),
+    ]),
+  },
+  dreadnought: {
+    name: 'Dreadnought',
+    tier: 5,
+    branch: 'Twin Apex',
+    desc: 'Armored octagon carrier launching 44 swarming drones + dual auto-turrets.',
+    body: 'octagon',
+    sizeMult: 1.18,
+    hpMult: 1.35,
+    fovMult: 1.20,
+    maxDrones: 44,
+    barrels: ringBarrels(6, { shape: 'drone', length: 1.45, width: 0.72, proj: 'swarm', reload: 0.52, dmg: 0.38, pen: 0.66, spd: 1.48, size: 0.56, stagger: true, recoil: 0 }),
+    turrets: [
+      autoTurret({ offsetR: 0.45, offsetAngle: 0, size: 0.46, reload: 0.78 }),
+      autoTurret({ offsetR: 0.45, offsetAngle: 180, size: 0.46, reload: 0.78 }),
+    ],
+  },
+  rail_ranger: {
+    name: 'Rail Ranger',
+    tier: 5,
+    branch: 'Sniper Apex',
+    desc: 'Supreme map-spanning FoV armed with an instant-velocity piercing hyper-rail.',
+    fovMult: 1.66,
+    barrels: [
+      b({ shape: 'trap', length: 1.52, width: 1.16, decorative: true }),
+      b({ shape: 'rail', length: 3.05, width: 0.80, accent: '#38bdf8', proj: 'railSlug', reload: 1.65, dmg: 2.9, pen: 3.8, spd: 3.1, size: 1.1, spread: 0, recoil: 2.8 }),
+    ],
+  },
+  phantom: {
+    name: 'Phantom',
+    tier: 5,
+    branch: 'Sniper Apex',
+    desc: 'Ultra-fast stealth cloak with twin rail-ambush barrels & 4 ghost drones.',
+    fovMult: 1.42,
+    stealth: 2.2,
+    maxDrones: 4,
+    barrels: [
+      b({ shape: 'rail', offsetY: -0.34, length: 2.65, width: 0.54, accent: '#c084fc', proj: 'railSlug', delay: 0, reload: 1.55, dmg: 1.85, pen: 2.4, spd: 2.6, spread: 0, recoil: 1.5 }),
+      b({ shape: 'rail', offsetY: 0.34, length: 2.65, width: 0.54, accent: '#c084fc', proj: 'railSlug', delay: 0.14, reload: 1.55, dmg: 1.85, pen: 2.4, spd: 2.6, spread: 0, recoil: 1.5 }),
+      b({ angle: 180, shape: 'drone', length: 1.38, width: 1.15, proj: 'drone', reload: 1.9, dmg: 1.2, pen: 1.45, maxChildren: 4, recoil: 0 }),
+    ],
+  },
+  apex_predator: {
+    name: 'Apex Predator',
+    tier: 5,
+    branch: 'Sniper Apex',
+    desc: 'Right-Click deep sniper zoom + 4-stage cascading kinetic rail volley!',
+    fovMult: 1.38,
+    zoomAbility: 380,
+    barrels: [
+      b({ shape: 'rail', length: 2.75, width: 0.50, accent: '#38bdf8', proj: 'railSlug', delay: 0.0, reload: 1.58, dmg: 1.05, pen: 1.8, spd: 2.3, size: 0.72, recoil: 0.6 }),
+      b({ length: 2.42, width: 0.72, delay: 0.09, reload: 1.58, dmg: 1.05, pen: 1.4, spd: 1.65, size: 0.90, recoil: 0.6 }),
+      b({ length: 2.10, width: 0.96, delay: 0.18, reload: 1.58, dmg: 1.22, pen: 1.5, spd: 1.55, size: 1.12, recoil: 0.7 }),
+      b({ length: 1.78, width: 1.22, delay: 0.27, reload: 1.58, dmg: 1.45, pen: 1.65, spd: 1.45, size: 1.32, recoil: 0.8 }),
+    ],
+  },
+  emperor: {
+    name: 'Emperor',
+    tier: 5,
+    branch: 'Drone Apex',
+    desc: '6-sided sovereign drone core commanding 14 rapid armored hunter drones!',
+    sizeMult: 1.12,
+    fovMult: 1.28,
+    maxDrones: 14,
+    barrels: ringBarrels(6, { shape: 'drone', length: 1.48, width: 1.12, proj: 'drone', reload: 1.25, dmg: 1.42, pen: 1.72, spd: 1.18, maxChildren: 3, recoil: 0 }),
+  },
+  lich_lord: {
+    name: 'Lich Lord',
+    tier: 5,
+    branch: 'Drone Apex',
+    desc: 'Converts BOTH Squares AND Triangles into an unstoppable 42-drone undead legion!',
+    body: 'square',
+    sizeMult: 1.12,
+    fovMult: 1.26,
+    necroConvert: 'all',
+    maxDrones: 42,
+    barrels: ringBarrels(4, { shape: 'drone', length: 1.45, width: 1.18, accent: '#f59e0b', decorative: true }),
+  },
+  foundry: {
+    name: 'Foundry',
+    tier: 5,
+    branch: 'Drone Apex',
+    desc: 'Twin heavy bays manufacture 10 armed mini-tanks that swarm and bombard enemies!',
+    body: 'square',
+    sizeMult: 1.14,
+    fovMult: 1.26,
+    maxDrones: 10,
+    barrels: [
+      b({ angle: 0, shape: 'drone', length: 1.56, width: 1.34, proj: 'minion', reload: 1.75, dmg: 1.65, pen: 2.35, spd: 1.0, size: 1.36, maxChildren: 5, recoil: 0 }),
+      b({ angle: 180, shape: 'drone', length: 1.56, width: 1.34, proj: 'minion', reload: 1.75, dmg: 1.65, pen: 2.35, spd: 1.0, size: 1.36, maxChildren: 5, recoil: 0 }),
+    ],
+  },
+  fortress: {
+    name: 'Fortress',
+    tier: 5,
+    branch: 'Trapper Apex',
+    desc: '6-way rapid fortress traps + twin roof auto-turrets — an unbreachable citadel.',
+    body: 'hexagon',
+    sizeMult: 1.14,
+    hpMult: 1.25,
+    barrels: ringBarrels(6, { shape: 'trapper', length: 1.62, width: 1.06, proj: 'trap', reload: 0.92, dmg: 1.55, pen: 2.8, size: 1.28, stagger: true, recoil: 0.08 }),
+    turrets: [
+      autoTurret({ offsetR: 0, size: 0.64, reload: 0.62, dmg: 1.0, pen: 1.2, range: 600 }),
+    ],
+  },
+  aegis: {
+    name: 'Aegis',
+    tier: 5,
+    branch: 'Trapper Apex',
+    desc: '6 orbiting energy shield orbs intercept enemy bullets while twin front cannons & rear traps dominate.',
+    sizeMult: 1.10,
+    hpMult: 1.22,
+    orbitShields: 6,
+    barrels: [
+      b({ angle: 0, offsetY: -0.44, length: 2.02, width: 0.64, delay: 0, reload: 0.82, dmg: 0.88, pen: 1.1, spd: 1.32, recoil: 0.4 }),
+      b({ angle: 0, offsetY: 0.44, length: 2.02, width: 0.64, delay: 0.5, reload: 0.82, dmg: 0.88, pen: 1.1, spd: 1.32, recoil: 0.4 }),
+      b({ angle: 180, shape: 'trapper', length: 1.72, width: 1.34, proj: 'trap', reload: 1.1, dmg: 1.65, pen: 2.9, size: 1.38, recoil: 0.7 }),
+    ],
+  },
+  obliterator: {
+    name: 'Obliterator',
+    tier: 5,
+    branch: 'Destroyer Apex',
+    desc: 'Titan-class mega-cannon firing planet-sized shells + dual recoil stabilizers.',
+    sizeMult: 1.14,
+    barrels: [
+      b({ angle: 0, length: 2.15, width: 2.18, reload: 2.55, dmg: 5.8, pen: 5.6, spd: 1.02, size: 2.65, recoil: 6.8 }),
+      b({ angle: 145, length: 1.52, width: 0.68, delay: 0.4, dmg: 0.62, pen: 0.8, recoil: 1.2 }),
+      b({ angle: -145, length: 1.52, width: 0.68, delay: 0.4, dmg: 0.62, pen: 0.8, recoil: 1.2 }),
+    ],
+  },
+  supernova: {
+    name: 'Supernova',
+    tier: 5,
+    branch: 'Destroyer Apex',
+    desc: 'Fires a giant unstable star-shell that erupts into 10 piercing shrapnel rockets!',
+    sizeMult: 1.12,
+    barrels: [
+      b({ shape: 'launcher', length: 2.08, width: 1.88, accent: '#facc15', proj: 'clusterBomb', clusterCount: 10, reload: 2.25, dmg: 4.2, pen: 4.4, spd: 0.98, size: 2.15, recoil: 4.4 }),
+    ],
+  },
+  minigun: {
+    name: 'Minigun',
+    tier: 5,
+    branch: 'Machine Gun Apex',
+    desc: '6-barrel rotary gatling wall firing an absurd torrent of high-velocity rounds.',
+    sizeMult: 1.08,
+    barrels: [
+      b({ length: 2.15, width: 0.34, offsetY: -0.76, delay: 0.00, reload: 0.44, dmg: 0.46, pen: 0.72, spd: 1.32, size: 0.56, spread: 4, recoil: 0.16 }),
+      b({ length: 2.15, width: 0.34, offsetY: 0.76, delay: 0.16, reload: 0.44, dmg: 0.46, pen: 0.72, spd: 1.32, size: 0.56, spread: 4, recoil: 0.16 }),
+      b({ length: 2.28, width: 0.36, offsetY: -0.45, delay: 0.33, reload: 0.44, dmg: 0.48, pen: 0.74, spd: 1.34, size: 0.58, spread: 3, recoil: 0.16 }),
+      b({ length: 2.28, width: 0.36, offsetY: 0.45, delay: 0.50, reload: 0.44, dmg: 0.48, pen: 0.74, spd: 1.34, size: 0.58, spread: 3, recoil: 0.16 }),
+      b({ length: 2.40, width: 0.38, offsetY: -0.15, delay: 0.66, reload: 0.44, dmg: 0.50, pen: 0.76, spd: 1.36, size: 0.60, spread: 2, recoil: 0.16 }),
+      b({ length: 2.40, width: 0.38, offsetY: 0.15, delay: 0.83, reload: 0.44, dmg: 0.50, pen: 0.76, spd: 1.36, size: 0.60, spread: 2, recoil: 0.16 }),
+    ],
+  },
+  afterburner: {
+    name: 'Afterburner',
+    tier: 5,
+    branch: 'Flank Apex',
+    desc: '6 supersonic rear thrusters + reinforced ram nose — break the sound barrier!',
+    speedMult: 1.30,
+    bodyDmgMult: 1.35,
+    barrels: [
+      b({ angle: 0, length: 2.02, width: 0.90, dmg: 1.15, pen: 1.15, recoil: 0.45 }),
+      ...[-128, 128, -146, 146, -164, 164].map((a, i) => b({
+        angle: a, length: 1.48 + (i >> 1) * 0.18, width: 0.64, delay: (i >> 1) * 0.18,
+        dmg: 0.46, pen: 0.56, recoil: 1.85, accent: '#f97316',
+      })),
+    ],
+  },
+  valkyrie: {
+    name: 'Valkyrie',
+    tier: 5,
+    branch: 'Flank Apex',
+    desc: 'Twin nose cannons, dual twin-wing broadsides, and triple jet thrusters.',
+    speedMult: 1.22,
+    sizeMult: 1.08,
+    barrels: [
+      b({ angle: 0, offsetY: -0.36, length: 2.0, width: 0.66, delay: 0, dmg: 0.82, pen: 0.95, recoil: 0.35 }),
+      b({ angle: 0, offsetY: 0.36, length: 2.0, width: 0.66, delay: 0.5, dmg: 0.82, pen: 0.95, recoil: 0.35 }),
+      b({ angle: 90, offsetY: -0.34, length: 1.75, width: 0.62, delay: 0.25, dmg: 0.72, pen: 0.88, recoil: 0.12 }),
+      b({ angle: 90, offsetY: 0.34, length: 1.75, width: 0.62, delay: 0.75, dmg: 0.72, pen: 0.88, recoil: 0.12 }),
+      b({ angle: -90, offsetY: -0.34, length: 1.75, width: 0.62, delay: 0.25, dmg: 0.72, pen: 0.88, recoil: 0.12 }),
+      b({ angle: -90, offsetY: 0.34, length: 1.75, width: 0.62, delay: 0.75, dmg: 0.72, pen: 0.88, recoil: 0.12 }),
+      b({ angle: 152, length: 1.72, width: 0.72, delay: 0.2, dmg: 0.52, pen: 0.62, recoil: 2.25 }),
+      b({ angle: -152, length: 1.72, width: 0.72, delay: 0.2, dmg: 0.52, pen: 0.62, recoil: 2.25 }),
+      b({ angle: 180, length: 1.85, width: 0.76, delay: 0.6, dmg: 0.55, pen: 0.65, recoil: 2.4 }),
+    ],
+  },
+  juggernaut: {
+    name: 'Juggernaut',
+    tier: 5,
+    branch: 'Smasher Apex',
+    desc: 'Colossal octagonal dreadnought hull emitting periodic radial knockback shockwaves!',
+    body: 'octagon',
+    smasher: true,
+    sizeMult: 1.22,
+    hpMult: 1.85,
+    bodyDmgMult: 2.15,
+    speedMult: 1.15,
+    shockwavePulse: true,
+    orbitShields: 4,
+    barrels: [],
+  },
+  sawblade: {
+    name: 'Sawblade',
+    tier: 5,
+    branch: 'Smasher Apex',
+    desc: 'High-RPM razor star hull slicing through bosses & tanks with blistering sprint speed.',
+    body: 'star',
+    smasher: true,
+    sizeMult: 1.14,
+    hpMult: 1.65,
+    bodyDmgMult: 2.55,
+    speedMult: 1.32,
+    barrels: [],
+  },
+  // --- Tier 5 Liep.io Artificer & Javelin Apex ---
+  tempest: {
+    name: 'Tempest',
+    tier: 5,
+    branch: 'Artificer Apex',
+    desc: '6-coil electric maelstrom firing 5-jump chain lightning with 5 orbiting arc shields.',
+    sizeMult: 1.12,
+    orbitShields: 5,
+    barrels: ringBarrels(6, { shape: 'beam', length: 2.02, width: 0.68, accent: '#67e8f9', proj: 'teslaArc', chainCount: 5, reload: 0.85, dmg: 0.98, pen: 1.25, spd: 1.55, stagger: true, recoil: 0.12 }),
+  },
+  hyperion: {
+    name: 'Hyperion',
+    tier: 5,
+    branch: 'Artificer Apex',
+    desc: 'Twin super-heated Helios solar lances flanked by sweeping violet refractor beams.',
+    sizeMult: 1.12,
+    fovMult: 1.26,
+    barrels: [
+      b({ shape: 'beam', offsetY: -0.46, length: 2.38, width: 0.92, accent: '#facc15', proj: 'plasmaBeam', reload: 0.16, dmg: 0.72, pen: 2.2, size: 1.2, recoil: 0.18 }),
+      b({ shape: 'beam', offsetY: 0.46, length: 2.38, width: 0.92, accent: '#facc15', proj: 'plasmaBeam', reload: 0.16, dmg: 0.72, pen: 2.2, size: 1.2, recoil: 0.18 }),
+      b({ shape: 'beam', angle: -32, length: 1.92, width: 0.58, accent: '#38bdf8', proj: 'plasmaBeam', reload: 0.20, dmg: 0.46, pen: 1.6, size: 0.85, recoil: 0.08 }),
+      b({ shape: 'beam', angle: 32, length: 1.92, width: 0.58, accent: '#f472b6', proj: 'plasmaBeam', reload: 0.20, dmg: 0.46, pen: 1.6, size: 0.85, recoil: 0.08 }),
+    ],
+  },
+  event_horizon: {
+    name: 'Event Horizon',
+    tier: 5,
+    branch: 'Artificer Apex',
+    desc: 'Launches twin devouring black-hole singularities + 4 orbiting gravity debris shields!',
+    sizeMult: 1.14,
+    orbitShields: 4,
+    barrels: [
+      b({ shape: 'vortex', offsetY: -0.52, length: 2.08, width: 1.22, accent: '#c084fc', proj: 'vortexOrb', vortexPull: 2.35, delay: 0, reload: 2.15, dmg: 2.2, pen: 4.5, spd: 0.62, size: 1.85, recoil: 1.2 }),
+      b({ shape: 'vortex', offsetY: 0.52, length: 2.08, width: 1.22, accent: '#a855f7', proj: 'vortexOrb', vortexPull: 2.35, delay: 0.5, reload: 2.15, dmg: 2.2, pen: 4.5, spd: 0.62, size: 1.85, recoil: 1.2 }),
+    ],
+  },
+  ion_lance: {
+    name: 'Ion Lance',
+    tier: 5,
+    branch: 'Javelin Apex',
+    desc: 'Triple electromagnetic rail array firing a synchronized hyper-piercing beam burst!',
+    sizeMult: 1.10,
+    fovMult: 1.44,
+    barrels: [
+      b({ shape: 'rail', angle: -10, offsetY: -0.45, length: 2.65, width: 0.54, accent: '#38bdf8', proj: 'railSlug', delay: 0.08, reload: 1.75, dmg: 1.65, pen: 2.6, spd: 2.85, size: 0.85, spread: 0, recoil: 1.2 }),
+      b({ shape: 'rail', angle: 10, offsetY: 0.45, length: 2.65, width: 0.54, accent: '#38bdf8', proj: 'railSlug', delay: 0.08, reload: 1.75, dmg: 1.65, pen: 2.6, spd: 2.85, size: 0.85, spread: 0, recoil: 1.2 }),
+      b({ shape: 'rail', angle: 0, length: 3.12, width: 0.88, accent: '#22d3ee', proj: 'railSlug', delay: 0, reload: 1.75, dmg: 3.1, pen: 4.4, spd: 3.15, size: 1.22, spread: 0, recoil: 2.6 }),
+    ],
+  },
+  maelstrom: {
+    name: 'Maelstrom',
+    tier: 5,
+    branch: 'Javelin Apex',
+    desc: '6-way swirling razor boomerang cyclone + twin front blasters!',
+    sizeMult: 1.12,
+    barrels: [
+      ...ringBarrels(6, { shape: 'launcher', length: 1.78, width: 0.82, accent: '#fb923c', proj: 'boomerang', reload: 1.05, dmg: 1.15, pen: 2.3, spd: 1.28, size: 1.18, stagger: true, recoil: 0.1 }),
+      b({ angle: 0, offsetY: -0.34, length: 2.02, width: 0.56, delay: 0, reload: 0.72, dmg: 0.75, pen: 0.92, spd: 1.35, recoil: 0.2 }),
+      b({ angle: 0, offsetY: 0.34, length: 2.02, width: 0.56, delay: 0.5, reload: 0.72, dmg: 0.75, pen: 0.92, spd: 1.35, recoil: 0.2 }),
+    ],
+  },
+  cataclysm: {
+    name: 'Cataclysm',
+    tier: 5,
+    branch: 'Javelin Apex',
+    desc: 'Triple heavy siege cluster mortars raining 24 explosive bomblets per salvo!',
+    sizeMult: 1.14,
+    barrels: [
+      b({ shape: 'launcher', angle: -24, length: 1.85, width: 1.08, accent: '#f97316', proj: 'clusterBomb', clusterCount: 7, delay: 0.2, reload: 1.95, dmg: 1.9, pen: 2.3, spd: 0.95, size: 1.35, recoil: 1.2 }),
+      b({ shape: 'launcher', angle: 24, length: 1.85, width: 1.08, accent: '#f97316', proj: 'clusterBomb', clusterCount: 7, delay: 0.2, reload: 1.95, dmg: 1.9, pen: 2.3, spd: 0.95, size: 1.35, recoil: 1.2 }),
+      b({ shape: 'launcher', angle: 0, length: 2.15, width: 1.56, accent: '#ef4444', proj: 'clusterBomb', clusterCount: 10, delay: 0, reload: 1.95, dmg: 3.1, pen: 3.4, spd: 1.0, size: 1.85, recoil: 2.4 }),
+    ],
+  },
+
+  // ==================== SPECIAL / BOSS / ADMIN-ONLY OP TANKS ====================
+  arena_closer: {
+    name: 'Arena Closer',
+    tier: 'special',
+    branch: 'Admin & Special',
+    desc: 'The legendary giant golden yellow Arena Closer — terrifying speed & unstoppable shells!',
+    bodyColor: '#ffe869',
+    sizeMult: 1.65,
+    hpMult: 6.5,
+    speedMult: 1.35,
+    fovMult: 1.45,
+    barrels: [
+      b({ length: 1.95, width: 1.12, reload: 0.62, dmg: 4.5, pen: 8.0, spd: 1.85, size: 1.65, recoil: 0.35 }),
+    ],
+  },
+  mothership: {
+    name: 'Mothership',
+    tier: 'special',
+    branch: 'Admin & Special',
+    desc: 'Classic 16-spawner colossal dreadnought commanding 32 relentless drones!',
+    body: 'octagon',
+    sizeMult: 2.15,
+    hpMult: 9.0,
+    speedMult: 0.72,
+    fovMult: 1.55,
+    maxDrones: 32,
+    barrels: ringBarrels(16, { shape: 'drone', length: 1.35, width: 0.44, proj: 'drone', reload: 1.25, dmg: 1.25, pen: 1.8, spd: 1.18, maxChildren: 2, recoil: 0 }),
+  },
+  dominator_destroyer: {
+    name: 'Destroyer Dominator',
+    tier: 'special',
+    branch: 'Admin & Special',
+    desc: 'Massive stationary-style fortress firing colossal plasma-core shells.',
+    body: 'octagon',
+    sizeMult: 1.95,
+    hpMult: 8.0,
+    speedMult: 0.68,
+    fovMult: 1.45,
+    barrels: [
+      b({ shape: 'trap', length: 1.55, width: 1.45, decorative: true }),
+      b({ length: 2.15, width: 1.35, reload: 1.55, dmg: 5.5, pen: 7.5, spd: 1.15, size: 2.1, recoil: 0.25 }),
+    ],
+  },
+  dominator_gunner: {
+    name: 'Gunner Dominator',
+    tier: 'special',
+    branch: 'Admin & Special',
+    desc: 'Armored Dominator turret hose unleashing three rapid streams.',
+    body: 'octagon',
+    sizeMult: 1.95,
+    hpMult: 8.0,
+    speedMult: 0.68,
+    fovMult: 1.45,
+    barrels: [
+      b({ offsetY: -0.45, length: 1.95, width: 0.48, delay: 0.0, reload: 0.32, dmg: 0.85, pen: 1.5, spd: 1.45, size: 0.72, recoil: 0.05 }),
+      b({ offsetY: 0.45, length: 1.95, width: 0.48, delay: 0.33, reload: 0.32, dmg: 0.85, pen: 1.5, spd: 1.45, size: 0.72, recoil: 0.05 }),
+      b({ offsetY: 0, length: 2.18, width: 0.52, delay: 0.66, reload: 0.32, dmg: 0.95, pen: 1.6, spd: 1.48, size: 0.78, recoil: 0.05 }),
+    ],
+  },
+  dominator_trapper: {
+    name: 'Trapper Dominator',
+    tier: 'special',
+    branch: 'Admin & Special',
+    desc: '8-way Mega Trap fortress saturating the entire screen in armor spikes.',
+    body: 'octagon',
+    sizeMult: 1.95,
+    hpMult: 8.0,
+    speedMult: 0.68,
+    fovMult: 1.45,
+    barrels: ringBarrels(8, { shape: 'trapper', length: 1.58, width: 0.78, proj: 'trap', reload: 0.88, dmg: 1.9, pen: 3.8, size: 1.45, stagger: true, recoil: 0 }),
+  },
+  boss_guardian: {
+    name: 'Guardian',
+    tier: 'special',
+    branch: 'Bosses',
+    desc: 'The Guardian of the Pentagons — giant pink triangle unleashing Crasher swarms.',
+    body: 'triangle',
+    bodyColor: '#f177dd',
+    sizeMult: 2.1,
+    hpMult: 10.0,
+    speedMult: 0.78,
+    fovMult: 1.45,
+    maxDrones: 18,
+    barrels: [
+      b({ angle: 180, shape: 'drone', length: 1.38, width: 1.25, proj: 'drone', reload: 0.72, dmg: 1.25, pen: 1.7, spd: 1.2, maxChildren: 18, recoil: 0 }),
+    ],
+  },
+  boss_summoner: {
+    name: 'Summoner',
+    tier: 'special',
+    branch: 'Bosses',
+    desc: 'Colossal golden Square boss commanding 24 relentless golden square drones.',
+    body: 'square',
+    bodyColor: '#ffe869',
+    sizeMult: 2.15,
+    hpMult: 10.5,
+    speedMult: 0.74,
+    fovMult: 1.45,
+    maxDrones: 24,
+    barrels: ringBarrels(4, { shape: 'drone', length: 1.36, width: 1.05, proj: 'necroDrone', reload: 0.85, dmg: 1.2, pen: 1.65, spd: 1.15, maxChildren: 6, recoil: 0 }),
+  },
+  boss_defender: {
+    name: 'Defender',
+    tier: 'special',
+    branch: 'Bosses',
+    desc: 'Giant crimson Triangle with 3 auto-turrets and 3 heavy trap launchers.',
+    body: 'triangle',
+    bodyColor: '#fc7677',
+    sizeMult: 2.15,
+    hpMult: 11.0,
+    speedMult: 0.72,
+    fovMult: 1.45,
+    barrels: ringBarrels(3, { shape: 'trapper', length: 1.45, width: 0.92, proj: 'trap', reload: 0.95, dmg: 1.6, pen: 2.8, size: 1.3, recoil: 0 }, 60),
+    turrets: [0, 120, 240].map((a) => autoTurret({ offsetR: 0.62, offsetAngle: a, size: 0.46, reload: 0.58, dmg: 1.1, pen: 1.4, range: 640 })),
+  },
+  boss_fallen_booster: {
+    name: 'Fallen Booster',
+    tier: 'special',
+    branch: 'Bosses',
+    desc: 'Undead silver-grey giant Booster hunting players at relentless speed.',
+    bodyColor: '#c0c0c0',
+    sizeMult: 1.95,
+    hpMult: 9.5,
+    speedMult: 1.20,
+    fovMult: 1.40,
+    barrels: [
+      b({ angle: 0, length: 1.92, width: 0.92, reload: 0.72, dmg: 1.5, pen: 1.8, recoil: 0.4 }),
+      b({ angle: 138, length: 1.5, width: 0.7, delay: 0.25, reload: 0.72, dmg: 0.8, pen: 1.0, recoil: 1.5 }),
+      b({ angle: -138, length: 1.5, width: 0.7, delay: 0.25, reload: 0.72, dmg: 0.8, pen: 1.0, recoil: 1.5 }),
+      b({ angle: 156, length: 1.75, width: 0.78, delay: 0, reload: 0.72, dmg: 0.9, pen: 1.1, recoil: 1.65 }),
+      b({ angle: -156, length: 1.75, width: 0.78, delay: 0, reload: 0.72, dmg: 0.9, pen: 1.1, recoil: 1.65 }),
+    ],
+  },
+  boss_fallen_overlord: {
+    name: 'Fallen Overlord',
+    tier: 'special',
+    branch: 'Bosses',
+    desc: 'Spectral silver giant Overlord fielding 16 heavy grey killer drones.',
+    bodyColor: '#c0c0c0',
+    sizeMult: 1.95,
+    hpMult: 10.5,
+    speedMult: 0.84,
+    fovMult: 1.48,
+    maxDrones: 16,
+    barrels: ringBarrels(4, { shape: 'drone', length: 1.48, width: 1.26, proj: 'drone', reload: 1.15, dmg: 1.55, pen: 2.0, spd: 1.22, maxChildren: 4, recoil: 0 }),
+  },
+  boss_void_sovereign: {
+    name: 'Void Sovereign',
+    tier: 'special',
+    branch: 'Bosses',
+    desc: 'Liep.io Apex Boss — obsidian star titan launching singularities, lightning arcs & twin rail beams!',
+    body: 'star',
+    bodyColor: '#292338',
+    sizeMult: 2.25,
+    hpMult: 14.0,
+    speedMult: 0.86,
+    fovMult: 1.55,
+    orbitShields: 6,
+    barrels: [
+      b({ angle: 0, shape: 'vortex', length: 1.82, width: 1.15, accent: '#22d3ee', proj: 'vortexOrb', vortexPull: 2.2, reload: 2.2, dmg: 2.4, pen: 4.5, spd: 0.7, size: 1.85, recoil: 0.3 }),
+      b({ angle: 180, shape: 'vortex', length: 1.82, width: 1.15, accent: '#a855f7', proj: 'vortexOrb', vortexPull: 2.2, delay: 0.5, reload: 2.2, dmg: 2.4, pen: 4.5, spd: 0.7, size: 1.85, recoil: 0.3 }),
+      b({ angle: 90, shape: 'rail', length: 2.45, width: 0.65, accent: '#22d3ee', proj: 'railSlug', reload: 1.35, dmg: 2.4, pen: 3.5, spd: 2.6, recoil: 0.2 }),
+      b({ angle: -90, shape: 'rail', length: 2.45, width: 0.65, accent: '#22d3ee', proj: 'railSlug', delay: 0.5, reload: 1.35, dmg: 2.4, pen: 3.5, spd: 2.6, recoil: 0.2 }),
+    ],
+    turrets: [
+      autoTurret({ offsetR: 0, size: 0.54, reload: 0.55, dmg: 1.2, pen: 1.6, proj: 'teslaArc', range: 700 }),
+    ],
+  },
+  admin_hypernova: {
+    name: 'Hypernova [OP]',
+    tier: 'special',
+    branch: 'Admin OP',
+    desc: 'Admin-only cosmic god-tank: 8-way super clusters, gravity wells, 8 orbit shields & quad auto-turrets!',
+    body: 'octagon',
+    bodyColor: '#f59e0b',
+    sizeMult: 1.38,
+    hpMult: 5.0,
+    speedMult: 1.25,
+    fovMult: 1.55,
+    orbitShields: 8,
+    barrels: [
+      ...ringBarrels(4, { shape: 'launcher', length: 1.95, width: 1.15, accent: '#ef4444', proj: 'clusterBomb', clusterCount: 8, reload: 0.95, dmg: 2.8, pen: 4.0, spd: 1.25, size: 1.5, stagger: true, recoil: 0.1 }),
+      ...ringBarrels(4, { shape: 'vortex', length: 1.75, width: 0.95, accent: '#c084fc', proj: 'vortexOrb', vortexPull: 2.4, reload: 1.4, dmg: 2.4, pen: 4.8, spd: 0.9, size: 1.5, recoil: 0.1 }, 45),
+    ],
+    turrets: [0, 90, 180, 270].map((a) => autoTurret({ offsetR: 0.68, offsetAngle: a, size: 0.42, reload: 0.38, dmg: 1.4, pen: 2.2, proj: 'teslaArc', range: 760 })),
+  },
+  admin_omega_rail: {
+    name: 'Omega Rail [OP]',
+    tier: 'special',
+    branch: 'Admin OP',
+    desc: 'Admin-only rapid-fire 5-barrel electromagnetic rail cannon with infinite pierce energy!',
+    bodyColor: '#06b6d4',
+    sizeMult: 1.24,
+    hpMult: 4.0,
+    speedMult: 1.22,
+    fovMult: 1.65,
+    barrels: [
+      ...[-22, -11, 0, 11, 22].map((a, i) => b({
+        angle: a, shape: 'rail', length: 3.05 - Math.abs(a) * 0.025, width: 0.56, accent: '#22d3ee',
+        proj: 'railSlug', delay: i * 0.12, reload: 0.48, dmg: 3.2, pen: 6.5, spd: 3.2, size: 1.1, spread: 0, recoil: 0.35,
+      })),
+    ],
+  },
+};
+
+// Backfill `id`, `parents`, and verify every upgrade target exists!
+for (const [id, def] of Object.entries(TANKS)) {
+  def.id = id;
+  def.parents = [];
+  def.body = def.body || 'circle';
+  def.barrels = def.barrels || [];
+  def.turrets = def.turrets || [];
+  def.upgrades = def.upgrades || [];
+  def.fovMult = def.fovMult ?? 1.0;
+  def.sizeMult = def.sizeMult ?? 1.0;
+  def.speedMult = def.speedMult ?? 1.0;
+  def.hpMult = def.hpMult ?? 1.0;
+  def.bodyDmgMult = def.bodyDmgMult ?? 1.0;
+}
+
+for (const [id, def] of Object.entries(TANKS)) {
+  for (const childId of def.upgrades) {
+    if (TANKS[childId]) TANKS[childId].parents.push(id);
+  }
+  if (def.ignoreUpgrades) {
+    for (const list of Object.values(def.ignoreUpgrades)) {
+      for (const childId of list) {
+        if (TANKS[childId]) TANKS[childId].parents.push(id);
+      }
+    }
+  }
+}
+
+export const TIER_LEVELS = { 2: 15, 3: 30, 4: 45, 5: 60 };
+
+export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
+  const def = TANKS[tankId];
+  if (!def) return [];
+  const nextTier = typeof def.tier === 'number' ? def.tier + 1 : 99;
+  const reqLv = TIER_LEVELS[nextTier];
+  if (reqLv && level >= reqLv && def.upgrades.length && ignoredTier < nextTier) {
+    return def.upgrades.filter((id) => TANKS[id]);
+  }
+  // Classic Diep.io Ignore-to-Smasher path at Level 30!
+  if (def.ignoreUpgrades) {
+    for (const [lvStr, list] of Object.entries(def.ignoreUpgrades)) {
+      if (level >= Number(lvStr) && ignoredTier >= 2) {
+        return list.filter((id) => TANKS[id]);
+      }
+    }
+  }
+  return [];
+}
+
+export const ALL_TANK_LIST = Object.values(TANKS);
+export const BOT_UPGRADE_CLASSES = {
+  2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'javelin'],
+  3: ['triple_shot', 'quad_tank', 'assassin', 'overseer', 'destroyer', 'tri_angle', 'smasher', 'arc_coil', 'prism', 'graviton', 'railgun', 'boomerang', 'mortar'],
+  4: ['triplet', 'penta_shot', 'octo_tank', 'ranger', 'overlord', 'annihilator', 'booster', 'fighter', 'spike', 'tesla', 'helios', 'singularity', 'railcannon', 'chakram', 'cluster'],
+  5: ['hyper_triplet', 'deca_shot', 'dodeca_tank', 'emperor', 'obliterator', 'afterburner', 'valkyrie', 'sawblade', 'tempest', 'hyperion', 'event_horizon', 'ion_lance', 'maelstrom', 'cataclysm'],
+};

@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>liep.io</title>
+  <meta name="description" content="liep.io — Vector tank arena inspired by Diep.io with 109 unique playable classes across Tiers 1–5 (Level 60), 5 game modes, roaming bosses, and an interactive L-key Admin Panel." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='30' y='21' width='28' height='22' rx='2' fill='%23999999' stroke='%23555555' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='28' cy='32' r='18' fill='%2300b2e1' stroke='%23555555' stroke-width='4'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Fullscreen Vector Arena Canvas -->
+  <canvas id="gameCanvas" aria-label="liep.io tank arena"></canvas>
+
+  <!-- ==================== TITLE OVERLAY ==================== -->
+  <section id="titleOverlay" class="overlay-screen" aria-label="Play liep.io">
+    <div class="title-card">
+      <div class="logo-wrap">
+        <h1 class="game-logo">liep.io</h1>
+        <p class="logo-sub">5 TIERS · LEVEL 60 APEX CLASSES · 109 TANKS</p>
+      </div>
+
+      <div class="mode-strip" id="modeStrip" role="radiogroup" aria-label="Game mode">
+        <button type="button" class="mode-btn is-active" data-mode="ffa" style="--mc:#5ad8ff">FFA</button>
+        <button type="button" class="mode-btn" data-mode="2tdm" style="--mc:#7cf29c">2 Teams</button>
+        <button type="button" class="mode-btn" data-mode="4tdm" style="--mc:#ff7c7c">4 Teams</button>
+        <button type="button" class="mode-btn" data-mode="maze" style="--mc:#ffe46b">Maze</button>
+        <button type="button" class="mode-btn" data-mode="sandbox" style="--mc:#c892ff">Sandbox</button>
+      </div>
+
+      <p class="mode-desc" id="modeDesc">Classic free-for-all arena — fight smart AI rivals &amp; roaming bosses for #1.</p>
+
+      <div class="name-row">
+        <input type="text" id="nickInput" class="nick-input" maxlength="18" placeholder="This is the tale of..." autocomplete="off" spellcheck="false" />
+        <button type="button" id="playBtn" class="play-btn">Play</button>
+      </div>
+
+      <div class="title-footer-bar">
+        <button type="button" class="mini-pill" id="titleThemeBtn">Theme: Classic</button>
+        <button type="button" class="mini-pill" id="titleSoundBtn">Sound: On</button>
+        <button type="button" class="mini-pill" id="titleTreeBtn">Class Tree (Y)</button>
+      </div>
+
+      <div class="controls-strip">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>Click</kbd> Fire</span>
+        <span><kbd>R-Click</kbd> Repel / Zoom</span>
+        <span><kbd>E</kbd> Auto-Fire</span>
+        <span><kbd>C</kbd> Auto-Spin</span>
+        <span><kbd>1–8</kbd> Stats</span>
+        <span><kbd>Y</kbd> Class Tree</span>
+        <span><kbd>L</kbd> Admin Panel</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== DEATH OVERLAY ==================== -->
+  <section id="deathOverlay" class="overlay-screen" hidden aria-label="Game Over">
+    <div class="death-card">
+      <div class="death-kicker" id="deathKillerLine">Destroyed by Pentagon</div>
+      <h2 class="death-title" id="deathClassTitle">Lv. 1 Tank</h2>
+      <div class="death-stats">
+        <div class="dstat">
+          <span class="dstat-lbl">Score</span>
+          <span class="dstat-val" id="deathScore">0</span>
+        </div>
+        <div class="dstat">
+          <span class="dstat-lbl">Level</span>
+          <span class="dstat-val" id="deathLevel">1</span>
+        </div>
+        <div class="dstat">
+          <span class="dstat-lbl">Kills</span>
+          <span class="dstat-val" id="deathKills">0</span>
+        </div>
+        <div class="dstat">
+          <span class="dstat-lbl">Time</span>
+          <span class="dstat-val" id="deathTime">0:00</span>
+        </div>
+      </div>
+      <p class="death-respawn-note" id="deathRespawnNote">You will respawn at half your previous level.</p>
+      <div class="death-actions">
+        <button type="button" id="respawnBtn" class="play-btn">Continue</button>
+        <button type="button" id="menuBtn" class="mini-pill mini-pill--lg">Change Mode</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== AUTHENTIC DIEP.IO IN-GAME HUD ==================== -->
+  <div id="gameHud" class="game-hud" hidden>
+    <!-- Top-Left: Class Upgrades -->
+    <div class="hud-top-left">
+      <div id="upgradeBox" class="upgrade-box" hidden>
+        <div class="upgrade-head">
+          <span class="hud-stroked upgrade-title" id="upgradeTitle">Upgrades</span>
+          <button type="button" id="ignoreUpgradeBtn" class="ignore-btn">Ignore</button>
+        </div>
+        <div id="upgradeGrid" class="upgrade-grid"></div>
+      </div>
+    </div>
+
+    <!-- Top-Center: Kill Feed & Boss Banners -->
+    <div id="toastFeed" class="toast-feed" aria-live="polite"></div>
+
+    <!-- Top-Right: Leaderboard + Quick Controls -->
+    <div class="hud-top-right">
+      <div class="hud-quick-bar">
+        <button type="button" id="hudAutoFireBtn" class="hud-chip" title="Toggle Auto-Fire (E)">Auto-Fire [E]</button>
+        <button type="button" id="hudAutoSpinBtn" class="hud-chip" title="Toggle Auto-Spin (C)">Spin [C]</button>
+        <button type="button" id="hudTreeBtn" class="hud-chip" title="View Full Class Tree (Y)">Tree [Y]</button>
+        <button type="button" id="hudThemeBtn" class="hud-chip" title="Toggle Classic / Dark Theme">Theme</button>
+        <button type="button" id="hudAdminBtn" class="hud-chip hud-chip--admin" title="Toggle Admin Panel (L)">Admin [L]</button>
+      </div>
+      <div class="leaderboard" id="leaderboard">
+        <div class="lb-title hud-stroked">Scoreboard</div>
+        <div id="lbRows" class="lb-rows"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Left: 8 Diep.io Stat Upgrade Bars -->
+    <div id="statPanel" class="stat-panel">
+      <div id="statPointsBadge" class="stat-points hud-stroked" hidden>x0</div>
+      <div id="statBars" class="stat-bars"></div>
+    </div>
+
+    <!-- Bottom-Center: Player Name + Score & Level Progress Bars -->
+    <div class="hud-bottom-center">
+      <div id="hudPlayerName" class="hud-player-name hud-stroked">Player</div>
+      <div class="bar-track bar-track--score">
+        <div id="scoreFill" class="bar-fill bar-fill--score"></div>
+        <span id="scoreText" class="bar-label hud-stroked">Score: 0</span>
+      </div>
+      <div class="bar-track bar-track--level">
+        <div id="levelFill" class="bar-fill bar-fill--level"></div>
+        <span id="levelText" class="bar-label hud-stroked">Lvl 1 Tank</span>
+      </div>
+    </div>
+
+    <!-- Bottom-Right: Live Minimap -->
+    <div class="hud-bottom-right">
+      <div class="minimap-meta">
+        <span id="hudModePill" class="minimap-tag">FFA</span>
+        <span id="hudFps" class="minimap-tag">60 FPS</span>
+      </div>
+      <canvas id="minimapCanvas" class="minimap-canvas" width="160" height="160"></canvas>
+    </div>
+  </div>
+
+  <!-- ==================== FULL INTERACTIVE CLASS TREE MODAL (Y) ==================== -->
+  <div id="treeModal" class="modal-backdrop" hidden>
+    <div class="tree-sheet" role="dialog" aria-modal="true" aria-labelledby="treeModalTitle">
+      <header class="tree-header">
+        <div>
+          <h2 id="treeModalTitle" class="tree-title">liep.io Upgrade Tree</h2>
+          <p class="tree-sub">Tiers 1 → 5 (Levels 1, 15, 30, 45 &amp; 60 Apex) · Click any tank in Admin/Sandbox mode to equip</p>
+        </div>
+        <div class="tree-filters">
+          <input type="search" id="treeSearch" class="panel-input" placeholder="Search 109 tanks..." />
+          <button type="button" id="treeCloseBtn" class="panel-close" aria-label="Close">×</button>
+        </div>
+      </header>
+      <div id="treeBody" class="tree-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================== L-KEY ADMIN PANEL ==================== -->
+  <aside id="adminPanel" class="admin-panel" hidden aria-label="liep.io Admin Panel">
+    <header class="admin-header">
+      <div class="admin-title-group">
+        <span class="admin-dot"></span>
+        <span class="admin-title">LIEP ADMIN</span>
+        <kbd class="admin-kbd">L</kbd>
+      </div>
+      <button type="button" id="adminCloseBtn" class="panel-close" aria-label="Close Admin Panel">×</button>
+    </header>
+
+    <nav class="admin-tabs" role="tablist">
+      <button type="button" class="admin-tab is-active" data-atab="classes">Classes</button>
+      <button type="button" class="admin-tab" data-atab="powers">Powers</button>
+      <button type="button" class="admin-tab" data-atab="spawn">Spawn</button>
+      <button type="button" class="admin-tab" data-atab="physics">Physics</button>
+    </nav>
+
+    <!-- TAB 1: CLASS SWITCHER (ALL 80+ TANKS + BOSSES + ADMIN OP) -->
+    <div class="admin-pane is-active" id="adminPane-classes">
+      <div class="admin-search-row">
+        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Overlord, Railgun, Arena Closer...)" />
+        <select id="adminTierFilter" class="panel-select" aria-label="Filter by tier">
+          <option value="all">All Tiers</option>
+          <option value="1">Tier 1 (Lv 1)</option>
+          <option value="2">Tier 2 (Lv 15)</option>
+          <option value="3">Tier 3 (Lv 30)</option>
+          <option value="4">Tier 4 (Lv 45)</option>
+          <option value="5">Tier 5 Apex (Lv 60)</option>
+          <option value="special">Boss &amp; Admin OP</option>
+        </select>
+      </div>
+      <div id="adminClassGrid" class="admin-class-grid"></div>
+    </div>
+
+    <!-- TAB 2: GOD MODE, LEVELING, OVERCLOCKED STATS, ARENA ACTIONS -->
+    <div class="admin-pane" id="adminPane-powers">
+      <div class="admin-section-label">Toggles</div>
+      <div class="admin-toggle-grid">
+        <label class="toggle-chip"><input type="checkbox" id="admGodMode" /><span>God Mode</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admInfReload" /><span>Hyper Reload</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admNoRecoil" /><span>Zero Recoil</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admInvisible" /><span>Stealth Ghost</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admOverclock" /><span>Overclock (15/7)</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admRainbow" /><span>Rainbow Tank</span></label>
+      </div>
+
+      <div class="admin-section-label">Level &amp; Progression</div>
+      <div class="admin-slider-row">
+        <label for="admLevelSlider">Level: <strong id="admLevelVal">1</strong></label>
+        <input type="range" id="admLevelSlider" min="1" max="60" value="1" />
+      </div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn" data-adm-act="lvl15">Lv 15</button>
+        <button type="button" class="adm-btn" data-adm-act="lvl30">Lv 30</button>
+        <button type="button" class="adm-btn" data-adm-act="lvl45">Lv 45</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl60">Lv 60 Apex</button>
+        <button type="button" class="adm-btn" data-adm-act="addXp">+50k XP</button>
+        <button type="button" class="adm-btn" data-adm-act="maxStats7">Max Stats (7)</button>
+        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="maxStats15">Overclock All (15)</button>
+        <button type="button" class="adm-btn" data-adm-act="resetStats">Reset Stats</button>
+      </div>
+
+      <div class="admin-section-label">Instant Actions</div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn" data-adm-act="heal">Full Heal</button>
+        <button type="button" class="adm-btn" data-adm-act="tpCenter">TP Center Nest</button>
+        <button type="button" class="adm-btn" data-adm-act="tpCursor">TP Cursor [T]</button>
+        <button type="button" class="adm-btn" data-adm-act="clearBullets">Clear Bullets</button>
+        <button type="button" class="adm-btn adm-btn--danger" data-adm-act="killBots">Kill All Bots</button>
+        <button type="button" class="adm-btn adm-btn--danger" data-adm-act="nukeArena">Nuke Everything</button>
+      </div>
+    </div>
+
+    <!-- TAB 3: ENTITY SPAWNER -->
+    <div class="admin-pane" id="adminPane-spawn">
+      <div class="admin-hint">Spawns near your tank (or at cursor while holding <kbd>Shift</kbd>).</div>
+
+      <div class="admin-section-label">Bosses</div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn adm-btn--boss" data-spawn="boss:guardian">Guardian</button>
+        <button type="button" class="adm-btn adm-btn--boss" data-spawn="boss:summoner">Summoner</button>
+        <button type="button" class="adm-btn adm-btn--boss" data-spawn="boss:defender">Defender</button>
+        <button type="button" class="adm-btn adm-btn--boss" data-spawn="boss:fallen_booster">Fallen Booster</button>
+        <button type="button" class="adm-btn adm-btn--boss" data-spawn="boss:fallen_overlord">Fallen Overlord</button>
+        <button type="button" class="adm-btn adm-btn--apex" data-spawn="boss:void_sovereign">Void Sovereign</button>
+      </div>
+
+      <div class="admin-section-label">Polygons &amp; Rare Shinies</div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn" data-spawn="poly:alpha_pentagon">Alpha Pentagon</button>
+        <button type="button" class="adm-btn" data-spawn="poly:hexagon">Hexagon</button>
+        <button type="button" class="adm-btn" data-spawn="poly:pentagon_cluster">5× Pentagons</button>
+        <button type="button" class="adm-btn adm-btn--shiny" data-spawn="poly:green_pentagon">Shiny Green Pentagon</button>
+        <button type="button" class="adm-btn adm-btn--shiny" data-spawn="poly:green_square">Shiny Green Square</button>
+        <button type="button" class="adm-btn" data-spawn="poly:crasher_swarm">8× Crashers</button>
+      </div>
+
+      <div class="admin-section-label">AI Rival Bots</div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn" data-spawn="bot:15">+ Bot (Lv 15)</button>
+        <button type="button" class="adm-btn" data-spawn="bot:45">+ Bot (Lv 45)</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-spawn="bot:60">+ Apex Bot (Lv 60)</button>
+        <button type="button" class="adm-btn" data-spawn="bot:wave5">5× Rival Wave</button>
+      </div>
+    </div>
+
+    <!-- TAB 4: LIVE PHYSICS & VISUAL TWEAKER -->
+    <div class="admin-pane" id="adminPane-physics">
+      <div class="admin-slider-row">
+        <label>Tank Size: <strong id="admSizeVal">1.0×</strong></label>
+        <input type="range" id="admSizeSlider" min="0.4" max="3.0" step="0.1" value="1.0" />
+      </div>
+      <div class="admin-slider-row">
+        <label>Move Speed: <strong id="admSpeedVal">1.0×</strong></label>
+        <input type="range" id="admSpeedSlider" min="0.4" max="4.0" step="0.1" value="1.0" />
+      </div>
+      <div class="admin-slider-row">
+        <label>Reload Speed: <strong id="admReloadVal">1.0×</strong></label>
+        <input type="range" id="admReloadSlider" min="0.3" max="5.0" step="0.1" value="1.0" />
+      </div>
+      <div class="admin-slider-row">
+        <label>Bullet Speed: <strong id="admBspdVal">1.0×</strong></label>
+        <input type="range" id="admBspdSlider" min="0.3" max="4.0" step="0.1" value="1.0" />
+      </div>
+      <div class="admin-slider-row">
+        <label>Bullet Size: <strong id="admBsizeVal">1.0×</strong></label>
+        <input type="range" id="admBsizeSlider" min="0.5" max="3.5" step="0.1" value="1.0" />
+      </div>
+      <div class="admin-slider-row">
+        <label>Recoil Scale: <strong id="admRecoilVal">1.0×</strong></label>
+        <input type="range" id="admRecoilSlider" min="-1.5" max="4.0" step="0.1" value="1.0" />
+      </div>
+      <div class="admin-slider-row">
+        <label>Camera Zoom: <strong id="admFovVal">1.0×</strong></label>
+        <input type="range" id="admFovSlider" min="0.5" max="2.2" step="0.05" value="1.0" />
+      </div>
+      <div class="admin-slider-row">
+        <label>Target Bot Count: <strong id="admBotsVal">16</strong></label>
+        <input type="range" id="admBotsSlider" min="0" max="36" step="1" value="16" />
+      </div>
+
+      <div class="admin-section-label">Custom Tank Colors</div>
+      <div class="admin-color-row">
+        <label>Body <input type="color" id="admBodyColor" value="#00b2e1" /></label>
+        <label>Barrel <input type="color" id="admBarrelColor" value="#999999" /></label>
+        <button type="button" class="adm-btn" data-adm-act="resetPhysics">Reset All</button>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

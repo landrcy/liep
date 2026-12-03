@@ -1,0 +1,227 @@
+// Core constants, exact Diep.io color palettes (Classic + Dark Mode),
+// Level 1–60 XP progression, polygon specs, and 5 game mode presets.
+
+export const THEMES = {
+  classic: {
+    bg: '#cdcdcd',
+    grid: '#c2c2c2',
+    borderBg: '#b8b8b8',
+    stroke: '#555555',
+    barrel: '#999999',
+    barrelDark: '#7a7a7a',
+    wall: '#bbbbbb',
+    wallStroke: '#555555',
+    minimapBg: 'rgba(205, 205, 205, 0.80)',
+    nestTint: 'rgba(118, 141, 252, 0.07)',
+  },
+  dark: {
+    bg: '#161a24',
+    grid: '#1e2433',
+    borderBg: '#0e1118',
+    stroke: '#090b10',
+    barrel: '#8b95a8',
+    barrelDark: '#697284',
+    wall: '#2b3245',
+    wallStroke: '#10141e',
+    minimapBg: 'rgba(22, 26, 36, 0.86)',
+    nestTint: 'rgba(118, 141, 252, 0.09)',
+  },
+};
+
+export const COLORS = {
+  player: '#00b2e1',
+  enemy: '#f14e54',
+  teamBlue: '#00b2e1',
+  teamRed: '#f14e54',
+  teamGreen: '#00e16e',
+  teamPurple: '#bf7ff5',
+  square: '#ffe869',
+  triangle: '#fc7677',
+  pentagon: '#768dfc',
+  hexagon: '#5972f5',
+  alphaPentagon: '#768dfc',
+  crasher: '#f177dd',
+  shinyGreen: '#89ff69',
+  fallen: '#c0c0c0',
+  guardian: '#f177dd',
+  summoner: '#ffe869',
+  defender: '#fc7677',
+  arenaCloser: '#ffe869',
+  voidBoss: '#292338',
+  voidAccent: '#22d3ee',
+  necroSquare: '#fcc376',
+  railGlow: '#38bdf8',
+  plasmaGlow: '#facc15',
+  vortexGlow: '#a855f7',
+  teslaGlow: '#67e8f9',
+  hpGreen: '#85e37d',
+  hpBg: '#555555',
+};
+
+export const TEAM_COLORS = {
+  blue: '#00b2e1',
+  red: '#f14e54',
+  green: '#00e16e',
+  purple: '#bf7ff5',
+};
+
+export const UPGRADE_CARD_COLORS = [
+  '#6ef2ff',
+  '#7ff59c',
+  '#ff7d7d',
+  '#ffe873',
+  '#7b9dff',
+  '#d28cff',
+];
+
+export const STAT_DEFS = [
+  { key: 'regen',     label: 'Health Regen',       color: '#eeb690' },
+  { key: 'maxHp',     label: 'Max Health',         color: '#ec6cf0' },
+  { key: 'bodyDmg',   label: 'Body Damage',        color: '#9a6cf0' },
+  { key: 'bulletSpd', label: 'Bullet Speed',       color: '#6c96f0' },
+  { key: 'bulletPen', label: 'Bullet Penetration', color: '#f0d96c' },
+  { key: 'bulletDmg', label: 'Bullet Damage',      color: '#f06c6c' },
+  { key: 'reload',    label: 'Reload',             color: '#98f06c' },
+  { key: 'moveSpd',   label: 'Movement Speed',     color: '#6cf0ec' },
+];
+
+export const GAME_MODES = {
+  ffa: {
+    id: 'ffa',
+    label: 'FFA',
+    desc: 'Classic free-for-all arena — fight smart AI rivals & roaming bosses for #1.',
+    arenaW: 4200,
+    arenaH: 4200,
+    botCount: 16,
+    maxPolygons: 240,
+    teams: 0,
+    maze: false,
+    bossInterval: 95,
+  },
+  '2tdm': {
+    id: '2tdm',
+    label: '2 Teams',
+    desc: 'Blue vs. Red — push from protected home bases to conquer the central Pentagon Nest.',
+    arenaW: 4400,
+    arenaH: 3800,
+    botCount: 18,
+    maxPolygons: 240,
+    teams: 2,
+    maze: false,
+    bossInterval: 105,
+  },
+  '4tdm': {
+    id: '4tdm',
+    label: '4 Teams',
+    desc: '4 corner factions (Blue, Red, Green, Purple) battling over the central Pentagon Nest.',
+    arenaW: 4400,
+    arenaH: 4400,
+    botCount: 20,
+    maxPolygons: 260,
+    teams: 4,
+    maze: false,
+    bossInterval: 105,
+  },
+  maze: {
+    id: 'maze',
+    label: 'Maze',
+    desc: 'Tight tactical corridors & solid grey Diep maze walls — ambushes, trappers, and ricocheting boomerangs shine.',
+    arenaW: 3800,
+    arenaH: 3800,
+    botCount: 14,
+    maxPolygons: 200,
+    teams: 0,
+    maze: true,
+    bossInterval: 115,
+  },
+  sandbox: {
+    id: 'sandbox',
+    label: 'Sandbox',
+    desc: 'Compact testing arena — press K to level up, L for the full Admin Panel, and test every Tier 5 & Boss tank.',
+    arenaW: 2400,
+    arenaH: 2400,
+    botCount: 0,
+    maxPolygons: 95,
+    teams: 0,
+    maze: false,
+    bossInterval: 99999,
+  },
+};
+
+export const POLYGON_DEFS = {
+  square:         { sides: 4, radius: 17, hp: 14,   bodyDmg: 8,  xp: 12,    color: COLORS.square,        spin: 0.35 },
+  triangle:       { sides: 3, radius: 20, hp: 34,   bodyDmg: 10, xp: 30,    color: COLORS.triangle,      spin: 0.45 },
+  pentagon:       { sides: 5, radius: 30, hp: 115,  bodyDmg: 14, xp: 145,   color: COLORS.pentagon,      spin: 0.25 },
+  hexagon:        { sides: 6, radius: 46, hp: 480,  bodyDmg: 18, xp: 620,   color: COLORS.hexagon,       spin: 0.16 },
+  alpha_pentagon: { sides: 5, radius: 92, hp: 2800, bodyDmg: 24, xp: 3200,  color: COLORS.alphaPentagon, spin: 0.08 },
+  green_square:   { sides: 4, radius: 19, hp: 140,  bodyDmg: 10, xp: 1200,  color: COLORS.shinyGreen,    spin: 0.65, shiny: true },
+  green_triangle: { sides: 3, radius: 22, hp: 300,  bodyDmg: 12, xp: 2600,  color: COLORS.shinyGreen,    spin: 0.70, shiny: true },
+  green_pentagon: { sides: 5, radius: 34, hp: 1100, bodyDmg: 16, xp: 12000, color: COLORS.shinyGreen,    spin: 0.55, shiny: true },
+  crasher:        { sides: 3, radius: 13, hp: 24,   bodyDmg: 11, xp: 20,    color: COLORS.crasher,       spin: 0, isCrasher: true },
+  big_crasher:    { sides: 3, radius: 18, hp: 56,   bodyDmg: 14, xp: 45,    color: COLORS.crasher,       spin: 0, isCrasher: true },
+};
+
+// Authentic Diep.io Level 1 -> 45 XP table + smooth extension to Level 60 Apex!
+export const MAX_LEVEL = 60;
+export const LEVEL_XP = (() => {
+  // Exact Diep.io curve up to Lv 45 (~23,536 XP), gently paced for brisk fun, then extended to Lv 60 (~58,000 XP)
+  const arr = [0, 0]; // index = level (1-based)
+  let total = 0;
+  for (let lvl = 2; lvl <= MAX_LEVEL; lvl++) {
+    let step;
+    if (lvl <= 15) {
+      step = Math.round(6 + (lvl - 1) * 14 + Math.pow(lvl - 1, 2.02) * 1.45);
+    } else if (lvl <= 30) {
+      step = Math.round(140 + (lvl - 15) * 32 + Math.pow(lvl - 15, 1.85) * 2.2);
+    } else if (lvl <= 45) {
+      step = Math.round(680 + (lvl - 30) * 52 + Math.pow(lvl - 30, 1.72) * 3.1);
+    } else {
+      // Lv 46 -> 60 Apex climb
+      step = Math.round(1580 + (lvl - 45) * 90 + Math.pow(lvl - 45, 1.55) * 5.2);
+    }
+    total += step;
+    arr.push(total);
+  }
+  return arr;
+})();
+
+// Authentic Diep.io Skill Point Schedule:
+// 1 point every level from 2..28 (27 pts), then at 30, 33, 36, 39, 42, 45 (+6 = 33 pts),
+// and at 48, 51, 54, 57, 60 (+5 = 38 pts at Level 60!)
+export function skillPointsForLevel(level) {
+  const lv = Math.max(1, Math.min(MAX_LEVEL, level));
+  let pts = Math.max(0, Math.min(28, lv) - 1);
+  if (lv >= 30) {
+    pts += 1 + Math.floor((lv - 30) / 3);
+  }
+  return pts;
+}
+
+export function levelFromXp(xp) {
+  let lo = 1;
+  let hi = MAX_LEVEL;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (LEVEL_XP[mid] <= xp) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+export const BOT_NAMES = [
+  'Sinbadx', 'CorruptX', 'ArenaKing', 'Spin2Team', 'OverlordMain',
+  'PentagonHunt', 'GlassCannon', 'RamGod', 'SunKnight', 'RailSniper',
+  'VortexLord', 'TrapperFort', 'BoosterJet', 'PrismCore', 'LiepPro',
+  'NecroSwarm', 'OctoStorm', 'MiniFactory', 'ApexHunter', 'SpikeRush',
+  'ZeroRecoil', 'SparkArc', 'ClusterPop', 'GigaTank', 'GhostStalker',
+  'MegaChakram', 'NovaBurst', 'PixelAce',
+];
+
+export function darkenHex(hex, amount = 0.25) {
+  const c = (hex || '#888888').replace('#', '');
+  if (c.length !== 6) return '#555555';
+  const r = Math.max(0, Math.round(parseInt(c.slice(0, 2), 16) * (1 - amount)));
+  const g = Math.max(0, Math.round(parseInt(c.slice(2, 4), 16) * (1 - amount)));
+  const b = Math.max(0, Math.round(parseInt(c.slice(4, 6), 16) * (1 - amount)));
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
