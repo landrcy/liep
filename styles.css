@@ -613,7 +613,7 @@ body.theme-dark {
 /* Bottom-Left: 9 Stat Upgrade Bars (8/12 cap) + Glowing Class Special Upgrade Bar [0] (5 pips, 2 pts each) */
 .stat-panel {
   position: absolute;
-  bottom: 14px;
+  bottom: 28px;
   left: 14px;
   width: 278px;
   display: flex;
@@ -2536,4 +2536,22 @@ body.theme-dark .minimap-canvas {
 
 .lb-row.is-human-other .lb-text {
   color: #e0f7ff;
+}
+
+/* ==================== BOTTOM-LEFT VERSION INDICATOR ==================== */
+.version-tag {
+  position: fixed;
+  bottom: 6px;
+  left: 14px;
+  z-index: 45;
+  pointer-events: none;
+  user-select: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.90);
+  -webkit-text-stroke: 2.2px rgba(42, 46, 56, 0.88);
+  paint-order: stroke fill;
+  opacity: 0.86;
 }

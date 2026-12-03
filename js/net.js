@@ -5,10 +5,10 @@
 // Features deterministic earliest-joiner Host election, automatic Host migration,
 // 20Hz viewport-culled snapshots, Guest input streaming, and reliable stat/upgrade/respawn RPCs.
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=18';
-import { LEVEL_XP, MAX_LEVEL } from './config.js?v=18';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=19';
+import { LEVEL_XP, MAX_LEVEL } from './config.js?v=19';
 
-const APP_ID = 'landrcy-liep-io-online-v18';
+const APP_ID = 'landrcy-liep-io-online-v19';
 const TRYSTERO_CDNS = [
   'https://esm.sh/@trystero-p2p/mqtt@0.26.0',
   'https://cdn.jsdelivr.net/npm/@trystero-p2p/mqtt@0.26.0/+esm',
@@ -180,7 +180,7 @@ export class OnlineSession {
     // 1. BroadcastChannel (instant same-browser / multi-tab P2P bridge)
     if (typeof BroadcastChannel !== 'undefined') {
       try {
-        this.bc = new BroadcastChannel(`liep-online-v18:${this.roomKey}`);
+        this.bc = new BroadcastChannel(`liep-online-v19:${this.roomKey}`);
         this.bc.onmessage = (ev) => {
           const msg = ev.data;
           if (!msg || msg.from === this.selfId) return;

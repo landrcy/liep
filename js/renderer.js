@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=18';
-import { TANKS } from './tanks.js?v=18';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=19';
+import { TANKS } from './tanks.js?v=19';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -524,6 +524,70 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  } else if (barrel.shape === 'stalker') {
+    // Authentic Diep Stalker reverse-tapered stealth sniper barrel (wide breech -> sleek narrow muzzle!)
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 1.18);
+    ctx.lineTo(len, -hw * 0.64);
+    ctx.lineTo(len, hw * 0.64);
+    ctx.lineTo(0, hw * 1.18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'tesla') {
+    // Stepped electric Tesla coil prong barrel: insulated shaft + dual darker coil rings + glowing cyan emitter tip
+    ctx.beginPath();
+    ctx.rect(0, -hw * 0.78, len * 0.88, wid * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = darkenHex(barrelColor, 0.22);
+    ctx.beginPath();
+    ctx.rect(len * 0.26, -hw * 1.08, len * 0.14, wid * 1.08);
+    ctx.rect(len * 0.56, -hw * 1.04, len * 0.14, wid * 1.04);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = barrel.accent || '#67e8f9';
+    ctx.beginPath();
+    ctx.arc(len * 0.92, 0, hw * 0.58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'prism') {
+    // Faceted crystalline Prism optical cannon: flared angular housing + golden crystal focusing tip
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.74);
+    ctx.lineTo(len * 0.78, -hw * 1.02);
+    ctx.lineTo(len * 1.02, 0);
+    ctx.lineTo(len * 0.78, hw * 1.02);
+    ctx.lineTo(0, hw * 0.74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = barrel.accent || '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(len * 0.66, -hw * 0.58);
+    ctx.lineTo(len * 1.02, 0);
+    ctx.lineTo(len * 0.66, hw * 0.58);
+    ctx.lineTo(len * 0.52, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'blade') {
+    // Curved boomerang blade chute: sleek wide slot + beveled outer blade-guide rails
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.86);
+    ctx.lineTo(len * 0.96, -hw * 1.12);
+    ctx.lineTo(len * 0.78, -hw * 0.34);
+    ctx.lineTo(len * 0.78, hw * 0.34);
+    ctx.lineTo(len * 0.96, hw * 1.12);
+    ctx.lineTo(0, hw * 0.86);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = darkenHex(barrelColor, 0.18);
+    ctx.beginPath();
+    ctx.rect(len * 0.24, -hw * 0.42, len * 0.42, wid * 0.42);
+    ctx.fill();
+    ctx.stroke();
   } else if (barrel.shape === 'exhaust') {
     // Classic Diep-clean wider rear output barrel (fires digested bullets & ejects eaten parts!)
     ctx.beginPath();
@@ -573,15 +637,41 @@ export function drawTankVector(ctx, opts) {
   const bodyStroke = hitFlash > 0.05 ? '#aa2222' : darkenHex(color, 0.28);
 
   // 1. Smasher / Melee / Mythic outer rotating armor hulls (drawn behind body)
-  if (def.body === 'hexagon') {
+  if (def.body === 'pentagon_hull') {
+    // Brawler (Lv 20 starter melee): clean 5-sided rotating armor frame
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.24, 5, spinAngle);
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'hexagon') {
+    // Classic Diep Smasher: 6-sided rotating armor frame
     ctx.save();
     ctx.fillStyle = strokeColor;
     drawRegularPoly(ctx, 0, 0, radius * 1.24, 6, spinAngle);
     ctx.fill();
-    if (def.id === 'landmine') {
-      drawRegularPoly(ctx, 0, 0, radius * 1.24, 6, -spinAngle * 0.7 + Math.PI / 6);
-      ctx.fill();
-    }
+    ctx.restore();
+  } else if (def.body === 'double_hex') {
+    // Classic Diep Landmine: twin counter-rotating 12-corner hexagons
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.24, 6, spinAngle);
+    ctx.fill();
+    drawRegularPoly(ctx, 0, 0, radius * 1.24, 6, -spinAngle * 0.7 + Math.PI / 6);
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'mimic_hex') {
+    // Mimic (Stealth Bait Apex): notched 6-sided stealth frame with metallic bait-projector nodes
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.25, 6, spinAngle * 0.65);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.75);
+    drawRegularPoly(ctx, 0, 0, radius * 1.15, 3, -spinAngle * 0.9);
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   } else if (def.body === 'hex_heavy') {
     // Double-layered armored octagonal fortress shell (Colossus, Titan, Leviathan, World Breaker, Bastion Prime)
@@ -596,27 +686,140 @@ export function drawTankVector(ctx, opts) {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
-  } else if (def.body === 'star') {
+  } else if (def.body === 'juggernaut_oct') {
+    // Juggernaut (T5 Heavy Shield-Plate Melee): heavy octagon + 4 chunky cardinal ramming bumpers
     ctx.save();
     ctx.fillStyle = strokeColor;
-    drawStarPoly(ctx, 0, 0, radius * 1.32, radius * 0.94, 12, spinAngle * (def.id === 'sawblade' ? 2.4 : 1.0));
+    drawRegularPoly(ctx, 0, 0, radius * 1.26, 8, spinAngle * 0.35);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.85);
+    for (let i = 0; i < 4; i++) {
+      ctx.save();
+      ctx.rotate(spinAngle * 0.35 + i * (Math.PI / 2));
+      ctx.beginPath();
+      ctx.rect(radius * 0.88, -radius * 0.34, radius * 0.42, radius * 0.68);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  } else if (def.body === 'behemoth_oct') {
+    // Behemoth (Lv 125 Seismic Armor Colossus): massive triple-layered octagon + 8 heavy steel bumper plates (no orbiters!)
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.34, 8, spinAngle * 0.32);
+    ctx.fill();
+    ctx.fillStyle = darkenHex(barrelColor, 0.08);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.85);
+    for (let i = 0; i < 8; i++) {
+      ctx.save();
+      ctx.rotate(spinAngle * 0.32 + i * (Math.PI / 4));
+      ctx.beginPath();
+      ctx.moveTo(radius * 0.96, -radius * 0.28);
+      ctx.lineTo(radius * 1.38, -radius * 0.18);
+      ctx.lineTo(radius * 1.38, radius * 0.18);
+      ctx.lineTo(radius * 0.96, radius * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  } else if (def.body === 'leviathan_hull') {
+    // Leviathan (Lv 125 Ultimate Flail Titan): 12-sided armored ring + counter-rotating octagon core!
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.32, 12, spinAngle * 0.42);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.85);
+    drawRegularPoly(ctx, 0, 0, radius * 1.18, 8, -spinAngle * 0.52);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'star') {
+    // Classic Diep Spike: 12-spike star
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.32, radius * 0.94, 12, spinAngle);
     ctx.fill();
     ctx.restore();
+  } else if (def.body === 'sawblade') {
+    // Sawblade (T5): hooked asymmetric rotary buzzsaw teeth + metallic collar
+    ctx.save();
+    ctx.rotate(spinAngle * 2.5);
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath();
+    const teeth = 12;
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const aTip = a0 + (0.28 / teeth) * Math.PI * 2;
+      const aNext = ((i + 1) / teeth) * Math.PI * 2;
+      const rIn = radius * 0.98;
+      const rOut = radius * 1.36;
+      if (i === 0) ctx.moveTo(Math.cos(a0) * rIn, Math.sin(a0) * rIn);
+      ctx.lineTo(Math.cos(aTip) * rOut, Math.sin(aTip) * rOut);
+      ctx.lineTo(Math.cos(aNext) * rIn, Math.sin(aNext) * rIn);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.75);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 1.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   } else if (def.body === 'double_star') {
-    // Counter-rotating twin razor sawblade hull (Berserker, Reaper, Shredder)
+    // Berserker (T4): counter-rotating twin 10-point razor stars
     ctx.save();
     ctx.fillStyle = strokeColor;
-    drawStarPoly(ctx, 0, 0, radius * 1.38, radius * 0.96, 10, spinAngle * 2.2);
+    drawStarPoly(ctx, 0, 0, radius * 1.36, radius * 0.96, 10, spinAngle * 2.0);
     ctx.fill();
     ctx.fillStyle = darkenHex(barrelColor, 0.12);
     ctx.strokeStyle = strokeColor;
     ctx.lineWidth = Math.max(1.8, lineWidth * 0.75);
-    drawStarPoly(ctx, 0, 0, radius * 1.24, radius * 0.92, 10, -spinAngle * 1.8 + Math.PI / 10);
+    drawStarPoly(ctx, 0, 0, radius * 1.22, radius * 0.92, 10, -spinAngle * 1.7 + Math.PI / 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'scythe_star') {
+    // Reaper (T5): 6 sweeping curved crescent scythe blades!
+    ctx.save();
+    ctx.rotate(spinAngle * 2.1);
+    ctx.fillStyle = strokeColor;
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.rotate((i / 6) * Math.PI * 2);
+      ctx.beginPath();
+      ctx.moveTo(radius * 0.78, -radius * 0.24);
+      ctx.quadraticCurveTo(radius * 1.48, -radius * 0.56, radius * 1.46, radius * 0.34);
+      ctx.quadraticCurveTo(radius * 1.14, -radius * 0.04, radius * 0.78, radius * 0.20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  } else if (def.body === 'triple_saw') {
+    // Shredder (Lv 125 Hyper-Sawblade Melee Final, no orbiters!): 16-tooth outer buzzsaw + 8-spike inner metallic crown!
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.44, radius * 1.02, 16, spinAngle * 2.8);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.8);
+    drawStarPoly(ctx, 0, 0, radius * 1.32, radius * 0.96, 8, -spinAngle * 2.2 + Math.PI / 8);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
   } else if (def.body === 'triangle_ram') {
-    // Armored melee spear-prow pointing forward along aim angle (Charger, Battering Ram, Dread Ram)
+    // Charger (T3): sleek forward-pointing spearhead ram
     ctx.save();
     ctx.rotate(angle);
     ctx.fillStyle = strokeColor;
@@ -634,6 +837,68 @@ export function drawTankVector(ctx, opts) {
     ctx.moveTo(radius * 1.44, 0);
     ctx.lineTo(radius * 0.35, -radius * 0.74);
     ctx.lineTo(radius * 0.35, radius * 0.74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'battering_ram') {
+    // Battering Ram (T4): heavy blunt armored siege prow + dual iron side cheek guards
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.54, -radius * 0.52);
+    ctx.lineTo(radius * 1.54, radius * 0.52);
+    ctx.lineTo(radius * 0.52, radius * 1.24);
+    ctx.lineTo(-radius * 0.98, radius * 1.08);
+    ctx.lineTo(-radius * 0.72, 0);
+    ctx.lineTo(-radius * 0.98, -radius * 1.08);
+    ctx.lineTo(radius * 0.52, -radius * 1.24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.85);
+    ctx.beginPath();
+    ctx.rect(radius * 0.94, -radius * 0.62, radius * 0.50, radius * 1.24);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'dread_ram') {
+    // Dread Ram (T5): winged triple-horned dreadnought lance with twin swept side scythes & rear fin!
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.78, 0);
+    ctx.lineTo(radius * 0.42, -radius * 1.38);
+    ctx.lineTo(-radius * 1.18, -radius * 1.24);
+    ctx.lineTo(-radius * 0.68, -radius * 0.48);
+    ctx.lineTo(-radius * 1.24, 0);
+    ctx.lineTo(-radius * 0.68, radius * 0.48);
+    ctx.lineTo(-radius * 1.18, radius * 1.24);
+    ctx.lineTo(radius * 0.42, radius * 1.38);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.8);
+    // Twin side ram horns + central steel spike
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.66, 0);
+    ctx.lineTo(radius * 0.46, -radius * 0.46);
+    ctx.lineTo(radius * 0.46, radius * 0.46);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.22, -radius * 0.78);
+    ctx.lineTo(radius * 0.22, -radius * 1.26);
+    ctx.lineTo(-radius * 0.18, -radius * 0.72);
+    ctx.closePath();
+    ctx.moveTo(radius * 1.22, radius * 0.78);
+    ctx.lineTo(radius * 0.22, radius * 1.26);
+    ctx.lineTo(-radius * 0.18, radius * 0.72);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -677,15 +942,31 @@ export function drawTankVector(ctx, opts) {
     drawRegularPoly(ctx, 0, 0, radius * 1.18, 5, angle);
     ctx.fill();
     ctx.stroke();
-  } else if (def.body === 'octagon') {
+  } else if (def.body === 'octagon' || def.body === 'behemoth_oct') {
     drawRegularPoly(ctx, 0, 0, radius * 1.05, 8, angle);
     ctx.fill();
     ctx.stroke();
+    if (def.body === 'behemoth_oct') {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.46, 0, Math.PI * 2);
+      ctx.fillStyle = darkenHex(fillCol, 0.18);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else {
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    if (def.body === 'mimic_hex') {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.40, 0, Math.PI * 2);
+      ctx.fillStyle = barrelColor;
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);
+      ctx.fill();
+      ctx.stroke();
+    }
   }
 
   // 4. Mounted Auto-Turrets (drawn cleanly on top of tank body!)

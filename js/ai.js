@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=18';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=19';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -34,41 +34,41 @@ export const BOT_SKILL_TIERS = {
   none: {
     id: 'none',
     label: 'None',
-    weight: 12,
-    aimJitter: 0.44,
-    leadFactor: 0.0,
-    dodgeRadius: 0,
+    weight: 8,
+    aimJitter: 0.38,
+    leadFactor: 0.05,
+    dodgeRadius: 125,
     dodgeSmall: false,
-    dodgeStrength: 0,
-    retreatHp: 0.08,
-    upgradeDelay: 4.5,
-    statDelay: 3.5,
-    visionMult: 0.72,
+    dodgeStrength: 0.85,
+    retreatHp: 0.24,
+    upgradeDelay: 3.5,
+    statDelay: 2.8,
+    visionMult: 0.80,
     useRepel: false,
     useRecoilEscape: false,
-    whiffRate: 0.45,
-    strafeSlipRate: 0.46,
-    dodgeFumbleChance: 0.65,
+    whiffRate: 0.38,
+    strafeSlipRate: 0.20,
+    dodgeFumbleChance: 0.38,
     color: '#9ca3af',
   },
   low: {
     id: 'low',
     label: 'Low',
-    weight: 22,
-    aimJitter: 0.25,
-    leadFactor: 0.12,
-    dodgeRadius: 120,
+    weight: 20,
+    aimJitter: 0.24,
+    leadFactor: 0.16,
+    dodgeRadius: 165,
     dodgeSmall: false,
-    dodgeStrength: 0.55,
-    retreatHp: 0.18,
-    upgradeDelay: 2.2,
-    statDelay: 1.6,
-    visionMult: 0.85,
+    dodgeStrength: 1.05,
+    retreatHp: 0.28,
+    upgradeDelay: 2.0,
+    statDelay: 1.5,
+    visionMult: 0.88,
     useRepel: false,
     useRecoilEscape: false,
-    whiffRate: 0.30,
-    strafeSlipRate: 0.30,
-    dodgeFumbleChance: 0.45,
+    whiffRate: 0.28,
+    strafeSlipRate: 0.16,
+    dodgeFumbleChance: 0.30,
     color: '#cbd5e1',
   },
   medium: {
@@ -365,6 +365,8 @@ export function initBotBrain(tank, forceSkill = null, forceMindset = null) {
     focusTargetId: null,
     focusTargetKind: null, // 'tank' | 'poly'
     focusTimer: 0,
+    prevHp: tank.hp || 100,
+    damagePanicTimer: 0,
     commitBias: mindset.id === 'aggressive' ? 0.82
       : mindset.id === 'greedy' ? 0.74
       : mindset.id === 'farmer' ? 0.64
@@ -482,6 +484,16 @@ export function updateBotAI(tank, engine, dt) {
   if (ai.slipMoveTimer > 0) ai.slipMoveTimer -= dt;
   if (ai.flinchTimer > 0) ai.flinchTimer -= dt;
   if (ai.focusTimer > 0) ai.focusTimer = Math.max(0, ai.focusTimer - dt);
+  if (ai.damagePanicTimer > 0) ai.damagePanicTimer = Math.max(0, ai.damagePanicTimer - dt);
+
+  // Real-time Damage Awareness: whenever a bot takes damage, immediately cancel any freeze/slip & wake brain to evade!
+  const tookDamageNow = !tank.isBoss && (tank.hp < (ai.prevHp ?? tank.hp) - 0.5 || tank.hitFlash > 0.05);
+  ai.prevHp = tank.hp;
+  if (tookDamageNow) {
+    ai.damagePanicTimer = Math.max(ai.damagePanicTimer || 0, 0.80);
+    ai.slipMoveTimer = 0; // Never stay frozen or stray-strafing while taking damage!
+    ai.thinkTimer = 0;    // React on this exact frame!
+  }
 
   // Taking sudden damage briefly jars aim (stronger on noobs, tiny on Expert/God!)
   if (!tank.isBoss && tank.hitFlash > 0.068 && ai.flinchTimer <= 0) {
@@ -494,7 +506,7 @@ export function updateBotAI(tank, engine, dt) {
   }
 
   // Periodic realistic human quirk roll:
-  // - Noobs occasionally accidentally strafe wrong / bump a movement key / freeze briefly
+  // - Noobs occasionally accidentally strafe wrong / bump a movement key / freeze briefly (never while taking damage!)
   // - Even Expert & God pros have a realistic chance to briefly whiff a straight shot!
   if (!tank.isBoss && ai.quirkRollTimer <= 0) {
     ai.quirkRollTimer = 0.75 + Math.random() * 1.15;
@@ -508,21 +520,13 @@ export function updateBotAI(tank, engine, dt) {
         ? (0.18 + Math.random() * 0.16)
         : (0.35 + Math.random() * 0.40);
     }
-    if (ai.slipMoveTimer <= 0 && Math.random() < (sk.strafeSlipRate || 0.05)) {
-      const slipType = Math.random();
-      if (slipType < 0.32 && (sk.id === 'none' || sk.id === 'low')) {
-        // Brief noob freeze/hesitation while figuring out controls
-        ai.slipMoveX = 0;
-        ai.slipMoveY = 0;
-      } else {
-        // Accidental side-strafe / wrong-key lurch
-        const a = Math.random() * Math.PI * 2;
-        ai.slipMoveX = Math.cos(a);
-        ai.slipMoveY = Math.sin(a);
-      }
+    if (ai.damagePanicTimer <= 0 && ai.slipMoveTimer <= 0 && Math.random() < (sk.strafeSlipRate || 0.05)) {
+      const a = Math.random() * Math.PI * 2;
+      ai.slipMoveX = Math.cos(a);
+      ai.slipMoveY = Math.sin(a);
       ai.slipMoveTimer = (sk.id === 'none' || sk.id === 'low')
-        ? (0.30 + Math.random() * 0.42)
-        : (0.16 + Math.random() * 0.20);
+        ? (0.24 + Math.random() * 0.30)
+        : (0.14 + Math.random() * 0.18);
     }
   }
 
@@ -552,8 +556,12 @@ export function updateBotAI(tank, engine, dt) {
   const bossDistCenter = Math.hypot(tank.x - engine.arenaW * 0.5, tank.y - engine.arenaH * 0.5);
   const bossOutOfTerritory = tank.isBoss && bossDistCenter > bossMaxR;
 
-  const retreatThresh = mindset === 'aggressive' ? sk.retreatHp * 0.62 : mindset === 'farmer' ? sk.retreatHp * 1.28 : sk.retreatHp;
-  const lowHp = !tank.isBoss && mindset !== 'dumb' && tank.hp < tank.maxHp * retreatThresh;
+  const retreatThresh = mindset === 'dumb'
+    ? 0.24
+    : mindset === 'aggressive' ? sk.retreatHp * 0.68
+    : mindset === 'farmer' ? sk.retreatHp * 1.28
+    : sk.retreatHp;
+  const lowHp = !tank.isBoss && tank.hp < tank.maxHp * retreatThresh;
   const provokedId = (engine.simTime - tank.lastDamageAt < 5.0) ? tank.lastAttackerId : null;
 
   // Staggered ~15Hz full spatial decision refresh (spreads 36 bots across frames for ~4x lower AI CPU with identical 60Hz feel!)
@@ -1045,63 +1053,167 @@ export function updateBotAI(tank, engine, dt) {
     moveY = moveY * 0.2 + (cy / cd) * 1.4;
   }
 
-  // Apply realistic accidental movement slip / panic strafe / noob key-freeze!
-  if (!tank.isBoss && ai.slipMoveTimer > 0) {
-    if (ai.slipMoveX === 0 && ai.slipMoveY === 0) {
-      moveX *= 0.12;
-      moveY *= 0.12;
-    } else {
-      const blend = (sk.id === 'none' || sk.id === 'low') ? 0.85 : 0.45;
-      moveX = moveX * (1 - blend) + ai.slipMoveX * blend;
-      moveY = moveY * (1 - blend) + ai.slipMoveY * blend;
-    }
+  // Apply subtle human-like stray movement ONLY when completely safe (never while taking damage or fleeing!)
+  if (!tank.isBoss && ai.slipMoveTimer > 0 && ai.damagePanicTimer <= 0 && !lowHp && !fleeThreat) {
+    const blend = (sk.id === 'none' || sk.id === 'low') ? 0.45 : 0.30;
+    moveX = moveX * (1 - blend) + ai.slipMoveX * blend;
+    moveY = moveY * (1 - blend) + ai.slipMoveY * blend;
   }
 
-  // 4. Steer away from arena borders (unless truly clueless 'none' bot bumping walls!)
-  const edgePad = sk.id === 'none' ? 110 : 320;
-  if (tank.x < edgePad) moveX += 1.5;
-  if (tank.x > engine.arenaW - edgePad) moveX -= 1.5;
-  if (tank.y < edgePad) moveY += 1.5;
-  if (tank.y > engine.arenaH - edgePad) moveY -= 1.5;
+  // 4. Steer away from arena borders cleanly
+  const edgePad = 300;
+  if (tank.x < edgePad) moveX += 1.6;
+  if (tank.x > engine.arenaW - edgePad) moveX -= 1.6;
+  if (tank.y < edgePad) moveY += 1.6;
+  if (tank.y > engine.arenaH - edgePad) moveY -= 1.6;
 
-  // 5. Incoming projectile dodging via spatial grid (scaled by Smart Level + realistic human fumble chance!)
-  if (sk.dodgeRadius > 0) {
-    const dodgeR2 = sk.dodgeRadius * sk.dodgeRadius;
-    const maxDodges = sk.id === 'god' ? 3 : sk.id === 'expert' ? 2 : 1;
+  // 5. Incoming projectile, trap & Electric Gate fence dodging via spatial grid!
+  const effDodgeR = Math.max(125, sk.dodgeRadius || 125) + (ai.damagePanicTimer > 0 ? 55 : 0);
+  const effDodgeStr = Math.max(0.85, sk.dodgeStrength || 0.85) * (ai.damagePanicTimer > 0 ? 1.35 : 1.0);
+  if (!tank.isBoss) {
+    const dodgeR2 = effDodgeR * effDodgeR;
+    const maxDodges = sk.id === 'god' ? 4 : sk.id === 'expert' ? 3 : 2;
     let dodged = 0;
-    engine.forEachNear('projs', tank.x, tank.y, sk.dodgeRadius, (p) => {
+    engine.forEachNear('projs', tank.x, tank.y, effDodgeR + 90, (p) => {
       if (p.ownerId === tank.id) return;
       if (tank.team && p.team && tank.team === p.team) return;
-      if (!sk.dodgeSmall && p.radius < 15 && p.kind !== 'railSlug' && p.kind !== 'vortexOrb') return;
+
+      // Active Electric Gate lightning fence avoidance (steer cleanly away from the crackling beam!)
+      if (p.kind === 'gateNode' && p._partner && (p.gateState === 'zap' || p.gateState === 'flash')) {
+        const b = p._partner;
+        const segX = b.x - p.x;
+        const segY = b.y - p.y;
+        const len2 = segX * segX + segY * segY || 1;
+        const tProj = Math.max(0, Math.min(1, ((tank.x - p.x) * segX + (tank.y - p.y) * segY) / len2));
+        const cx = p.x + segX * tProj;
+        const cy = p.y + segY * tProj;
+        const bdx = tank.x - cx;
+        const bdy = tank.y - cy;
+        const bd = Math.hypot(bdx, bdy);
+        const fenceClear = tank.radius + 95;
+        if (bd < fenceClear && bd > 0.1) {
+          const urg = ((fenceClear - bd) / fenceClear) * 3.4;
+          moveX += (bdx / bd) * urg;
+          moveY += (bdy / bd) * urg;
+        }
+        return;
+      }
 
       const dx = tank.x - p.x;
       const dy = tank.y - p.y;
       const d2 = dx * dx + dy * dy;
       if (d2 > dodgeR2 || d2 < 1) return;
 
+      // Static/slow hazards (traps, vortex orbs, gate nodes): strong direct radial avoidance!
+      if (p.kind === 'trap' || p.kind === 'vortexOrb' || p.kind === 'gateNode') {
+        const d = Math.sqrt(d2);
+        const safe = tank.radius + p.radius + (p.kind === 'vortexOrb' ? 145 : 75);
+        if (d < safe) {
+          const urg = ((safe - d) / safe) * (p.kind === 'vortexOrb' ? 2.6 : 2.1);
+          moveX += (dx / d) * urg;
+          moveY += (dy / d) * urg;
+        }
+        return;
+      }
+
+      if (!sk.dodgeSmall && ai.damagePanicTimer <= 0 && p.radius < 14 && p.kind !== 'railSlug') return;
       const pSpd = Math.hypot(p.vx, p.vy) || 1;
       const approaching = (dx * p.vx + dy * p.vy) > 0;
-      if (!approaching && p.kind !== 'vortexOrb') return;
+      if (!approaching) return;
 
       const hash = ((p.id * 2654435761) ^ (tank.id * 2246822519)) >>> 0;
       const roll = (hash % 1000) / 1000;
-      if (roll < (sk.dodgeFumbleChance || 0) * 0.55) return;
+      if (ai.damagePanicTimer <= 0 && roll < (sk.dodgeFumbleChance || 0) * 0.45) return;
 
-      if (p.kind === 'vortexOrb') {
-        const d = Math.sqrt(d2);
-        moveX += (dx / d) * sk.dodgeStrength;
-        moveY += (dy / d) * sk.dodgeStrength;
-      } else {
-        const px = -p.vy / pSpd;
-        const py = p.vx / pSpd;
-        let side = (dx * px + dy * py) >= 0 ? 1 : -1;
-        if (roll < (sk.dodgeFumbleChance || 0) && (sk.id === 'low' || sk.id === 'medium')) {
-          side *= -1;
-        }
-        moveX += px * side * sk.dodgeStrength;
-        moveY += py * side * sk.dodgeStrength;
-      }
+      const px = -p.vy / pSpd;
+      const py = p.vx / pSpd;
+      const side = (dx * px + dy * py) >= 0 ? 1 : -1;
+      moveX += px * side * effDodgeStr;
+      moveY += py * side * effDodgeStr;
       if (++dodged >= maxDodges) return false;
+    });
+  }
+
+  // 5B. Smart Spatial Polygon & Crasher Avoidance (stops bots from mindlessly running into shapes & dying!)
+  if (!tank.isBoss && !def.scavenger) {
+    const canConvertKind = (poly) => {
+      if (!def.necroConvert || lowHp) return false;
+      if (def.necroConvert === 'everything') return poly.dim < 3 && poly.type !== 'alpha_pentagon';
+      if (def.necroConvert === 'square') return poly.type === 'square' || poly.type === 'green_square';
+      if (def.necroConvert === 'triangle') return poly.type === 'triangle' || poly.type === 'green_triangle' || poly.isCrasher;
+      if (def.necroConvert === 'octagon') return poly.type === 'octagon';
+      return false;
+    };
+
+    const panicBoost = ai.damagePanicTimer > 0 ? 1.55 : 1.0;
+    let avoidX = 0;
+    let avoidY = 0;
+    let urgentBlocker = null;
+    let urgentBlockerDist = Infinity;
+
+    engine.forEachNear('polys', tank.x, tank.y, tank.radius + 190, (poly) => {
+      if (poly.hp <= 0 || poly.alpha < 0.25) return;
+      if (canConvertKind(poly)) return;
+
+      // Healthy Smashers can ram small shapes, but STILL avoid lethal Alpha Pentagons / 3D / 4D shapes or anything when low HP!
+      const isGiantHazard = poly.type === 'alpha_pentagon' || poly.dim >= 3 || poly.type === 'octagon' || poly.type === 'hexagon';
+      if (def.smasher && !lowHp && !isGiantHazard) return;
+
+      const dx = tank.x - poly.x;
+      const dy = tank.y - poly.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const extraPad = isGiantHazard ? 86 : poly.isCrasher ? 74 : poly.type === 'pentagon' ? 62 : 44;
+      const safeR = tank.radius + poly.radius + extraPad;
+      if (d < safeR) {
+        const nx = dx / d;
+        const ny = dy / d;
+        const closeness = (safeR - d) / safeR;
+        const weight = (1.65 + closeness * 3.4) * (isGiantHazard ? 1.45 : poly.isCrasher ? 1.35 : 1.0) * panicBoost;
+        // Combine radial push-out with smooth tangential slide-around so bot curves cleanly past shapes!
+        avoidX += (nx * 1.15 - ny * 0.42 * ai.strafeDir) * weight;
+        avoidY += (ny * 1.15 + nx * 0.42 * ai.strafeDir) * weight;
+
+        // If a shape/crasher is dangerously close to touching us, remember it so gunners shoot their way out!
+        const touchMargin = tank.radius + poly.radius + 42;
+        if (d < touchMargin && d < urgentBlockerDist) {
+          urgentBlockerDist = d;
+          urgentBlocker = poly;
+        }
+      }
+    });
+
+    if (avoidX !== 0 || avoidY !== 0) {
+      moveX += avoidX;
+      moveY += avoidY;
+    }
+
+    // Self-defense reflex: if a polygon/crasher is actively grinding into a non-melee bot, shoot it immediately!
+    if (urgentBlocker && !def.smasher && def.barrels.length) {
+      const enemyDangerClose = bestEnemy && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) < 220;
+      if (!enemyDangerClose || urgentBlocker.isCrasher || urgentBlockerDist < tank.radius + urgentBlocker.radius + 14) {
+        aimX = urgentBlocker.x;
+        aimY = urgentBlocker.y;
+        fire = true;
+      }
+    }
+  }
+
+  // 5C. Close Enemy Tank / Rammer / Orbiting Shield Personal-Space Avoidance (non-rammers don't accidentally face-plant into enemies!)
+  if (!tank.isBoss && !isRammer) {
+    engine.forEachNear('tanks', tank.x, tank.y, tank.radius + 230, (other) => {
+      if (!other.alive || other === tank || other.stealthAlpha < 0.22) return;
+      if (tank.team && other.team && tank.team === other.team) return;
+      const otherDef = TANKS[other.classId] || TANKS.tank;
+      const otherDangerousBody = otherDef.smasher || other.isBoss || (other.shields && other.shields.length > 0);
+      const keepOut = tank.radius + other.radius + (otherDangerousBody ? 170 : 95);
+      const dx = tank.x - other.x;
+      const dy = tank.y - other.y;
+      const d = Math.hypot(dx, dy) || 0.01;
+      if (d < keepOut) {
+        const urg = ((keepOut - d) / keepOut) * (otherDangerousBody ? 3.8 : 2.3) * (ai.damagePanicTimer > 0 ? 1.35 : 1.0);
+        moveX += (dx / d) * urg;
+        moveY += (dy / d) * urg;
+      }
     });
   }
 
@@ -1113,11 +1225,12 @@ export function updateBotAI(tank, engine, dt) {
       const dx = tank.x - cx;
       const dy = tank.y - cy;
       const d2 = dx * dx + dy * dy;
-      const pad = tank.radius + 68;
+      const pad = tank.radius + 78;
       if (d2 < pad * pad && d2 > 0.01) {
         const d = Math.sqrt(d2);
-        moveX += (dx / d) * 1.9;
-        moveY += (dy / d) * 1.9;
+        const push = ((pad - d) / pad) * 3.2;
+        moveX += (dx / d) * push;
+        moveY += (dy / d) * push;
       }
     }
   }

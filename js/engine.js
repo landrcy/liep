@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=18';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=18';
-import { initBotBrain, updateBotAI } from './ai.js?v=18';
-import { sfx } from './audio.js?v=18';
+} from './config.js?v=19';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=19';
+import { initBotBrain, updateBotAI } from './ai.js?v=19';
+import { sfx } from './audio.js?v=19';
 
 let NEXT_ID = 1;
 
@@ -535,6 +535,8 @@ export class GameEngine {
       ignoredTier: 0,
       barrelTimers: [],
       barrelRecoil: [],
+      wasFiring: false,
+      lastBarrelPeriod: 0,
       turretAngles: [],
       turretTimers: [],
       shields: [],
@@ -553,8 +555,11 @@ export class GameEngine {
 
   applyTankDef(tank, def, refillHp = false) {
     tank.classId = def.id;
-    tank.barrelTimers = def.barrels.map((br) => br.delay * br.reload * 0.55);
+    const initBase = 0.56 * Math.pow(0.915, tank.stats?.reload || 0);
+    tank.barrelTimers = def.barrels.map((br) => (br.delay || 0) * Math.max(0.045, initBase * br.reload));
     tank.barrelRecoil = def.barrels.map(() => 0);
+    tank.wasFiring = false;
+    tank.lastBarrelPeriod = initBase;
     tank.turretAngles = (def.turrets || []).map((t) => tank.angle + t.offsetAngle);
     tank.turretTimers = (def.turrets || []).map((_, i) => i * 0.12);
     if (!def.mimicCannon) tank.mimicAlpha = 0;
@@ -1325,7 +1330,7 @@ export class GameEngine {
   }
 
   // ==================== WEAPON FIRING & SPECIAL MECHANICS ====================
-  fireBarrel(tank, barrel, barrelIdx) {
+  fireBarrel(tank, barrel, barrelIdx, subDt = 0) {
     if (barrel.decorative) return;
     const def = TANKS[tank.classId] || TANKS.tank;
     const isMe = tank === this.player;
@@ -1362,7 +1367,7 @@ export class GameEngine {
     const perpX = -sinA;
     const perpY = cosA;
 
-    const muzzleDist = (barrel.length + (barrel.offsetX || 0)) * tank.radius;
+    const muzzleDist = ((barrel.spawnLength ?? barrel.length) + (barrel.offsetX || 0)) * tank.radius;
     const oy = (barrel.offsetY || 0) * tank.radius;
     const mx = tank.x + cosA * muzzleDist + perpX * oy;
     const my = tank.y + sinA * muzzleDist + perpY * oy;
@@ -1490,6 +1495,10 @@ export class GameEngine {
       returnPhase: false,
       age: 0,
     };
+    if (subDt > 0 && !isDroneType) {
+      proj.x += proj.vx * subDt;
+      proj.y += proj.vy * subDt;
+    }
     this.projectiles.push(proj);
   }
 
@@ -1552,6 +1561,21 @@ export class GameEngine {
           }
         }
       }
+      if (other.shields && other.shields.length) {
+        for (const sh of other.shields) {
+          const rx = sh.x - sx;
+          const ry = sh.y - sy;
+          const t = rx * dx + ry * dy;
+          const hr = sh.radius + hitPad;
+          if (t < -hr || t > endDist + hr) continue;
+          const perp = Math.abs(rx * -dy + ry * dx);
+          if (perp > hr) continue;
+          const entryD = Math.max(0, t - Math.sqrt(Math.max(0, hr * hr - perp * perp)));
+          if (entryD <= endDist) {
+            candidates.push({ kind: 'shield', obj: other, entryD, hitDist: clamp(t, 0, endDist) });
+          }
+        }
+      }
     });
     this.forEachNear('projs', midX, midY, scanR, (ep) => {
       if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === tank.id || ep.kind === 'vortexOrb') return;
@@ -1581,6 +1605,9 @@ export class GameEngine {
         const kb = 50 * kbPower * clamp(26 / Math.max(20, c.obj.radius), 0.38, 1.15) * (c.obj.isBoss ? 0.45 : 1);
         c.obj.vx += dx * kb;
         c.obj.vy += dy * kb;
+      } else if (c.kind === 'shield') {
+        // Orbiting shields transmit 25% of normal beam damage instead of 0%!
+        this.damageTank(c.obj, dealt * 0.78 * 0.25, tank);
       } else if (c.kind === 'proj') {
         c.obj.hp -= dealt * 1.1;
         c.obj.vx += dx * 56 * kbPower;
@@ -1934,32 +1961,67 @@ export class GameEngine {
     }
     if (nodes.length < 2) return;
 
-    const maxLinkD2 = 680 * 680;
-    // Connect each Electric Gate node to its 1 closest active partner from the same owner
+    // Group active Electric Gate nodes by owner and pair the FURTHEST nodes apart into wide electric gates!
+    const maxLinkD2 = 1280 * 1280;
+    const byOwner = new Map();
     for (let i = 0; i < nodes.length; i++) {
-      const a = nodes[i];
-      let best = null;
-      let bestD2 = maxLinkD2;
-      for (let j = 0; j < nodes.length; j++) {
-        if (i === j) continue;
-        const b = nodes[j];
-        if (b.ownerId !== a.ownerId) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 < bestD2) {
-          bestD2 = d2;
-          best = b;
+      const n = nodes[i];
+      let arr = byOwner.get(n.ownerId);
+      if (!arr) { arr = []; byOwner.set(n.ownerId, arr); }
+      arr.push(n);
+    }
+
+    for (const group of byOwner.values()) {
+      if (group.length < 2) continue;
+      const pairs = [];
+      for (let i = 0; i < group.length; i++) {
+        for (let j = i + 1; j < group.length; j++) {
+          const a = group[i];
+          const b = group[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= maxLinkD2) {
+            pairs.push({ a, b, d2 });
+          }
         }
       }
-      if (best) {
-        a.partnerId = best.id;
-        a._partner = best;
+      // Sort descending so the FURTHEST nodes from each other form the primary electric gates!
+      pairs.sort((p1, p2) => p2.d2 - p1.d2);
+      const paired = new Set();
+      for (const pair of pairs) {
+        if (paired.has(pair.a) || paired.has(pair.b)) continue;
+        pair.a.partnerId = pair.b.id;
+        pair.a._partner = pair.b;
+        pair.b.partnerId = pair.a.id;
+        pair.b._partner = pair.a;
+        paired.add(pair.a);
+        paired.add(pair.b);
+      }
+      // If odd number of nodes, link any remaining node to its FURTHEST active partner!
+      for (const n of group) {
+        if (n._partner) continue;
+        let best = null;
+        let bestD2 = -1;
+        for (const other of group) {
+          if (other === n) continue;
+          const dx = other.x - n.x;
+          const dy = other.y - n.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= maxLinkD2 && d2 > bestD2) {
+            bestD2 = d2;
+            best = other;
+          }
+        }
+        if (best) {
+          n.partnerId = best.id;
+          n._partner = best;
+        }
       }
     }
 
     // Apply continuous lethal electric gate beam damage for active zapping pairs!
-    const beamPad = 12;
+    const beamPad = 16;
     for (let i = 0; i < nodes.length; i++) {
       const a = nodes[i];
       const b = a._partner;
@@ -1968,32 +2030,42 @@ export class GameEngine {
       if (b._partner === a && a.id > b.id) continue;
 
       const owner = ownerMap.get(a.ownerId) || null;
+      if (!a.zapHitCooldowns) a.zapHitCooldowns = new Map();
       const mx = (a.x + b.x) * 0.5;
       const my = (a.y + b.y) * 0.5;
       const halfLen = Math.hypot(b.x - a.x, b.y - a.y) * 0.5;
 
-      this.forEachNear('tanks', mx, my, halfLen + 150, (t) => {
+      this.forEachNear('tanks', mx, my, halfLen + 165, (t) => {
         if (!t.alive || t.id === a.ownerId) return;
         if (a.team && t.team && a.team === t.team) return;
-        let hit = this.pointToSegmentDist(t.x, t.y, a.x, a.y, b.x, b.y) <= t.radius + beamPad;
-        if (!hit && t.orbitPods && t.orbitPods.length) {
+        let hitMult = 0;
+        if (this.pointToSegmentDist(t.x, t.y, a.x, a.y, b.x, b.y) <= t.radius + beamPad) {
+          hitMult = 1.0;
+        } else if (t.orbitPods && t.orbitPods.length) {
           for (const pod of t.orbitPods) {
             if (this.pointToSegmentDist(pod.x, pod.y, a.x, a.y, b.x, b.y) <= pod.radius + beamPad) {
-              hit = true;
+              hitMult = 1.0;
+              break;
+            }
+          }
+        } else if (t.shields && t.shields.length) {
+          for (const sh of t.shields) {
+            if (this.pointToSegmentDist(sh.x, sh.y, a.x, a.y, b.x, b.y) <= sh.radius + beamPad) {
+              hitMult = 0.25;
               break;
             }
           }
         }
-        if (hit) {
+        if (hitMult > 0) {
           const cdKey = `t:${t.id}`;
           if (!a.zapHitCooldowns.has(cdKey)) {
             a.zapHitCooldowns.set(cdKey, 0.11);
-            this.damageTank(t, a.dmg * 0.30, owner, a.ownerName);
+            this.damageTank(t, a.dmg * 0.30 * hitMult, owner, a.ownerName);
           }
         }
       });
 
-      this.forEachNear('polys', mx, my, halfLen + 88, (poly) => {
+      this.forEachNear('polys', mx, my, halfLen + 96, (poly) => {
         if (poly.hp <= 0 || poly.alpha < 0.25) return;
         if (this.pointToSegmentDist(poly.x, poly.y, a.x, a.y, b.x, b.y) <= poly.radius + beamPad) {
           const cdKey = `p:${poly.id}`;
@@ -2004,11 +2076,23 @@ export class GameEngine {
         }
       });
 
-      this.forEachNear('projs', mx, my, halfLen + 42, (ep) => {
+      // Electric Gate lightning actively fries & destroys enemy bullets/projectiles crossing the gate!
+      this.forEachNear('projs', mx, my, halfLen + 56, (ep) => {
         if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === a.ownerId || ep.kind === 'gateNode') return;
         if (a.team && ep.team && a.team === ep.team) return;
         if (this.pointToSegmentDist(ep.x, ep.y, a.x, a.y, b.x, b.y) <= ep.radius + beamPad) {
-          ep.hp -= a.dmg * 2.4 * dt;
+          const bKey = `b:${ep.id}`;
+          if (!a.zapHitCooldowns.has(bKey)) {
+            a.zapHitCooldowns.set(bKey, 0.085);
+            const zapHit = Math.max(18, a.dmg * 1.45);
+            ep.hp -= zapHit;
+            ep.vx *= 0.84;
+            ep.vy *= 0.84;
+            this.spawnRingFx(ep.x, ep.y, ep.radius * 0.35, ep.radius * 2.3, '#67e8f9');
+            if (ep.kind === 'clusterBomb' && ep.hp <= 0) this.detonateCluster(ep);
+          } else {
+            ep.hp -= a.dmg * 4.5 * dt;
+          }
         }
       });
     }
@@ -2965,6 +3049,8 @@ export class GameEngine {
               const rs = sh.radius + poly.radius;
               if (dx * dx + dy * dy <= rs * rs) {
                 this.damagePolygon(poly, polyHitDmg, tank);
+                // Orbiters transmit 25% of normal contact damage back to the tank instead of 0%!
+                this.damageTank(tank, poly.bodyDmg * 0.45 * 0.25 * (dt * 60), null, poly.type.replace('_', ' '));
                 const d = Math.hypot(dx, dy) || 1;
                 poly.vx += (dx / d) * 160 * dt;
                 poly.vy += (dy / d) * 160 * dt;
@@ -2977,6 +3063,8 @@ export class GameEngine {
               const rs = sh.radius + other.radius;
               if (dx * dx + dy * dy <= rs * rs) {
                 this.damageTank(other, tankHitDmg, tank);
+                // Orbiters transmit 25% of normal enemy body damage back to the tank instead of 0%!
+                this.damageTank(tank, other.bodyDmg * 0.95 * 0.25 * dt, other);
                 const d = Math.hypot(dx, dy) || 1;
                 other.vx += (dx / d) * 240 * dt;
                 other.vy += (dy / d) * 240 * dt;
@@ -3037,14 +3125,50 @@ export class GameEngine {
       const basePeriod = (0.56 * Math.pow(0.915, tank.stats.reload) * specialReloadMult)
         / (isMe ? (this.admin.infReload ? 3.5 : 1) * this.admin.reloadMult : 1);
 
+      // Keep multi-barrel phase spacing (e.g. Streamliner 0.0 / 0.2 / 0.4 / 0.6 / 0.8) rock-solid even when Reload changes!
+      if (tank.lastBarrelPeriod > 0 && Math.abs(basePeriod - tank.lastBarrelPeriod) > 0.0005) {
+        const scale = basePeriod / tank.lastBarrelPeriod;
+        for (let i = 0; i < def.barrels.length; i++) {
+          if (tank.barrelTimers[i] > 0) tank.barrelTimers[i] *= scale;
+        }
+      }
+      tank.lastBarrelPeriod = basePeriod;
+
+      // On fresh fire trigger (idle -> firing), phase-lock all ready barrels to their exact delay phase (even after brief pauses!) so Streamliner NEVER collapses into bursts!
+      const startedFiring = wantsFire && !tank.wasFiring;
+      tank.wasFiring = wantsFire;
+
+      // If starting to fire while some staggered barrels are still cooling down, anchor ready barrels to the same modulo phase
+      let startPhase = 0;
+      if (startedFiring) {
+        for (let i = 0; i < def.barrels.length; i++) {
+          const br0 = def.barrels[i];
+          if (br0.decorative || ALL_DRONE_KINDS.has(br0.proj)) continue;
+          if (tank.barrelTimers[i] > 0) {
+            const p0 = Math.max(0.045, basePeriod * br0.reload);
+            startPhase = (((tank.barrelTimers[i] - (br0.delay || 0) * p0) % p0) + p0) % p0;
+            break;
+          }
+        }
+      }
+
       for (let i = 0; i < def.barrels.length; i++) {
         const br = def.barrels[i];
         tank.barrelRecoil[i] = Math.max(0, (tank.barrelRecoil[i] || 0) - dt * 6.5);
-        tank.barrelTimers[i] -= dt;
+        if (br.decorative) continue;
+        const period = Math.max(0.045, basePeriod * br.reload);
         const autoSpawnDrone = ALL_DRONE_KINDS.has(br.proj);
+        if (startedFiring && !autoSpawnDrone && tank.barrelTimers[i] <= 0) {
+          tank.barrelTimers[i] = ((br.delay || 0) * period + startPhase) % period;
+        }
+        tank.barrelTimers[i] -= dt;
         if ((wantsFire || autoSpawnDrone) && tank.barrelTimers[i] <= 0) {
-          this.fireBarrel(tank, br, i);
-          tank.barrelTimers[i] = Math.max(0.045, basePeriod * br.reload);
+          // Carry sub-frame remainder & interpolate bullet spawn so staggered stream barrels never drift or clump!
+          const rem = Math.max(-period * 0.45, tank.barrelTimers[i]);
+          this.fireBarrel(tank, br, i, Math.min(dt, Math.max(0, -rem)));
+          tank.barrelTimers[i] = period + rem;
+        } else if (!wantsFire && !autoSpawnDrone && tank.barrelTimers[i] < 0) {
+          tank.barrelTimers[i] = 0;
         }
       }
 
@@ -3630,7 +3754,13 @@ export class GameEngine {
     active.length = 0;
 
     const put = (obj, kind) => {
-      const boundR = (kind === 'tanks' && obj.orbitPods && obj.orbitPods.length) ? obj.radius * 2.95 : obj.radius;
+      const boundR = kind === 'tanks'
+        ? (obj.orbitPods && obj.orbitPods.length
+          ? obj.radius * 2.95
+          : obj.shields && obj.shields.length
+          ? obj.radius * 2.55
+          : obj.radius)
+        : obj.radius;
       const x0 = Math.floor((obj.x - boundR) / cellSize);
       const x1 = Math.floor((obj.x + boundR) / cellSize);
       const y0 = Math.floor((obj.y - boundR) / cellSize);
@@ -3760,7 +3890,7 @@ export class GameEngine {
           if (!t.alive || t.id === p.ownerId) continue;
           if (p.team && t.team && p.team === t.team) continue;
 
-          // Check orbiting shields first
+          // Check orbiting shields first — orbiters reduce incoming hits to 25% damage (instead of 0%!)
           let blockedByShield = false;
           if (t.shields.length && p.kind !== 'vortexOrb') {
             for (const sh of t.shields) {
@@ -3768,6 +3898,14 @@ export class GameEngine {
               const sdy = p.y - sh.y;
               const sr = p.radius + sh.radius;
               if (sdx * sdx + sdy * sdy <= sr * sr) {
+                if (!p.tankHitCooldowns || !p.tankHitCooldowns.has(t.id)) {
+                  const ratio = clamp(p.hp / Math.max(1, p.maxHp), 0.25, 1);
+                  const normalDealt = p.dmg * ratio * 0.68;
+                  this.damageTank(t, normalDealt * 0.25, owner, p.ownerName);
+                  if (!p.tankHitCooldowns) p.tankHitCooldowns = new Map();
+                  p.tankHitCooldowns.set(t.id, 0.20);
+                  this.spawnRingFx(sh.x, sh.y, sh.radius * 0.5, sh.radius * 1.8, sh.color || t.color);
+                }
                 p.hp -= 18 + t.stats.bodyDmg * 4.6;
                 if (p.hp > 0 && !(p.kind === 'gateNode' && p.gateState !== 'fly')) {
                   const sd = Math.hypot(sdx, sdy) || 1;
