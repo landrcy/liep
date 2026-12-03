@@ -6,16 +6,17 @@ import {
   COLORS, TEAM_COLORS, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp,
-} from './config.js?v=6';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=6';
-import { initBotBrain, updateBotAI } from './ai.js?v=6';
-import { sfx } from './audio.js?v=6';
+} from './config.js?v=7';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=7';
+import { initBotBrain, updateBotAI } from './ai.js?v=7';
+import { sfx } from './audio.js?v=7';
 
 let NEXT_ID = 1;
 
 const SMASHER_BLOCKED_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback']);
 const ALL_DRONE_KINDS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion']);
 const REVIVED_DRONE_KINDS = new Set(['necroDrone', 'triDrone', 'pentaDrone', 'octaDrone']);
+const ADMIN_OP_CLASSES = new Set(['admin_hypernova', 'admin_omega_rail', 'arena_closer']);
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -357,9 +358,9 @@ export class GameEngine {
       stats,
       specialKey: def.specialStat || null,
       specialLevel: 0,
-      hp: 50,
-      maxHp: 50,
-      bodyDmg: 18,
+      hp: 95,
+      maxHp: 95,
+      bodyDmg: 14,
       lastDamageAt: -999,
       lastAttackerId: null,
       lastAttackerName: '',
@@ -375,6 +376,7 @@ export class GameEngine {
       turretAngles: [],
       turretTimers: [],
       shields: [],
+      ramCooldowns: new Map(),
       pulseTimer: 0,
       input: { mx: 0, my: 0, aimX: pos.x + 100, aimY: pos.y, fire: false, repel: false },
     };
@@ -461,11 +463,11 @@ export class GameEngine {
     const isMe = tank === this.player;
     const sizeMod = isMe ? this.admin.sizeMult : 1.0;
 
-    const oldMax = tank.maxHp || 50;
+    const oldMax = tank.maxHp || 95;
     const lvScale = 1 + (tank.level - 1) * 0.011;
     tank.radius = 22 * lvScale * def.sizeMult * sizeMod;
-    tank.maxHp = (50 + (tank.level - 1) * 2.2 + tank.stats.maxHp * 24) * def.hpMult;
-    tank.bodyDmg = (18 + tank.stats.bodyDmg * 4.8) * def.bodyDmgMult;
+    tank.maxHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 32) * def.hpMult;
+    tank.bodyDmg = (14 + tank.stats.bodyDmg * 3.8) * def.bodyDmgMult;
 
     if (refillHp) {
       tank.hp = tank.maxHp;
@@ -1177,7 +1179,7 @@ export class GameEngine {
         c.obj.vx += dx * kb;
         c.obj.vy += dy * kb;
       } else if (c.kind === 'tank') {
-        this.damageTank(c.obj, dealt, tank);
+        this.damageTank(c.obj, dealt * 0.78, tank);
         const kb = 42 * kbPower * clamp(26 / Math.max(20, c.obj.radius), 0.38, 1.15) * (c.obj.isBoss ? 0.45 : 1);
         c.obj.vx += dx * kb;
         c.obj.vy += dy * kb;
@@ -1316,7 +1318,7 @@ export class GameEngine {
       this.fx.push({ type: 'lightning', pts, color: proj.color, life: 0.2, maxLife: 0.2 });
 
       if (bestKind === 'tank') {
-        this.damageTank(best, jumpDmg, owner);
+        this.damageTank(best, jumpDmg * 0.78, owner);
       } else if (bestKind === 'proj') {
         best.hp -= jumpDmg * 1.25;
         if (best.kind === 'clusterBomb' && best.hp <= 0) this.detonateCluster(best);
@@ -1514,7 +1516,14 @@ export class GameEngine {
     if (!victim.alive || victim.invuln > 0) return;
     if (victim === this.player && this.admin.godMode) return;
 
-    victim.hp -= amount;
+    let finalAmt = amount;
+    const isAdminOp = attackerTank && ADMIN_OP_CLASSES.has(attackerTank.classId);
+    if (!isAdminOp && !victim.isBoss) {
+      // Anti-one-shot protection: no single normal attack or ram can remove more than 52% of max HP at once!
+      finalAmt = Math.min(finalAmt, victim.maxHp * 0.52);
+    }
+
+    victim.hp -= finalAmt;
     victim.lastDamageAt = this.simTime;
     victim.hitFlash = 0.09;
     if (attackerTank) {
@@ -1638,6 +1647,12 @@ export class GameEngine {
 
       if (tank.invuln > 0) tank.invuln = Math.max(0, tank.invuln - dt);
       if (tank.hitFlash > 0) tank.hitFlash = Math.max(0, tank.hitFlash - dt);
+      if (tank.ramCooldowns && tank.ramCooldowns.size) {
+        for (const [k, v] of tank.ramCooldowns.entries()) {
+          if (v - dt <= 0) tank.ramCooldowns.delete(k);
+          else tank.ramCooldowns.set(k, v - dt);
+        }
+      }
 
       if (!isMe) {
         updateBotAI(tank, this, dt);
@@ -1729,9 +1744,10 @@ export class GameEngine {
           sh.y = tank.y + Math.sin(sh.orbitAngle) * orbitR;
           sh.angle = sh.orbitAngle * 1.6;
         }
-        // Melee orbiting wrecking shields smash shapes & rival tanks on contact!
+        // Melee orbiting wrecking shields smash shapes & chip rival tanks on contact!
         if (def.smasher) {
-          const hitDmg = tank.bodyDmg * 2.4 * dt;
+          const polyHitDmg = tank.bodyDmg * 2.2 * dt;
+          const tankHitDmg = tank.bodyDmg * 0.95 * dt;
           for (const sh of tank.shields) {
             for (const poly of this.polygons) {
               if (poly.hp <= 0) continue;
@@ -1739,7 +1755,7 @@ export class GameEngine {
               const dy = poly.y - sh.y;
               const rs = sh.radius + poly.radius;
               if (dx * dx + dy * dy <= rs * rs) {
-                this.damagePolygon(poly, hitDmg, tank);
+                this.damagePolygon(poly, polyHitDmg, tank);
                 const d = Math.hypot(dx, dy) || 1;
                 poly.vx += (dx / d) * 160 * dt;
                 poly.vy += (dy / d) * 160 * dt;
@@ -1751,46 +1767,46 @@ export class GameEngine {
               const dy = other.y - sh.y;
               const rs = sh.radius + other.radius;
               if (dx * dx + dy * dy <= rs * rs) {
-                this.damageTank(other, hitDmg * 0.9, tank);
+                this.damageTank(other, tankHitDmg, tank);
                 const d = Math.hypot(dx, dy) || 1;
-                other.vx += (dx / d) * 260 * dt;
-                other.vy += (dy / d) * 260 * dt;
+                other.vx += (dx / d) * 240 * dt;
+                other.vy += (dy / d) * 240 * dt;
               }
             }
           }
         }
       }
 
-      // Colossus / Juggernaut / Titan / Leviathan Periodic Radial Shockwave Pulse
+      // Colossus / Juggernaut / Titan / Leviathan / Behemoth Periodic Radial Shockwave Pulse
       if (def.shockwavePulse) {
         tank.pulseTimer += dt;
         const isFinal = typeof def.tier === 'number' && def.tier >= 6;
-        if (tank.pulseTimer >= (isFinal ? 1.9 : 2.5)) {
+        if (tank.pulseTimer >= (isFinal ? 2.1 : 2.6)) {
           tank.pulseTimer = 0;
-          const pr = tank.radius * (isFinal ? 5.2 : 4.5);
+          const pr = tank.radius * (isFinal ? 5.0 : 4.4);
           this.spawnRingFx(tank.x, tank.y, tank.radius, pr, tank.color);
           for (const other of this.tanks) {
             if (!other.alive || other === tank || (tank.team && other.team === tank.team)) continue;
             const d = Math.hypot(other.x - tank.x, other.y - tank.y);
             if (d < pr && d > 1) {
-              other.vx += ((other.x - tank.x) / d) * 480;
-              other.vy += ((other.y - tank.y) / d) * 480;
-              this.damageTank(other, 22 + tank.stats.bodyDmg * 4.8, tank);
+              other.vx += ((other.x - tank.x) / d) * 440;
+              other.vy += ((other.y - tank.y) / d) * 440;
+              this.damageTank(other, 16 + tank.stats.bodyDmg * 2.6, tank);
             }
           }
           for (const poly of this.polygons) {
             if (poly.hp <= 0) continue;
             const d = Math.hypot(poly.x - tank.x, poly.y - tank.y);
             if (d < pr && d > 1) {
-              this.damagePolygon(poly, 24 + tank.stats.bodyDmg * 5, tank);
+              this.damagePolygon(poly, 24 + tank.stats.bodyDmg * 4.6, tank);
             }
           }
           for (const p of this.projectiles) {
             if (p.ownerId === tank.id || (tank.team && p.team === tank.team)) continue;
             const d = Math.hypot(p.x - tank.x, p.y - tank.y);
             if (d < pr && d > 1) {
-              p.vx += ((p.x - tank.x) / d) * 360;
-              p.vy += ((p.y - tank.y) / d) * 360;
+              p.vx += ((p.x - tank.x) / d) * 340;
+              p.vy += ((p.y - tank.y) / d) * 340;
             }
           }
         }
@@ -1836,12 +1852,14 @@ export class GameEngine {
         }
       }
 
-      // Authentic Diep.io Health Regen + Hyper-Regen after 16s without damage
+      // Combat Healing Lockout: tanks cannot heal until 2.5s after taking any damage (Hyper-Regen kicks in at 16s!)
       if (tank.hp < tank.maxHp && tank.hp > 0) {
         const noDmgSec = this.simTime - tank.lastDamageAt;
-        const hyper = noDmgSec >= 16 ? 0.14 : 0;
-        const baseReg = 0.002 + tank.stats.regen * 0.011;
-        tank.hp = Math.min(tank.maxHp, tank.hp + tank.maxHp * (baseReg + hyper) * dt);
+        if (noDmgSec >= 2.5) {
+          const hyper = noDmgSec >= 16 ? 0.14 : 0;
+          const baseReg = 0.008 + tank.stats.regen * 0.014;
+          tank.hp = Math.min(tank.maxHp, tank.hp + tank.maxHp * (baseReg + hyper) * dt);
+        }
       }
     }
 
@@ -1897,6 +1915,12 @@ export class GameEngine {
         for (const [k, v] of p.hitCooldowns.entries()) {
           if (v - dt <= 0) p.hitCooldowns.delete(k);
           else p.hitCooldowns.set(k, v - dt);
+        }
+      }
+      if (p.tankHitCooldowns) {
+        for (const [k, v] of p.tankHitCooldowns.entries()) {
+          if (v - dt <= 0) p.tankHitCooldowns.delete(k);
+          else p.tankHitCooldowns.set(k, v - dt);
         }
       }
 
@@ -2259,16 +2283,18 @@ export class GameEngine {
           const rSum = p.radius + t.radius;
           if (dx * dx + dy * dy <= rSum * rSum) {
             checkedPairs.add(pk);
-            if (p.hitCooldowns && p.hitCooldowns.has(t.id)) continue;
+            if (p.tankHitCooldowns && p.tankHitCooldowns.has(t.id)) continue;
 
             const ratio = clamp(p.hp / Math.max(1, p.maxHp), 0.25, 1);
-            const dealt = p.dmg * ratio * (p.kind === 'vortexOrb' ? dt * 6 : 1);
+            const dealt = p.dmg * ratio * (p.kind === 'vortexOrb' ? dt * 6 : 1) * 0.68;
             this.damageTank(t, dealt, owner, p.ownerName);
             if (p.kind !== 'vortexOrb') {
               const railDrain = 0.42 * Math.pow(0.88, p.railBonus || 0);
               p.hp -= t.bodyDmg * (p.kind === 'railSlug' ? railDrain : 0.72);
             }
-            if (p.hitCooldowns) p.hitCooldowns.set(t.id, p.kind === 'vortexOrb' ? 0.14 : 0.22);
+            if (!p.tankHitCooldowns) p.tankHitCooldowns = new Map();
+            const tankHitCd = p.kind === 'vortexOrb' ? 0.14 : ALL_DRONE_KINDS.has(p.kind) ? 0.18 : 0.30;
+            p.tankHitCooldowns.set(t.id, tankHitCd);
 
             // Physics-driven Bullet Knockback on enemy tanks (scales with Knockback upgrade + projectile caliber!)
             const d = Math.hypot(dx, dy) || 1;
@@ -2377,12 +2403,12 @@ export class GameEngine {
             t.vx -= nx * 95 * dtScale;
             t.vy -= ny * 95 * dtScale;
 
-            this.damagePolygon(poly, t.bodyDmg * 0.9 * dtScale, t);
-            this.damageTank(t, poly.bodyDmg * 0.55 * dtScale, null, poly.type.replace('_', ' '));
+            this.damagePolygon(poly, t.bodyDmg * 0.78 * dtScale, t);
+            this.damageTank(t, poly.bodyDmg * 0.45 * dtScale, null, poly.type.replace('_', ' '));
           }
         }
 
-        // E. Tank vs Tank (Rammer battles — dt-scaled!)
+        // E. Tank vs Tank (Balanced Rammer Clashes — 0.18s per-pair hit cooldown eliminates multi-frame one-shots!)
         for (const t2 of bucket.tanks) {
           if (t2 === t || !t2.alive) continue;
           const pk = pairKey(t, t2);
@@ -2397,20 +2423,30 @@ export class GameEngine {
             const nx = dx / d;
             const ny = dy / d;
             const overlap = rSum - d;
-            t.x -= nx * overlap * 0.5;
-            t.y -= ny * overlap * 0.5;
-            t2.x += nx * overlap * 0.5;
-            t2.y += ny * overlap * 0.5;
-            t.vx -= nx * 180 * dtScale;
-            t.vy -= ny * 180 * dtScale;
-            t2.vx += nx * 180 * dtScale;
-            t2.vy += ny * 180 * dtScale;
+            t.x -= nx * overlap * 0.52;
+            t.y -= ny * overlap * 0.52;
+            t2.x += nx * overlap * 0.52;
+            t2.y += ny * overlap * 0.52;
 
-            if (!(t.team && t2.team && t.team === t2.team)) {
-              const bd1 = t.bodyDmg * 1.1 * dtScale;
-              const bd2 = t2.bodyDmg * 1.1 * dtScale;
+            const isEnemy = !(t.team && t2.team && t.team === t2.team);
+            const canRamHit = isEnemy && !t.ramCooldowns.has(t2.id);
+
+            if (canRamHit) {
+              t.ramCooldowns.set(t2.id, 0.18);
+              t2.ramCooldowns.set(t.id, 0.18);
+              t.vx -= nx * 215;
+              t.vy -= ny * 215;
+              t2.vx += nx * 215;
+              t2.vy += ny * 215;
+              const bd1 = t.bodyDmg * 0.65;
+              const bd2 = t2.bodyDmg * 0.65;
               this.damageTank(t2, bd1, t);
               this.damageTank(t, bd2, t2);
+            } else {
+              t.vx -= nx * 95 * dtScale;
+              t.vy -= ny * 95 * dtScale;
+              t2.vx += nx * 95 * dtScale;
+              t2.vy += ny * 95 * dtScale;
             }
           }
         }

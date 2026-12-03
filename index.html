@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>liep.io</title>
-  <meta name="description" content="liep.io — Vector tank arena inspired by Diep.io with 138 unique playable classes across Tiers 1–7 (Level 125 Final), class-specific Special upgrades, bullet knockback, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
+  <meta name="description" content="liep.io — Vector tank arena inspired by Diep.io with 149 unique playable classes (27 Level 125 Final Mythic evolutions), balanced PvP &amp; melee combat, class-specific Special upgrades, bullet knockback, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='30' y='21' width='28' height='22' rx='2' fill='%23999999' stroke='%23555555' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='28' cy='32' r='18' fill='%2300b2e1' stroke='%23555555' stroke-width='4'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <!-- Fullscreen Vector Arena Canvas -->
@@ -20,7 +20,7 @@
     <div class="title-card">
       <div class="logo-wrap">
         <h1 class="game-logo">liep.io</h1>
-        <p class="logo-sub">7 TIERS · LEVEL 125 FINAL CLASSES · 138 TANKS</p>
+        <p class="logo-sub">7 TIERS · 27 LV 125 MAX CLASSES · 149 TANKS</p>
       </div>
 
       <div class="mode-strip" id="modeStrip" role="radiogroup" aria-label="Game mode">
@@ -204,10 +204,10 @@
       <button type="button" class="admin-tab" data-atab="physics">Physics</button>
     </nav>
 
-    <!-- TAB 1: CLASS SWITCHER (ALL 138 TANKS + BOSSES + ADMIN OP) -->
+    <!-- TAB 1: CLASS SWITCHER (ALL 149 TANKS + BOSSES + ADMIN OP) -->
     <div class="admin-pane is-active" id="adminPane-classes">
       <div class="admin-search-row">
-        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Abovemancer, Ascendmancer, Allmancer...)" />
+        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Behemoth, Pharaoh, Trifecta, Citadel...)" />
         <select id="adminTierFilter" class="panel-select" aria-label="Filter by tier">
           <option value="all">All Tiers</option>
           <option value="1">Tier 1 (Lv 1)</option>
@@ -348,6 +348,6 @@
     </div>
   </aside>
 
-  <script type="module" src="js/main.js?v=6"></script>
+  <script type="module" src="js/main.js?v=7"></script>
 </body>
 </html>

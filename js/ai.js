@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=6';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=7';
 
 export const BOT_SKILL_TIERS = {
   none: {
@@ -135,37 +135,37 @@ export const BOT_MINDSETS = {
   dumb:       { id: 'dumb',       label: 'Dumb' },
 };
 
-// 15 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Abovemancer/Ascendmancer/Allmancer + Artificer + Javelin -> Final Mythic (Lv 125)!
+// 15 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Abovemancer/Ascendmancer/Allmancer + Artificer + Javelin -> 27 Final Mythic (Lv 125)!
 const PATH_ARCHETYPES = [
   {
     name: 'Bullet Storm',
     mindsets: ['farmer', 'aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
-    steps: [['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'], ['hyper_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank'], ['omni_cannon', 'gatling_titan', 'zeus']],
+    steps: [['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'], ['hyper_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank'], ['omni_cannon', 'bullet_nova', 'chroma_core', 'gatling_titan', 'zeus']],
   },
   {
     name: 'Sniper Assassin',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'knockback', 'maxHp', 'regen'],
-    steps: [['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'], ['rail_ranger', 'phantom', 'apex_predator'], ['star_piercer']],
+    steps: [['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'], ['rail_ranger', 'phantom', 'apex_predator'], ['star_piercer', 'deadeye', 'wraith']],
   },
   {
     name: 'Drone Master',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'moveSpd', 'reload', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['overlord', 'manager', 'factory', 'battleship'], ['emperor', 'foundry', 'dreadnought'], ['overmind']],
+    steps: [['sniper'], ['overseer'], ['overlord', 'manager', 'factory', 'battleship'], ['emperor', 'foundry', 'dreadnought'], ['overmind', 'automaton', 'carrier']],
   },
   {
     name: 'Allmancer Legion',
     mindsets: ['aggressive', 'greedy', 'farmer'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['necromancer'], ['abovemancer', 'lich_lord'], ['ascendmancer', 'trimancer'], ['allmancer', 'overmind']],
+    steps: [['sniper'], ['overseer'], ['necromancer'], ['abovemancer', 'lich_lord'], ['ascendmancer', 'trimancer'], ['allmancer', 'trifecta_prime', 'pharaoh', 'overmind']],
   },
   {
     name: 'Trapper Fortress',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'regen', 'moveSpd', 'bulletSpd'],
-    steps: [['sniper'], ['trapper'], ['auto_trapper', 'mega_trapper', 'gunner_trapper', 'overtrapper'], ['fortress', 'aegis'], ['bastion_prime']],
+    steps: [['sniper'], ['trapper'], ['auto_trapper', 'mega_trapper', 'gunner_trapper', 'overtrapper'], ['fortress', 'aegis'], ['bastion_prime', 'citadel']],
   },
   {
     name: 'Heavy Destroyer',
@@ -183,19 +183,19 @@ const PATH_ARCHETYPES = [
     name: 'Melee Colossus',
     mindsets: ['aggressive', 'greedy', 'dumb'],
     build: ['bodyDmg', 'maxHp', 'moveSpd', 'regen'],
-    steps: [['brawler'], ['smasher', 'vanguard'], ['colossus', 'mace_knight', 'auto_smasher'], ['juggernaut', 'titan'], ['leviathan']],
+    steps: [['brawler'], ['smasher', 'vanguard'], ['colossus', 'mace_knight', 'auto_smasher'], ['juggernaut', 'titan'], ['leviathan', 'behemoth']],
   },
   {
     name: 'Melee Assassin',
     mindsets: ['aggressive', 'greedy'],
     build: ['moveSpd', 'bodyDmg', 'maxHp', 'regen'],
-    steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'dread_ram'], ['shredder', 'leviathan']],
+    steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'dread_ram'], ['shredder', 'behemoth', 'leviathan']],
   },
   {
     name: 'Auto Turret Cruiser',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'maxHp', 'moveSpd', 'knockback', 'regen'],
-    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank'], ['gatling_titan', 'omni_cannon']],
+    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank'], ['citadel', 'bullet_nova', 'gatling_titan', 'omni_cannon']],
   },
   {
     name: 'Artificer Arc Tesla',
@@ -219,7 +219,7 @@ const PATH_ARCHETYPES = [
     name: 'Javelin Railgun',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'knockback', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['star_piercer']],
+    steps: [['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['rail_emperor', 'star_piercer']],
   },
   {
     name: 'Javelin Boomerang & Mortar',
@@ -317,6 +317,14 @@ export function initBotBrain(tank, forceSkill = null, forceMindset = null) {
     flinchTimer: 0,
     flinchAngle: 0,
     quirkRollTimer: 0.6 + Math.random() * 1.1,
+    // Target commitment / tunnel-vision lock: bots sometimes fixate on one target and keep attacking it!
+    focusTargetId: null,
+    focusTargetKind: null, // 'tank' | 'poly'
+    focusTimer: 0,
+    commitBias: mindset.id === 'aggressive' ? 0.82
+      : mindset.id === 'greedy' ? 0.74
+      : mindset.id === 'farmer' ? 0.64
+      : 0.52,
   };
 }
 
@@ -425,6 +433,7 @@ export function updateBotAI(tank, engine, dt) {
   if (ai.whiffTimer > 0) ai.whiffTimer -= dt;
   if (ai.slipMoveTimer > 0) ai.slipMoveTimer -= dt;
   if (ai.flinchTimer > 0) ai.flinchTimer -= dt;
+  if (ai.focusTimer > 0) ai.focusTimer = Math.max(0, ai.focusTimer - dt);
 
   // Taking sudden damage briefly jars aim (stronger on noobs, tiny on Expert/God!)
   if (!tank.isBoss && tank.hitFlash > 0.068 && ai.flinchTimer <= 0) {
@@ -486,6 +495,8 @@ export function updateBotAI(tank, engine, dt) {
 
   const vision = tank.isBoss ? 780 : 620 * def.fovMult * sk.visionMult;
   const vision2 = vision * vision;
+  const polyScanRange = mindset === 'farmer' || mindset === 'greedy' ? 760 : 580;
+  const polyScan2 = polyScanRange * polyScanRange;
 
   // Bosses patrol the central Pentagon Nest and do NOT roam to outer spawn zones to farm newbies!
   const mapMinDim = Math.min(engine.arenaW, engine.arenaH);
@@ -493,96 +504,196 @@ export function updateBotAI(tank, engine, dt) {
   const bossDistCenter = Math.hypot(tank.x - engine.arenaW * 0.5, tank.y - engine.arenaH * 0.5);
   const bossOutOfTerritory = tank.isBoss && bossDistCenter > bossMaxR;
 
-  // 2. Scan for enemy tanks (scored according to mindset & skill tier!)
-  let bestEnemy = null;
-  let bestEnemyScore = -Infinity;
+  const retreatThresh = mindset === 'aggressive' ? sk.retreatHp * 0.62 : mindset === 'farmer' ? sk.retreatHp * 1.28 : sk.retreatHp;
+  const lowHp = !tank.isBoss && mindset !== 'dumb' && tank.hp < tank.maxHp * retreatThresh;
   const provokedId = (engine.simTime - tank.lastDamageAt < 5.0) ? tank.lastAttackerId : null;
 
-  for (const other of engine.tanks) {
-    if (!other.alive || other === tank) continue;
-    if (tank.team && other.team && tank.team === other.team) continue;
-    if (other.stealthAlpha < 0.22) continue;
-    // Bosses spare players under Level 20 unless directly provoked!
-    if (tank.isBoss && !other.isBoss && other.level < 20 && provokedId !== other.id) continue;
-    // When boss is outside its Nest territory, only retaliate against active provokers
-    if (bossOutOfTerritory && provokedId !== other.id) continue;
+  // 2A. Target Commitment / Tunnel-Vision Lock:
+  // If this bot is already locked onto a specific enemy tank or polygon, keep attacking IT
+  // instead of constantly snapping to whichever random square or tank passes slightly closer!
+  let bestEnemy = null;
+  let bestPoly = null;
 
-    const dx = other.x - tank.x;
-    const dy = other.y - tank.y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 > vision2) continue;
-    if (engine.isInsideEnemyBase(other.x, other.y, tank.team)) continue;
-
-    const dist = Math.sqrt(d2);
-    const isProvoker = provokedId === other.id;
-
-    // Farmers avoid picking fights with much stronger foes while low level unless provoked!
-    if (!tank.isBoss && mindset === 'farmer' && !isProvoker) {
-      if (tank.level < 22 && dist > 300) continue;
-      if (other.level > tank.level + 8 && other.hp > other.maxHp * 0.45 && dist > 260) continue;
+  if (ai.focusTargetId != null && ai.focusTimer > 0 && !lowHp) {
+    if (ai.focusTargetKind === 'tank') {
+      const locked = engine.tanks.find((t) => t.id === ai.focusTargetId);
+      let stillValid = !!(
+        locked && locked.alive && locked !== tank && locked.stealthAlpha >= 0.22
+        && !(tank.team && locked.team && tank.team === locked.team)
+        && !engine.isInsideEnemyBase(locked.x, locked.y, tank.team)
+        && !(tank.isBoss && bossOutOfTerritory && provokedId !== locked.id)
+      );
+      if (stillValid) {
+        const d = Math.hypot(locked.x - tank.x, locked.y - tank.y);
+        if (d > vision * 1.48) stillValid = false;
+      }
+      // Only break an active tank duel if a DIFFERENT attacker ambushes us up close (< 220px)!
+      if (stillValid && provokedId && provokedId !== locked.id) {
+        const prov = engine.tanks.find((t) => t.id === provokedId);
+        if (prov && prov.alive && Math.hypot(prov.x - tank.x, prov.y - tank.y) < 220) {
+          stillValid = false;
+        }
+      }
+      if (stillValid) {
+        bestEnemy = locked;
+        if (locked.hp < locked.maxHp * 0.78) {
+          ai.focusTimer = Math.max(ai.focusTimer, 1.8);
+        }
+      } else {
+        ai.focusTargetId = null;
+        ai.focusTargetKind = null;
+        ai.focusTimer = 0;
+      }
+    } else if (ai.focusTargetKind === 'poly' && !tank.isBoss) {
+      const locked = engine.polygons.find((p) => p.id === ai.focusTargetId);
+      let stillValid = !!(locked && locked.hp > 0 && Math.hypot(locked.x - tank.x, locked.y - tank.y) <= polyScanRange * 1.42);
+      // Break polygon tunnel-vision only if directly shot by a rival or if an enemy walks right into danger range!
+      if (stillValid && provokedId != null) {
+        stillValid = false;
+      }
+      if (stillValid) {
+        const threatR = mindset === 'aggressive' ? 245 : 190;
+        const threatR2 = threatR * threatR;
+        for (const other of engine.tanks) {
+          if (!other.alive || other === tank || other.stealthAlpha < 0.22) continue;
+          if (tank.team && other.team && tank.team === other.team) continue;
+          const dx = other.x - tank.x;
+          const dy = other.y - tank.y;
+          if (dx * dx + dy * dy < threatR2) {
+            stillValid = false;
+            break;
+          }
+        }
+      }
+      if (stillValid) {
+        bestPoly = locked;
+        if (locked.hp < locked.maxHp * 0.85) {
+          ai.focusTimer = Math.max(ai.focusTimer, 1.5);
+        }
+      } else {
+        ai.focusTargetId = null;
+        ai.focusTargetKind = null;
+        ai.focusTimer = 0;
+      }
     }
-    // Dumb bots randomly get distracted by polygons instead of fighting
-    if (!tank.isBoss && mindset === 'dumb' && ai.distractTimer > 0 && !isProvoker) continue;
-
-    let score = (vision - dist);
-    if (isProvoker) score += 260;
-    if (other.hp < other.maxHp * 0.40) score += (sk.id === 'god' || sk.id === 'expert' || mindset === 'greedy') ? 340 : 160;
-    if (other.isBoss) score += mindset === 'greedy' ? 380 : (tank.level >= 30 ? 220 : -240);
-    if (mindset === 'greedy') {
-      // Greedy bots love high-score bounty kills!
-      score += Math.min(420, other.score * 0.015);
-    } else if (mindset === 'aggressive') {
-      score += 220;
-      if (other.level <= tank.level + 4) score += 90;
-    }
-
-    if (score > bestEnemyScore) {
-      bestEnemyScore = score;
-      bestEnemy = other;
-    }
+  } else if (ai.focusTimer <= 0 || lowHp) {
+    ai.focusTargetId = null;
+    ai.focusTargetKind = null;
   }
 
-  // 3. Scan for polygons (including rare 3D & 4D shapes!) to break & level up!
-  const polyScanRange = mindset === 'farmer' || mindset === 'greedy' ? 760 : 580;
-  const polyScan2 = polyScanRange * polyScanRange;
-  let bestPoly = null;
-  let bestPolyScore = -Infinity;
+  // 2B. Acquire a new target when not actively locked onto one (with natural non-nearest target variety!)
+  if (!bestEnemy && !bestPoly) {
+    const enemyCands = [];
 
-  const needPoly = !tank.isBoss && (!bestEnemy
-    || (mindset === 'farmer' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 310)
-    || (mindset === 'greedy' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 330)
-    || (mindset === 'dumb' && ai.distractTimer > 0)
-    || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 460);
+    for (const other of engine.tanks) {
+      if (!other.alive || other === tank) continue;
+      if (tank.team && other.team && tank.team === other.team) continue;
+      if (other.stealthAlpha < 0.22) continue;
+      // Bosses spare players under Level 20 unless directly provoked!
+      if (tank.isBoss && !other.isBoss && other.level < 20 && provokedId !== other.id) continue;
+      // When boss is outside its Nest territory, only retaliate against active provokers
+      if (bossOutOfTerritory && provokedId !== other.id) continue;
 
-  if (needPoly) {
-    for (const poly of engine.polygons) {
-      const dx = poly.x - tank.x;
-      const dy = poly.y - tank.y;
+      const dx = other.x - tank.x;
+      const dy = other.y - tank.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 > polyScan2) continue;
-
-      if ((poly.type === 'alpha_pentagon' || poly.dim >= 3) && tank.level < (mindset === 'greedy' ? 12 : 22) && mindset !== 'dumb') continue;
-      if ((poly.type === 'hexagon' || poly.type === 'octagon') && tank.level < (mindset === 'greedy' ? 8 : 14) && mindset !== 'dumb') continue;
+      if (d2 > vision2) continue;
+      if (engine.isInsideEnemyBase(other.x, other.y, tank.team)) continue;
 
       const dist = Math.sqrt(d2);
-      let value = poly.xp;
-      if (poly.shiny) value *= (mindset === 'greedy' ? 10 : 5);
-      if (poly.dim === 4) value *= 1.8;
-      if (poly.hp < poly.maxHp * 0.55) value *= (mindset === 'greedy' || sk.id === 'god' || sk.id === 'expert') ? 2.6 : 1.5;
+      const isProvoker = provokedId === other.id;
 
-      let score;
-      if (mindset === 'dumb') {
-        score = 500 - dist + (poly.type === 'square' ? 120 : 0);
-      } else if (mindset === 'greedy') {
-        score = value * 4.2 - dist * 0.55;
-      } else {
-        const hpWeight = tank.level < 12 && poly.hp > 100 ? 0.35 : 1.0;
-        score = value * 2.6 * hpWeight - dist * 0.85;
+      // Farmers avoid picking fights with much stronger foes while low level unless provoked!
+      if (!tank.isBoss && mindset === 'farmer' && !isProvoker) {
+        if (tank.level < 22 && dist > 300) continue;
+        if (other.level > tank.level + 8 && other.hp > other.maxHp * 0.45 && dist > 260) continue;
+      }
+      // Dumb bots randomly get distracted by polygons instead of fighting
+      if (!tank.isBoss && mindset === 'dumb' && ai.distractTimer > 0 && !isProvoker) continue;
+
+      let score = (vision - dist * 0.72);
+      if (isProvoker) score += 260;
+      if (other.hp < other.maxHp * 0.45) score += (sk.id === 'god' || sk.id === 'expert' || mindset === 'greedy') ? 360 : 190;
+      if (other.isBoss) score += mindset === 'greedy' ? 380 : (tank.level >= 30 ? 220 : -240);
+      if (mindset === 'greedy') {
+        // Greedy bots love high-score bounty kills!
+        score += Math.min(420, other.score * 0.015);
+      } else if (mindset === 'aggressive') {
+        score += 220;
+        if (other.level <= tank.level + 4) score += 90;
       }
 
-      if (score > bestPolyScore) {
-        bestPolyScore = score;
-        bestPoly = poly;
+      enemyCands.push({ tank: other, score });
+    }
+
+    if (enemyCands.length) {
+      enemyCands.sort((a, b) => b.score - a.score);
+      // Natural target variety: sometimes commit to a mid-range rival instead of always picking the nearest one!
+      const pickSecond = enemyCands.length >= 2 && enemyCands[1].score > enemyCands[0].score * 0.65 && Math.random() < 0.28;
+      bestEnemy = pickSecond ? enemyCands[1].tank : enemyCands[0].tank;
+    }
+
+    // 3. Scan for polygons (including rare 3D & 4D shapes!) to break & level up!
+    const needPoly = !tank.isBoss && (!bestEnemy
+      || (mindset === 'farmer' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 310)
+      || (mindset === 'greedy' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 330)
+      || (mindset === 'dumb' && ai.distractTimer > 0)
+      || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 460);
+
+    if (needPoly) {
+      const polyCands = [];
+      for (const poly of engine.polygons) {
+        const dx = poly.x - tank.x;
+        const dy = poly.y - tank.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > polyScan2) continue;
+
+        if ((poly.type === 'alpha_pentagon' || poly.dim >= 3) && tank.level < (mindset === 'greedy' ? 12 : 22) && mindset !== 'dumb') continue;
+        if ((poly.type === 'hexagon' || poly.type === 'octagon') && tank.level < (mindset === 'greedy' ? 8 : 14) && mindset !== 'dumb') continue;
+
+        const dist = Math.sqrt(d2);
+        let value = poly.xp;
+        if (poly.shiny) value *= (mindset === 'greedy' ? 10 : 5);
+        if (poly.dim === 4) value *= 1.8;
+        if (poly.hp < poly.maxHp * 0.60) value *= (mindset === 'greedy' || sk.id === 'god' || sk.id === 'expert') ? 2.8 : 1.7;
+
+        let score;
+        if (mindset === 'dumb') {
+          score = 500 - dist * 0.78 + (poly.type === 'square' ? 120 : 0);
+        } else if (mindset === 'greedy') {
+          score = value * 4.4 - dist * 0.45;
+        } else {
+          const hpWeight = tank.level < 12 && poly.hp > 100 ? 0.35 : 1.0;
+          score = value * 2.8 * hpWeight - dist * 0.65;
+        }
+
+        polyCands.push({ poly, score });
+      }
+
+      if (polyCands.length) {
+        polyCands.sort((a, b) => b.score - a.score);
+        // Often pick a juicy mid-range Pentagon/shape rather than always shooting whichever Square is closest!
+        const pickAlt = polyCands.length >= 2 && polyCands[1].score > polyCands[0].score * 0.62 && Math.random() < 0.32;
+        bestPoly = pickAlt ? polyCands[1].poly : polyCands[0].poly;
+      }
+    }
+
+    // Lock onto the chosen rival or shape so this bot genuinely commits to finishing it!
+    const greedySteal = mindset === 'greedy' && bestPoly
+      && (bestPoly.shiny || bestPoly.dim >= 3 || bestPoly.type === 'alpha_pentagon' || bestPoly.type === 'hexagon' || bestPoly.type === 'octagon')
+      && (!bestEnemy || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 280);
+
+    if (bestEnemy && !greedySteal) {
+      if (Math.random() < ai.commitBias || bestEnemy.hp < bestEnemy.maxHp * 0.80 || provokedId === bestEnemy.id) {
+        ai.focusTargetId = bestEnemy.id;
+        ai.focusTargetKind = 'tank';
+        ai.focusTimer = 3.2 + Math.random() * 4.2;
+      }
+    } else if (bestPoly) {
+      if (Math.random() < ai.commitBias || bestPoly.hp < bestPoly.maxHp * 0.90 || bestPoly.xp >= 130) {
+        ai.focusTargetId = bestPoly.id;
+        ai.focusTargetKind = 'poly';
+        ai.focusTimer = 2.8 + Math.random() * 3.8;
       }
     }
   }
@@ -594,8 +705,6 @@ export function updateBotAI(tank, engine, dt) {
   let fire = false;
   let repel = false;
 
-  const retreatThresh = mindset === 'aggressive' ? sk.retreatHp * 0.62 : mindset === 'farmer' ? sk.retreatHp * 1.28 : sk.retreatHp;
-  const lowHp = !tank.isBoss && mindset !== 'dumb' && tank.hp < tank.maxHp * retreatThresh;
   const isRammer = def.smasher || def.id === 'booster' || def.id === 'afterburner' || def.id === 'comet' || def.id === 'boss_fallen_booster';
 
   // Greedy bots will drop a distant fight to steal a shiny/Alpha/3D/4D shape right in front of them
@@ -712,7 +821,7 @@ export function updateBotAI(tank, engine, dt) {
         moveX = moveX * 0.55 + (cx / cd) * 0.45;
         moveY = moveY * 0.55 + (cy / cd) * 0.45;
       }
-      fire = def.id === 'octo_tank' || def.id === 'dodeca_tank' || (mindset === 'dumb' && Math.random() < 0.4);
+      fire = def.id === 'octo_tank' || def.id === 'dodeca_tank' || def.id === 'bullet_nova' || (mindset === 'dumb' && Math.random() < 0.4);
     }
   }
 
