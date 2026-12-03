@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=16';
-import { TANKS } from './tanks.js?v=16';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=17';
+import { TANKS } from './tanks.js?v=17';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -985,14 +985,15 @@ export class ArenaRenderer {
       }
     }
 
-    // 5B. Broken XP Shards (5s) & Launched Tank Cannons (collectible kill XP!) with animated lighter highlights
+    // 5B. Broken XP Shards & Launched Tank Cannons (value-scaled lifetimes + animated lighter highlights)
     if (engine.shards && engine.shards.length) {
       for (const sh of engine.shards) {
         if (sh.x < minX || sh.x > maxX || sh.y < minY || sh.y > maxY) continue;
 
         const isCannon = sh.kind === 'cannon';
-        const fadeWin = isCannon ? 2.4 : 1.5;
-        const blinkWin = isCannon ? 1.1 : 0.85;
+        const maxLife = Math.max(2, sh.maxLife || 5);
+        const fadeWin = Math.min(maxLife * 0.34, isCannon ? 2.8 : 2.0);
+        const blinkWin = Math.min(maxLife * 0.18, isCannon ? 1.3 : 0.95);
         let alpha = 1;
         if (sh.life < fadeWin) {
           const fade = Math.max(0, Math.min(1, sh.life / fadeWin));
@@ -1004,14 +1005,16 @@ export class ArenaRenderer {
         const sweep = Math.sin(nowSec * 2.1 + sh.phase * 1.7);
 
         if (isCannon) {
-          // Detached tumbling Diep tank cannon (or Smasher armor plate) carrying the slain tank's XP!
+          // Detached tumbling Diep tank cannon (or Smasher armor plate) in exact original cannon colors — NO red!
           const len = sh.cannonLen || 34;
           const wid = sh.cannonWid || 16;
           const hl = len * 0.5;
           const hw = wid * 0.5;
-          const baseMetal = lightenHex(sh.color || theme.barrel, 0.16 + pulse * 0.14);
-          const ownerTint = sh.ownerColor || COLORS.player;
-          const haloCol = lightenHex(ownerTint, 0.55);
+          const rawMetal = sh.barrelColor || theme.barrel;
+          const baseMetal = lightenHex(rawMetal, 0.08 + pulse * 0.12);
+          const plateMetal = lightenHex(darkenHex(rawMetal, 0.32), 0.08 + pulse * 0.10);
+          const darkMetal = darkenHex(rawMetal, 0.22);
+          const haloCol = lightenHex(rawMetal, 0.62);
           const strokeCol = theme.stroke;
 
           ctx.save();
@@ -1028,7 +1031,26 @@ export class ArenaRenderer {
               ctx.lineTo(-hl * 0.72, 0);
               ctx.lineTo(-hl, hw * 0.85);
               ctx.lineTo(hl * 0.2, hw);
-            } else if (sh.cannonShape === 'trap' || sh.cannonShape === 'drone') {
+            } else if (sh.cannonShape === 'vacuum') {
+              const neck = -hl + len * 0.42;
+              ctx.moveTo(-hl, -hw * 0.56);
+              ctx.lineTo(neck, -hw * 0.62);
+              ctx.lineTo(hl, -hw * 1.16);
+              ctx.lineTo(hl, hw * 1.16);
+              ctx.lineTo(neck, hw * 0.62);
+              ctx.lineTo(-hl, hw * 0.56);
+            } else if (sh.cannonShape === 'exhaust') {
+              ctx.moveTo(-hl, -hw * 1.05);
+              ctx.lineTo(hl, -hw * 0.72);
+              ctx.lineTo(hl, hw * 0.72);
+              ctx.lineTo(-hl, hw * 1.05);
+            } else if (sh.cannonShape === 'splitter') {
+              ctx.moveTo(-hl, -hw * 0.88);
+              ctx.lineTo(hl, -hw * 1.04);
+              ctx.lineTo(hl - len * 0.14, 0);
+              ctx.lineTo(hl, hw * 1.04);
+              ctx.lineTo(-hl, hw * 0.88);
+            } else if (sh.cannonShape === 'trap' || sh.cannonShape === 'drone' || sh.cannonShape === 'vortex') {
               ctx.moveTo(-hl, -hw * 0.7);
               ctx.lineTo(hl, -hw * 1.06);
               ctx.lineTo(hl, hw * 1.06);
@@ -1046,44 +1068,66 @@ export class ArenaRenderer {
             ctx.closePath();
           };
 
-          // 1. Animated lighter owner-tinted highlight halo so dropped XP cannons pop clearly
-          ctx.globalAlpha = alpha * (0.34 + pulse * 0.28);
+          // 1. Subtle neutral silver animated highlight halo so collectible cannons read cleanly without any red tint
+          ctx.globalAlpha = alpha * (0.28 + pulse * 0.24);
           ctx.strokeStyle = haloCol;
-          ctx.lineWidth = 5.2 + pulse * 3.0;
+          ctx.lineWidth = 4.6 + pulse * 2.6;
           traceCannon();
           ctx.stroke();
 
-          // 2. Lighter highlighted metallic barrel body
+          // 2. Original metallic cannon body (or dark-grey armor plate for barrel-less Smashers)
           ctx.globalAlpha = alpha;
-          ctx.fillStyle = sh.cannonShape === 'plate' ? lightenHex(ownerTint, 0.20 + pulse * 0.14) : baseMetal;
+          ctx.fillStyle = sh.cannonShape === 'plate' ? plateMetal : baseMetal;
           traceCannon();
           ctx.fill();
 
-          // 3. Clipped owner-color breech band + sliding sheen highlight
+          // 3. Matching original barrel accent/collar details + subtle animated metallic sheen
           ctx.save();
           traceCannon();
           ctx.clip();
-          if (sh.cannonShape !== 'plate') {
-            ctx.fillStyle = lightenHex(ownerTint, 0.22);
-            ctx.globalAlpha = alpha * 0.88;
-            ctx.fillRect(-hl, -hw * 1.2, Math.max(6, len * 0.24), wid * 2.4);
+          if (sh.cannonShape === 'vacuum') {
+            ctx.fillStyle = darkenHex(rawMetal, 0.34);
+            ctx.beginPath();
+            ctx.moveTo(-hl + len * 0.72, -hw * 0.80);
+            ctx.lineTo(-hl + len * 0.96, -hw * 1.04);
+            ctx.lineTo(-hl + len * 0.96, hw * 1.04);
+            ctx.lineTo(-hl + len * 0.72, hw * 0.80);
+            ctx.closePath();
+            ctx.fill();
+          } else if (sh.cannonShape === 'splitter') {
+            ctx.fillStyle = darkMetal;
+            ctx.fillRect(-hl + len * 0.36, -hw, len * 0.22, wid);
+          } else if (sh.cannonShape === 'gate') {
+            ctx.fillStyle = darkMetal;
+            ctx.fillRect(-hl + len * 0.42, -hw, len * 0.58, wid * 0.28);
+            ctx.fillRect(-hl + len * 0.42, hw - wid * 0.28, len * 0.58, wid * 0.28);
+            ctx.fillStyle = sh.accent || '#38bdf8';
+            ctx.fillRect(-hl + len * 0.54, -hw * 0.34, len * 0.24, wid * 0.34);
+          } else if (sh.cannonShape === 'exhaust') {
+            ctx.fillStyle = darkenHex(rawMetal, 0.28);
+            ctx.fillRect(-hl + len * 0.76, -hw * 0.82, len * 0.24, wid * 0.82);
+          } else if (sh.cannonShape !== 'plate') {
+            // Subtle darker steel breech collar matching standard Diep cannon metal (no red!)
+            ctx.fillStyle = darkMetal;
+            ctx.globalAlpha = alpha * 0.52;
+            ctx.fillRect(-hl, -hw * 1.15, Math.max(5, len * 0.20), wid * 2.3);
           }
           ctx.rotate(-0.45);
           const bandX = sweep * len * 0.62;
-          const bandW = Math.max(6, wid * 0.6);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
-          ctx.globalAlpha = alpha * (0.55 + pulse * 0.45);
+          const bandW = Math.max(6, wid * 0.58);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+          ctx.globalAlpha = alpha * (0.50 + pulse * 0.42);
           ctx.fillRect(bandX - bandW * 0.5, -len, bandW, len * 2);
           ctx.restore();
 
-          // 4. Crisp Diep outline
+          // 4. Crisp Diep outline matching live cannons
           ctx.globalAlpha = alpha;
           ctx.strokeStyle = strokeCol;
           ctx.lineWidth = 2.6;
           traceCannon();
           ctx.stroke();
 
-          // 5. Fractured breech notch detail on detached end
+          // 5. Fractured breech notch detail on broken-off end
           ctx.globalAlpha = alpha * 0.62;
           ctx.strokeStyle = strokeCol;
           ctx.lineWidth = 1.6;
@@ -1260,7 +1304,7 @@ export class ArenaRenderer {
       ctx.lineJoin = 'round';
 
       if (a.gateState === 'zap' && b.gateState === 'zap') {
-        // Active 2-second lethal crackling Electric Gate beam!
+        // Active 2-second lethal crackling Electric Fence!
         const segs = Math.max(5, Math.min(12, Math.round(dist / 32)));
         const pts1 = [[a.x, a.y]];
         const pts2 = [[a.x, a.y]];
@@ -1270,23 +1314,38 @@ export class ArenaRenderer {
           const bx = a.x + dx * u;
           const by = a.y + dy * u;
           const jag1 = Math.sin(tick * 2.7 + s * 4.1 + a.id) * 9.5 + Math.cos(nowSec * 48 + s * 2.3) * 4.5;
-          const jag2 = Math.cos(tick * 3.3 + s * 5.7 + b.id) * 7.0;
+          const jag2 = Math.cos(tick * 3.3 + s * 5.7 + b.id) * 7.5;
           pts1.push([bx + nx * jag1, by + ny * jag1]);
           pts2.push([bx - nx * jag2, by - ny * jag2]);
         }
         pts1.push([b.x, b.y]);
         pts2.push([b.x, b.y]);
 
-        // Outer electric aura halo
-        ctx.globalAlpha = alphaLink * 0.32;
+        // Outer electric fence field glow
+        ctx.globalAlpha = alphaLink * 0.28;
         ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 17;
+        ctx.lineWidth = 22;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
 
-        // Main jagged bolt: crisp dark-cyan Diep outline -> bright electric cyan -> white-hot core
+        // Twin electrified fence wires running parallel along the gate span
+        const railOff = 7.5;
+        ctx.globalAlpha = alphaLink * 0.72;
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(a.x + nx * railOff, a.y + ny * railOff);
+        ctx.lineTo(b.x + nx * railOff, b.y + ny * railOff);
+        ctx.moveTo(a.x - nx * railOff, a.y - ny * railOff);
+        ctx.lineTo(b.x - nx * railOff, b.y - ny * railOff);
+        ctx.stroke();
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Main jagged electric fence bolt: crisp dark-cyan Diep outline -> bright electric cyan -> white-hot core
         ctx.globalAlpha = alphaLink * 0.96;
         ctx.beginPath();
         for (let i = 0; i < pts1.length; i++) {
@@ -1294,13 +1353,13 @@ export class ArenaRenderer {
           else ctx.lineTo(pts1[i][0], pts1[i][1]);
         }
         ctx.strokeStyle = '#0369a1';
-        ctx.lineWidth = 10.5;
+        ctx.lineWidth = 10.0;
         ctx.stroke();
         ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 6.0;
+        ctx.lineWidth = 5.6;
         ctx.stroke();
         ctx.strokeStyle = '#f0f9ff';
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.2;
         ctx.stroke();
 
         // Secondary crackle arc strand
@@ -1497,14 +1556,37 @@ export class ArenaRenderer {
         ctx.fill();
         ctx.restore();
       } else if (p.kind === 'gateShell') {
-        // Brief Electric Gate carrier right before splitting into linked pylon nodes
-        ctx.fillStyle = '#38bdf8';
-        ctx.strokeStyle = '#0369a1';
-        ctx.lineWidth = 2.6;
+        // Electric Gate large 2.0s splitting shell (matches Stratagier splitShell + electric capacitor core!)
+        const timeLeft = Math.max(0, (p.splitDelay || 2.0) - (p.age || 0));
+        const pulse = timeLeft < 0.45 ? (0.5 + 0.5 * Math.sin(nowSec * 36)) : 0;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pulse > 0.5 ? '#bae6fd' : pCol;
+        ctx.strokeStyle = pulse > 0.5 ? '#0284c7' : pStroke;
+        ctx.lineWidth = 3.0;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        // Cyan electric chevron + twin-node arc bar telegraphing the incoming electric fence split!
+        ctx.strokeStyle = pulse > 0.5 ? '#ffffff' : '#38bdf8';
+        ctx.lineWidth = Math.max(2.2, p.radius * 0.14);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-p.radius * 0.34, -p.radius * 0.48);
+        ctx.lineTo(p.radius * 0.44, 0);
+        ctx.lineTo(-p.radius * 0.34, p.radius * 0.48);
+        ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(-p.radius * 0.34, -p.radius * 0.46, Math.max(2.5, p.radius * 0.18), 0, Math.PI * 2);
+        ctx.arc(-p.radius * 0.34, p.radius * 0.46, Math.max(2.5, p.radius * 0.18), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       } else if (p.kind === 'gateNode') {
         // Electric Gate linked pylon node: fly -> stop & flash -> 2s zap -> disappear!
         ctx.save();

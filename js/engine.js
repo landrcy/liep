@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=16';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=16';
-import { initBotBrain, updateBotAI } from './ai.js?v=16';
-import { sfx } from './audio.js?v=16';
+} from './config.js?v=17';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=17';
+import { initBotBrain, updateBotAI } from './ai.js?v=17';
+import { sfx } from './audio.js?v=17';
 
 let NEXT_ID = 1;
 
@@ -23,8 +23,11 @@ const MAX_PARTICLES = 140;
 const MAX_FX = 130;
 const COARSE_CELL = 480;
 const AREA_SIZE = 960;
-const AREA_MAX_OUTER = 9;
-const AREA_MAX_NEST = 15;
+const AREA_MAX_OUTER = 7;
+const AREA_MAX_MID = 10;
+const AREA_MAX_INNER = 14;
+const AREA_MAX_CORNER = 16;
+const AREA_MAX_NEST = 18;
 const POLYGON_STOMACH_SIZE = {
   square: 3,
   green_square: 3,
@@ -247,9 +250,15 @@ export class GameEngine {
     this.buildTeamBases();
     if (this.mode.maze) this.buildMazeWalls();
 
-    // Populate initial polygons in separated-but-close clumps across the arena (capped per area!)
+    // Populate initial polygons: dedicated corner square fields + progressively denser clumps toward the middle!
+    const cornerPatches = this.mode.id === 'sandbox' ? 2 : 3;
+    for (let c = 0; c < 4; c++) {
+      for (let p = 0; p < cornerPatches; p++) {
+        this.spawnPolygonClump(false, 'corner', c);
+      }
+    }
     let clumpAttempts = 0;
-    while (this.polygons.length < this.mode.maxPolygons - 16 && clumpAttempts < 180) {
+    while (this.polygons.length < this.mode.maxPolygons - 18 && clumpAttempts < 240) {
       clumpAttempts++;
       this.spawnPolygonClump(false);
     }
@@ -834,11 +843,26 @@ export class GameEngine {
     return poly;
   }
 
+  getRadialNorm(x, y) {
+    const hw = Math.max(1, this.arenaW * 0.5);
+    const hh = Math.max(1, this.arenaH * 0.5);
+    return Math.hypot((x - hw) / hw, (y - hh) / hh);
+  }
+
+  isCornerField(x, y) {
+    const span = Math.min(this.arenaW, this.arenaH) * 0.16;
+    const edgeX = Math.min(x, this.arenaW - x);
+    const edgeY = Math.min(y, this.arenaH - y);
+    return edgeX <= span && edgeY <= span;
+  }
+
   getAreaLimit(x, y) {
-    const nestR = Math.min(this.arenaW, this.arenaH) * 0.135;
-    const dx = x - this.arenaW * 0.5;
-    const dy = y - this.arenaH * 0.5;
-    return (dx * dx + dy * dy <= nestR * nestR) ? AREA_MAX_NEST : AREA_MAX_OUTER;
+    const rNorm = this.getRadialNorm(x, y);
+    if (rNorm <= 0.24) return AREA_MAX_NEST;
+    if (rNorm <= 0.52) return AREA_MAX_INNER;
+    if (rNorm <= 0.80) return AREA_MAX_MID;
+    if (this.isCornerField(x, y)) return AREA_MAX_CORNER;
+    return AREA_MAX_OUTER;
   }
 
   countPolysInArea(x, y) {
@@ -885,34 +909,53 @@ export class GameEngine {
     }
   }
 
-  spawnPolygonClump(fadeIn = true) {
+  spawnPolygonClump(fadeIn = true, forcedZone = null, forcedCorner = -1) {
     if (this.polygons.length >= this.mode.maxPolygons) return 0;
-    const inNest = Math.random() < 0.24;
-    const nestR = Math.min(this.arenaW, this.arenaH) * 0.12;
+
+    let zone = forcedZone;
+    if (!zone) {
+      const zr = Math.random();
+      zone = zr < 0.18 ? 'corner' : zr < 0.93 ? 'radial' : 'outer';
+    }
+
+    const hw = this.arenaW * 0.5;
+    const hh = this.arenaH * 0.5;
+    const cornerSpan = Math.min(this.arenaW, this.arenaH) * 0.155;
     let cx = 0;
     let cy = 0;
     let limit = AREA_MAX_OUTER;
     let areaCount = 0;
     let found = false;
 
-    for (let attempt = 0; attempt < 9; attempt++) {
-      if (inNest) {
-        const a = Math.random() * Math.PI * 2;
-        const d = Math.sqrt(Math.random()) * nestR;
-        cx = this.arenaW * 0.5 + Math.cos(a) * d;
-        cy = this.arenaH * 0.5 + Math.sin(a) * d;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      if (zone === 'corner') {
+        const cIdx = forcedCorner >= 0 ? (forcedCorner % 4) : Math.floor(Math.random() * 4);
+        const minPad = 165;
+        const maxPad = Math.max(minPad + 140, cornerSpan);
+        const ox = minPad + Math.random() * (maxPad - minPad);
+        const oy = minPad + Math.random() * (maxPad - minPad);
+        cx = (cIdx === 0 || cIdx === 2) ? ox : (this.arenaW - ox);
+        cy = (cIdx === 0 || cIdx === 1) ? oy : (this.arenaH - oy);
+      } else if (zone === 'radial') {
+        // Center-biased radial distribution: smoothly spawns MORE shapes the closer you get to the middle!
+        const ang = Math.random() * Math.PI * 2;
+        const rNorm = Math.pow(Math.random(), 1.15) * 0.82;
+        cx = clamp(hw + Math.cos(ang) * rNorm * hw, 150, this.arenaW - 150);
+        cy = clamp(hh + Math.sin(ang) * rNorm * hh, 150, this.arenaH - 150);
       } else {
-        cx = 135 + Math.random() * (this.arenaW - 270);
-        cy = 135 + Math.random() * (this.arenaH - 270);
-        if (this.isInsideWall(cx, cy, 78)) continue;
+        cx = 145 + Math.random() * (this.arenaW - 290);
+        cy = 145 + Math.random() * (this.arenaH - 290);
       }
+
+      if (this.isInsideWall(cx, cy, 78)) continue;
       limit = this.getAreaLimit(cx, cy);
       areaCount = this.countPolysInArea(cx, cy);
       if (areaCount >= limit) continue;
 
       // Prefer clump centers clearly separated from neighboring clumps on the first 6 attempts
       if (attempt < 6) {
-        const minSep = inNest ? 145 : 225;
+        const rCenter = this.getRadialNorm(cx, cy);
+        const minSep = rCenter <= 0.26 ? 125 : zone === 'corner' ? 140 : rCenter <= 0.55 ? 165 : 225;
         const minSep2 = minSep * minSep;
         let tooClose = false;
         for (let i = 0; i < this.polygons.length; i++) {
@@ -935,9 +978,20 @@ export class GameEngine {
 
     const slotsLeft = Math.min(limit - areaCount, this.mode.maxPolygons - this.polygons.length);
     if (slotsLeft <= 0) return 0;
-    const desired = Math.min(slotsLeft, 3 + Math.floor(Math.random() * 3)); // 3-5 close shapes per clump!
 
-    // Choose a cohesive theme per clump so each clump looks natural & distinct
+    const rNorm = this.getRadialNorm(cx, cy);
+    const inNest = rNorm <= 0.24;
+    const inInner = !inNest && rNorm <= 0.52;
+    const inCorner = zone === 'corner' || this.isCornerField(cx, cy);
+
+    // Corner fields spawn wide square meadows (7-10); center/inner spawn denser clumps (4-6); outer spawn calmer clumps (3-4)
+    const rawDesired = inCorner
+      ? (7 + Math.floor(Math.random() * 4))
+      : (inNest || inInner)
+      ? (4 + Math.floor(Math.random() * 3))
+      : (3 + Math.floor(Math.random() * 2));
+    const desired = Math.min(slotsLeft, rawDesired);
+
     const clumpRoll = Math.random();
     const baseAngle = Math.random() * Math.PI * 2;
     let spawned = 0;
@@ -946,21 +1000,38 @@ export class GameEngine {
       let type;
       if (inNest) {
         const roll = Math.random();
-        if (roll < 0.004) type = 'green_pentagon';
-        else if (roll < 0.055) type = 'octagon';
-        else if (roll < 0.14) type = 'hexagon';
+        if (roll < 0.005) type = 'green_pentagon';
+        else if (roll < 0.065) type = 'octagon';
+        else if (roll < 0.19) type = 'hexagon';
         else type = 'pentagon';
+      } else if (inCorner) {
+        // Lush corner fields of yellow squares (with occasional triangles & rare shiny green squares!)
+        const roll = Math.random();
+        if (roll < 0.012) type = 'green_square';
+        else if (roll < 0.10) type = 'triangle';
+        else type = 'square';
+      } else if (inInner) {
+        // Inner ring ramping into the center Nest: strong mix of pentagons, triangles, and occasional hexagons
+        const roll = Math.random();
+        if (roll < 0.003) type = 'green_triangle';
+        else if (roll < 0.005) type = 'green_square';
+        else if (roll < 0.032) type = 'hexagon';
+        else if (clumpRoll < 0.46) type = roll < 0.72 ? 'pentagon' : 'triangle';
+        else if (clumpRoll < 0.80) type = roll < 0.68 ? 'triangle' : 'pentagon';
+        else type = roll < 0.66 ? 'square' : 'triangle';
       } else {
         const roll = Math.random();
         if (roll < 0.0025) type = 'green_square';
-        else if (roll < 0.0038) type = 'green_triangle';
-        else if (clumpRoll < 0.52) type = roll < 0.78 ? 'square' : 'triangle';
-        else if (clumpRoll < 0.84) type = roll < 0.72 ? 'triangle' : 'square';
-        else type = roll < 0.62 ? 'pentagon' : 'triangle';
+        else if (roll < 0.004) type = 'green_triangle';
+        else if (clumpRoll < 0.54) type = roll < 0.78 ? 'square' : 'triangle';
+        else if (clumpRoll < 0.85) type = roll < 0.72 ? 'triangle' : 'square';
+        else type = roll < 0.58 ? 'pentagon' : 'triangle';
       }
 
       const ang = baseAngle + (i / desired) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
-      const dist = i === 0 ? Math.random() * 20 : (40 + Math.random() * 68);
+      const dist = inCorner
+        ? (i === 0 ? Math.random() * 24 : (42 + Math.random() * 102))
+        : (i === 0 ? Math.random() * 20 : (40 + Math.random() * 68));
       const px = clamp(cx + Math.cos(ang) * dist, 55, this.arenaW - 55);
       const py = clamp(cy + Math.sin(ang) * dist, 55, this.arenaH - 55);
       if (this.isInsideWall(px, py, 34)) continue;
@@ -1344,7 +1415,7 @@ export class GameEngine {
       boomerang: 3.6 * (1 + spBlade * 0.16),
       clusterBomb: 1.65,
       splitShell: (barrel.splitDelay || 2.0) + 0.08,
-      gateShell: (barrel.splitDelay || 0.08) + 0.04,
+      gateShell: (barrel.splitDelay || 2.0) + 0.08,
       vortexOrb: tank.isBoss ? 2.15 : 3.8,
       missile: 2.6,
       trap: 10.5 * (1 + spTrap * 0.22),
@@ -1380,7 +1451,7 @@ export class GameEngine {
       alpha: 1,
       clusterCount: (barrel.clusterCount || 6) + spCluster,
       clusterBonus: 1 + spCluster * 0.09,
-      splitDelay: barrel.splitDelay || (barrel.proj === 'gateShell' ? 0.08 : 2.0),
+      splitDelay: barrel.splitDelay || 2.0,
       splitCount: (barrel.splitBase || 2) + spSplit,
       chainCount: (barrel.chainCount || 2) + Math.floor((spElectric + 1) / 2),
       chainRange: baseRange + spElectric * 48,
@@ -1704,16 +1775,16 @@ export class GameEngine {
     const count = Math.max(2, proj.splitCount || 2);
     const curSpd = Math.hypot(proj.vx, proj.vy);
     const baseAngle = curSpd > 10 ? Math.atan2(proj.vy, proj.vx) : proj.angle;
-    const nodeSpd = clamp(Math.max(curSpd * 1.12, 470), 420, 880);
-    const maxDeg = count === 2 ? 38 : Math.min(58, 28 + count * 6);
+    const nodeSpd = clamp(Math.max(curSpd * 1.12, 390), 340, 740);
+    const maxDeg = count === 2 ? 36 : Math.min(56, 26 + count * 6);
     const maxRad = (maxDeg * Math.PI) / 180;
-    const nodeRadius = clamp(proj.radius * 0.52, 7.5, 14.5);
-    const shotAge = proj.age || 0.08;
-    const gateStopAt = 0.50;
-    const gateFlashEnd = 0.92; // 0.42s bright warning flash after stopping at 0.50s
-    const gateZapEnd = 2.92;   // 2.00s active electric gate zap, then disappears!
+    const nodeRadius = clamp(proj.radius * 0.50, 7.5, 14.5);
+    // After splitting (at 2.0s like Stratagier): fly 0.60s -> stop & flash 0.40s -> at 1.00s make electric fence for 2.00s!
+    const gateStopAt = 0.60;
+    const gateFlashEnd = 1.00; // 1.00s after split -> electric fence ignites!
+    const gateZapEnd = 3.00;   // 2.00s active electric fence (1.00s -> 3.00s), then disappears!
 
-    this.spawnRingFx(proj.x, proj.y, proj.radius * 0.5, proj.radius * 1.85, proj.accent || '#38bdf8');
+    this.spawnRingFx(proj.x, proj.y, proj.radius * 0.5, proj.radius * 2.1, proj.accent || '#38bdf8');
     for (let i = 0; i < count; i++) {
       const t = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
       const ang = baseAngle + t * maxRad;
@@ -1735,9 +1806,8 @@ export class GameEngine {
         maxHp: proj.maxHp * 1.15,
         dmg: proj.dmg * 0.72,
         kbPower: (proj.kbPower || 1) * 0.55,
-        life: gateZapEnd - shotAge + 0.05,
+        life: gateZapEnd + 0.05,
         maxLife: gateZapEnd,
-        shotAge,
         gateStopAt,
         gateFlashEnd,
         gateZapEnd,
@@ -1766,7 +1836,7 @@ export class GameEngine {
     }
     if (nodes.length < 2) return;
 
-    const maxLinkD2 = 560 * 560;
+    const maxLinkD2 = 680 * 680;
     // Connect each Electric Gate node to its 1 closest active partner from the same owner
     for (let i = 0; i < nodes.length; i++) {
       const a = nodes[i];
@@ -1910,6 +1980,33 @@ export class GameEngine {
     });
   }
 
+  getDropLifetime(xpValue, { isCannon = false, shiny = false, dim = 2 } = {}) {
+    const v = Math.max(1, xpValue || 1);
+    // Base 5.0s for small low-value Square shards (~2-3 XP), smoothly lasting much longer for valuable drops!
+    let life = 5.0 + Math.max(0, Math.log10(v / 2.5)) * 4.4;
+    if (isCannon) life += 2.5;
+    if (shiny) life += 2.5;
+    if (dim >= 3) life += (dim - 2) * 2.0;
+    return clamp(Math.round(life * 10) / 10, 5.0, 28.0);
+  }
+
+  trimExcessShards() {
+    while (this.shards.length > MAX_SHARDS) {
+      // Evict the lowest-value non-cannon shard first so valuable drops & launched cannons are preserved!
+      let dropIdx = -1;
+      let lowestScore = Infinity;
+      for (let i = 0; i < this.shards.length; i++) {
+        const s = this.shards[i];
+        const score = (s.xp || 1) + (s.kind === 'cannon' ? 50000 : 0) + (s.shiny ? 20000 : 0) + ((s.dim || 2) >= 3 ? 40000 : 0);
+        if (score < lowestScore) {
+          lowestScore = score;
+          dropIdx = i;
+        }
+      }
+      this.shards.splice(dropIdx >= 0 ? dropIdx : 0, 1);
+    }
+  }
+
   spawnBrokenShards(poly) {
     const count = 3 + Math.floor(Math.random() * 4); // Strictly 3 to 6 random broken pieces!
     const totalXp = Math.max(count, Math.round(poly.xp || 1));
@@ -1939,7 +2036,8 @@ export class GameEngine {
     }
 
     const baseAng0 = (poly.angle || 0) + Math.random() * Math.PI * 2;
-    const life = 5.0; // Broken block shards despawn after 5 seconds!
+    const dim = poly.dim || 2;
+    const shiny = !!poly.shiny;
 
     for (let i = 0; i < count; i++) {
       const frac = weights[i] / (wSum / count); // ~0.65..1.45
@@ -1995,7 +2093,9 @@ export class GameEngine {
       const dirA = baseAng0 + (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.72;
       const spawnDist = poly.radius * (0.24 + Math.random() * 0.42);
       const burstSpd = (90 + Math.random() * 145) * (poly.radius >= 50 ? 1.25 : 1.0);
-      const col = poly.dim === 4 && i % 2 === 0 ? '#7c3aed' : poly.color;
+      const col = dim === 4 && i % 2 === 0 ? '#7c3aed' : poly.color;
+      // More valuable shapes & bigger XP shards stay on the ground longer before despawning!
+      const shardLife = this.getDropLifetime(Math.max(xpParts[i], totalXp * 0.25), { shiny, dim });
 
       this.shards.push({
         id: NEXT_ID++,
@@ -2009,25 +2109,19 @@ export class GameEngine {
         radius: r,
         xp: xpParts[i],
         color: col,
-        shiny: !!poly.shiny,
-        dim: poly.dim || 2,
+        shiny,
+        dim,
         verts,
         crack,
         phase: Math.random() * Math.PI * 2,
         pickupDelay: 0.22,
-        life,
-        maxLife: life,
+        life: shardLife,
+        maxLife: shardLife,
         collected: false,
       });
     }
 
-    // Keep shard count bounded for silky 60fps (never evict tank XP cannons before small block slivers!)
-    while (this.shards.length > MAX_SHARDS) {
-      let dropIdx = this.shards.findIndex((s) => s.kind !== 'cannon' && s.xp <= 30);
-      if (dropIdx < 0) dropIdx = this.shards.findIndex((s) => s.kind !== 'cannon');
-      if (dropIdx < 0) dropIdx = 0;
-      this.shards.splice(dropIdx, 1);
-    }
+    this.trimExcessShards();
   }
 
   spawnTankCannonDrops(victim, totalXp) {
@@ -2094,7 +2188,6 @@ export class GameEngine {
     const total = Math.max(count, Math.round(totalXp || 120));
     const baseXp = Math.floor(total / count);
     const remXp = total - baseXp * count;
-    const life = 10.0;
 
     for (let i = 0; i < count; i++) {
       const pc = pieces[i];
@@ -2102,6 +2195,8 @@ export class GameEngine {
       const launchAng = pc.worldAng + scatter;
       const launchSpd = 175 + Math.random() * 145;
       const r = clamp(Math.max(pc.cannonLen, pc.cannonWid) * 0.36, 12, 28);
+      const xpVal = baseXp + (i < remXp ? 1 : 0);
+      const cannonLife = this.getDropLifetime(Math.max(xpVal, total * 0.22), { isCannon: true, shiny: !!victim.isBoss });
       this.shards.push({
         id: NEXT_ID++,
         kind: 'cannon',
@@ -2109,7 +2204,7 @@ export class GameEngine {
         cannonLen: pc.cannonLen,
         cannonWid: pc.cannonWid,
         accent: pc.accent,
-        ownerColor: victim.color,
+        barrelColor: victim.barrelColor || null,
         x: clamp(pc.x, r + 10, this.arenaW - r - 10),
         y: clamp(pc.y, r + 10, this.arenaH - r - 10),
         vx: Math.cos(launchAng) * launchSpd + (victim.vx || 0) * 0.32,
@@ -2117,19 +2212,20 @@ export class GameEngine {
         angle: pc.worldAng,
         vAngle: (Math.random() < 0.5 ? -1 : 1) * (4.4 + Math.random() * 5.2),
         radius: r,
-        xp: baseXp + (i < remXp ? 1 : 0),
-        color: COLORS.barrel,
+        xp: xpVal,
+        color: victim.barrelColor || COLORS.barrel,
         shiny: !!victim.isBoss,
         dim: 2,
         verts: null,
         crack: null,
         phase: Math.random() * Math.PI * 2,
         pickupDelay: 0.28,
-        life,
-        maxLife: life,
+        life: cannonLife,
+        maxLife: cannonLife,
         collected: false,
       });
     }
+    this.trimExcessShards();
   }
 
   // ==================== DAMAGE & DEATH ====================
@@ -2262,6 +2358,8 @@ export class GameEngine {
         verts.push({ x: Math.cos(a) * r * rm * 1.15, y: Math.sin(a) * r * rm * 0.82 });
       }
 
+      const xpVal = Math.max(1, Math.round(entry.xpRemaining || 1));
+      const dropLife = this.getDropLifetime(xpVal);
       this.shards.push({
         id: NEXT_ID++,
         kind: 'shard',
@@ -2273,7 +2371,7 @@ export class GameEngine {
         angle: Math.random() * Math.PI * 2,
         vAngle: (Math.random() < 0.5 ? -1 : 1) * (4.0 + Math.random() * 5.0),
         radius: r,
-        xp: Math.max(1, Math.round(entry.xpRemaining || 1)),
+        xp: xpVal,
         color: entry.color || COLORS.square,
         shiny: false,
         dim: 2,
@@ -2281,13 +2379,14 @@ export class GameEngine {
         crack: null,
         phase: Math.random() * Math.PI * 2,
         pickupDelay: 0.65,
-        life: 5.0,
-        maxLife: 5.0,
+        life: dropLife,
+        maxLife: dropLife,
         collected: false,
       });
     }
 
     tank.stomach = [];
+    this.trimExcessShards();
   }
 
   updateScavenger(tank, dt, wantsFire) {
@@ -2492,9 +2591,9 @@ export class GameEngine {
     // Update world mouse coordinates
     this.updateMouseWorld();
 
-    // 1. Maintain Polygons in fading-in separated clumps (>50% calmer refill, per-area capped!), Nest Crashers, Rare 3D/4D Shapes, Bots & Bosses
+    // 1. Maintain Polygons in fading-in separated clumps (corner square fields + denser radial middle, per-area capped!), Nest Crashers, Rare 3D/4D Shapes, Bots & Bosses
     this.polySpawnTimer += dt;
-    const polyInterval = 0.95;
+    const polyInterval = 0.85;
     if (this.polySpawnTimer >= polyInterval) {
       this.polySpawnTimer -= polyInterval;
       if (this.polygons.length < this.mode.maxPolygons) {
@@ -2877,7 +2976,7 @@ export class GameEngine {
             const collectR = nearestTank.radius + sh.radius + 8;
             if (nearestDist <= collectR) {
               this.grantXp(nearestTank, sh.xp);
-              const popCol = sh.kind === 'cannon' ? lightenHex(sh.ownerColor || sh.color, 0.45) : lightenHex(sh.color, 0.48);
+              const popCol = sh.kind === 'cannon' ? lightenHex(sh.barrelColor || sh.color || COLORS.barrel, 0.48) : lightenHex(sh.color, 0.48);
               this.spawnRingFx(sh.x, sh.y, sh.radius * 0.4, sh.radius * 1.9, popCol);
               if (nearestTank === this.player) {
                 sfx.playPickup(sh.xp >= 150 || sh.kind === 'cannon');
@@ -3151,33 +3250,36 @@ export class GameEngine {
         p.vy *= bulletDrag;
         if (Math.hypot(p.vx, p.vy) > 10) p.angle = Math.atan2(p.vy, p.vx);
       } else if (p.kind === 'gateShell') {
-        // Electric Gate launcher carrier: splits quickly into 2 (+1/pip) linked Electric Gate node bullets!
+        // Electric Gate large shell: same 2.0s split time as Stratagier, splitting into 2 (+1/pip) linked Electric Gate nodes!
         p.vx *= bulletDrag;
         p.vy *= bulletDrag;
-        if (p.age >= (p.splitDelay || 0.08) || p.life <= 0) {
+        if (Math.hypot(p.vx, p.vy) > 10) p.angle = Math.atan2(p.vy, p.vx);
+        if (p.age >= (p.splitDelay || 2.0) || p.life <= 0) {
           this.splitElectricGateShell(p);
           p.life = 0;
           p._caught = true;
           continue;
         }
       } else if (p.kind === 'gateNode') {
-        // Electric Gate node: flies 0.50s from shot -> stops -> flashes 0.42s -> zaps closest partner 2.0s -> vanishes!
-        p.shotAge = (p.shotAge || 0) + dt;
-        if (p.shotAge < (p.gateStopAt || 0.50)) {
+        // Electric Gate node: flies 0.60s -> stops & flashes until 1.00s -> makes electric fence for 2.00s (1.00s..3.00s) -> vanishes!
+        const stopAt = p.gateStopAt || 0.60;
+        const flashEnd = p.gateFlashEnd || 1.00;
+        const zapEnd = p.gateZapEnd || 3.00;
+        if (p.age < stopAt) {
           p.gateState = 'fly';
           p.vx *= bulletDrag;
           p.vy *= bulletDrag;
           if (Math.hypot(p.vx, p.vy) > 10) p.angle = Math.atan2(p.vy, p.vx);
-        } else if (p.shotAge < (p.gateFlashEnd || 0.92)) {
+        } else if (p.age < flashEnd) {
           p.gateState = 'flash';
           p.vx = 0;
           p.vy = 0;
-          p.flashProgress = (p.shotAge - (p.gateStopAt || 0.50)) / Math.max(0.01, (p.gateFlashEnd || 0.92) - (p.gateStopAt || 0.50));
-        } else if (p.shotAge < (p.gateZapEnd || 2.92)) {
+          p.flashProgress = (p.age - stopAt) / Math.max(0.01, flashEnd - stopAt);
+        } else if (p.age < zapEnd) {
           p.gateState = 'zap';
           p.vx = 0;
           p.vy = 0;
-          p.zapProgress = (p.shotAge - (p.gateFlashEnd || 0.92)) / Math.max(0.01, (p.gateZapEnd || 2.92) - (p.gateFlashEnd || 0.92));
+          p.zapProgress = (p.age - flashEnd) / Math.max(0.01, zapEnd - flashEnd);
         } else {
           this.spawnRingFx(p.x, p.y, p.radius * 0.5, p.radius * 2.1, p.accent || '#38bdf8');
           p.life = 0;
