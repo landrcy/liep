@@ -115,9 +115,11 @@ export const TANKS = {
     name: 'Artificer',
     tier: 2,
     branch: 'Artificer (Liep)',
-    desc: 'Experimental energy core — unlocks Arc Lightning, Plasma Beams, and Gravity Wells.',
+    desc: 'Experimental energy core with short-range starter lightning — upgrade Electric Range or branch into Prism & Graviton!',
+    specialStat: 'electricRange',
+    baseChainRange: 92,
     barrels: [
-      b({ shape: 'beam', length: 1.92, width: 0.86, accent: '#38bdf8', reload: 1.05, dmg: 1.05, pen: 1.12, spd: 1.18, proj: 'teslaArc', chainCount: 2 }),
+      b({ shape: 'beam', length: 1.92, width: 0.86, accent: '#38bdf8', reload: 1.05, dmg: 1.0, pen: 1.1, spd: 1.18, proj: 'teslaArc', chainCount: 2 }),
     ],
     upgrades: ['arc_coil', 'prism', 'graviton'],
   },
@@ -126,6 +128,7 @@ export const TANKS = {
     tier: 2,
     branch: 'Javelin (Liep)',
     desc: 'Tactical kinetic chassis — unlocks Railguns, Boomerangs, and Cluster Mortars.',
+    specialStat: 'railPierce',
     fovMult: 1.08,
     barrels: [
       b({ shape: 'rail', length: 2.15, width: 0.68, accent: '#f59e0b', reload: 1.24, dmg: 1.22, pen: 1.32, spd: 1.48, spread: 0.5, recoil: 1.35 }),
@@ -136,9 +139,11 @@ export const TANKS = {
     name: 'Brawler',
     tier: 2,
     branch: 'Melee (Liep)',
-    desc: 'Armored melee chassis (13/13 stats!) — Left-Click to ram-dash through shapes & rivals!',
+    desc: 'Armored melee chassis (12/12 body stats!) — Left-Click to ram-dash through shapes & rivals!',
     body: 'hexagon',
     smasher: true,
+    cap12: true,
+    specialStat: 'dashPower',
     meleeDash: { power: 540, cd: 1.7 },
     hpMult: 1.22,
     bodyDmgMult: 1.35,
@@ -334,10 +339,12 @@ export const TANKS = {
     name: 'Prism',
     tier: 3,
     branch: 'Artificer (Liep)',
-    desc: 'Channels a continuous piercing solar beam that melts polygons and tanks.',
-    fovMult: 1.12,
+    desc: 'Focused solar laser beam — stops on first hit until you upgrade Prism Pierce!',
+    specialStat: 'prismPierce',
+    beamRange: 410,
+    fovMult: 1.10,
     barrels: [
-      b({ shape: 'beam', length: 2.05, width: 0.92, accent: '#facc15', proj: 'plasmaBeam', reload: 0.22, dmg: 0.55, pen: 1.5, spd: 1.0, recoil: 0.15 }),
+      b({ shape: 'beam', length: 2.05, width: 0.88, accent: '#facc15', proj: 'plasmaBeam', reload: 0.34, dmg: 0.24, pen: 0.90, spd: 1.0, recoil: 0.12 }),
     ],
     upgrades: ['helios', 'refractor'],
   },
@@ -547,7 +554,7 @@ export const TANKS = {
     name: 'Necromancer',
     tier: 4,
     branch: 'Sniper',
-    desc: 'Touch or smash yellow Squares to recruit an army of up to 28 square drones!',
+    desc: 'Revives yellow Squares ONLY (cannot revive Triangles) into a legion of up to 28 square drones!',
     body: 'square',
     fovMult: 1.18,
     necroConvert: 'square',
@@ -556,7 +563,7 @@ export const TANKS = {
       b({ angle: 90, shape: 'drone', length: 1.42, width: 1.22, decorative: true }),
       b({ angle: -90, shape: 'drone', length: 1.42, width: 1.22, decorative: true }),
     ],
-    upgrades: ['trimancer', 'lich_lord'],
+    upgrades: ['abovemancer', 'lich_lord'],
   },
   manager: {
     name: 'Manager',
@@ -870,10 +877,12 @@ export const TANKS = {
     name: 'Helios',
     tier: 4,
     branch: 'Artificer (Liep)',
-    desc: 'Wide superheated solar plasma lance that slices clean through shields & crowds.',
-    fovMult: 1.18,
+    desc: 'Heavy solar beam lance — stops on first hit until upgraded with Prism Pierce.',
+    specialStat: 'prismPierce',
+    beamRange: 465,
+    fovMult: 1.15,
     barrels: [
-      b({ shape: 'beam', length: 2.24, width: 1.24, accent: '#facc15', proj: 'plasmaBeam', reload: 0.18, dmg: 0.88, pen: 2.2, size: 1.45, recoil: 0.25 }),
+      b({ shape: 'beam', length: 2.24, width: 1.18, accent: '#facc15', proj: 'plasmaBeam', reload: 0.31, dmg: 0.38, pen: 1.25, size: 1.32, recoil: 0.22 }),
     ],
     upgrades: ['hyperion'],
   },
@@ -881,12 +890,14 @@ export const TANKS = {
     name: 'Refractor',
     tier: 4,
     branch: 'Artificer (Liep)',
-    desc: 'Three diverging optical emitters sweeping a wide fan of focused laser beams.',
-    fovMult: 1.16,
+    desc: 'Three diverging optical laser beams — requires Prism Pierce to punch through targets.',
+    specialStat: 'prismPierce',
+    beamRange: 435,
+    fovMult: 1.14,
     barrels: [
-      b({ shape: 'beam', angle: 0, length: 2.15, width: 0.76, accent: '#38bdf8', proj: 'plasmaBeam', reload: 0.22, dmg: 0.56, pen: 1.6, size: 0.95, recoil: 0.12 }),
-      b({ shape: 'beam', angle: -24, length: 1.88, width: 0.64, accent: '#f472b6', proj: 'plasmaBeam', reload: 0.22, dmg: 0.44, pen: 1.4, size: 0.8, recoil: 0.08 }),
-      b({ shape: 'beam', angle: 24, length: 1.88, width: 0.64, accent: '#a855f7', proj: 'plasmaBeam', reload: 0.22, dmg: 0.44, pen: 1.4, size: 0.8, recoil: 0.08 }),
+      b({ shape: 'beam', angle: 0, length: 2.15, width: 0.72, accent: '#38bdf8', proj: 'plasmaBeam', reload: 0.34, dmg: 0.25, pen: 1.05, size: 0.90, recoil: 0.10 }),
+      b({ shape: 'beam', angle: -24, length: 1.88, width: 0.60, accent: '#f472b6', proj: 'plasmaBeam', reload: 0.34, dmg: 0.19, pen: 0.92, size: 0.76, recoil: 0.06 }),
+      b({ shape: 'beam', angle: 24, length: 1.88, width: 0.60, accent: '#a855f7', proj: 'plasmaBeam', reload: 0.34, dmg: 0.19, pen: 0.92, size: 0.76, recoil: 0.06 }),
     ],
     upgrades: ['hyperion'],
   },
@@ -1134,27 +1145,27 @@ export const TANKS = {
     name: 'Lich Lord',
     tier: 5,
     branch: 'Drone Apex',
-    desc: 'Converts BOTH Squares AND Triangles into an unstoppable 42-drone undead legion!',
+    desc: 'Supreme Necromancer — revives yellow Squares ONLY into a massive 44-square undead legion!',
     body: 'square',
     sizeMult: 1.12,
     fovMult: 1.26,
-    necroConvert: 'all',
-    maxDrones: 42,
+    necroConvert: 'square',
+    maxDrones: 44,
     barrels: ringBarrels(4, { shape: 'drone', length: 1.45, width: 1.18, accent: '#f59e0b', decorative: true }),
-    upgrades: ['pentamancer', 'overmind'],
+    upgrades: ['overmind'],
   },
-  trimancer: {
-    name: 'Trimancer',
+  abovemancer: {
+    name: 'Abovemancer',
     tier: 5,
     branch: 'Drone Apex',
-    desc: 'Necromancer evolution — revives red Triangles & Crashers (plus Squares) into a razor-fast 38-drone triangle armada!',
+    desc: 'Revives red Triangles & Crashers ONLY (NOT Squares!) into a fast 34-drone triangle swarm!',
     body: 'triangle',
     sizeMult: 1.14,
     fovMult: 1.28,
-    necroConvert: 'tri_sq',
-    maxDrones: 38,
+    necroConvert: 'triangle',
+    maxDrones: 34,
     barrels: ringBarrels(3, { shape: 'drone', length: 1.54, width: 1.24, decorative: true }),
-    upgrades: ['pentamancer', 'overmind'],
+    upgrades: ['ascendmancer', 'trimancer'],
   },
   foundry: {
     name: 'Foundry',
@@ -1371,14 +1382,16 @@ export const TANKS = {
     name: 'Hyperion',
     tier: 5,
     branch: 'Artificer Apex',
-    desc: 'Twin super-heated Helios solar lances flanked by sweeping refractor beams.',
+    desc: 'Twin Helios solar lances flanked by refractor beams — upgrade Prism Pierce to punch through lines!',
+    specialStat: 'prismPierce',
+    beamRange: 495,
     sizeMult: 1.12,
-    fovMult: 1.26,
+    fovMult: 1.22,
     barrels: [
-      b({ shape: 'beam', offsetY: -0.46, length: 2.38, width: 0.92, accent: '#facc15', proj: 'plasmaBeam', reload: 0.16, dmg: 0.72, pen: 2.2, size: 1.2, recoil: 0.18 }),
-      b({ shape: 'beam', offsetY: 0.46, length: 2.38, width: 0.92, accent: '#facc15', proj: 'plasmaBeam', reload: 0.16, dmg: 0.72, pen: 2.2, size: 1.2, recoil: 0.18 }),
-      b({ shape: 'beam', angle: -32, length: 1.92, width: 0.58, accent: '#38bdf8', proj: 'plasmaBeam', reload: 0.20, dmg: 0.46, pen: 1.6, size: 0.85, recoil: 0.08 }),
-      b({ shape: 'beam', angle: 32, length: 1.92, width: 0.58, accent: '#f472b6', proj: 'plasmaBeam', reload: 0.20, dmg: 0.46, pen: 1.6, size: 0.85, recoil: 0.08 }),
+      b({ shape: 'beam', offsetY: -0.46, length: 2.38, width: 0.88, accent: '#facc15', proj: 'plasmaBeam', reload: 0.30, dmg: 0.34, pen: 1.28, size: 1.12, recoil: 0.14 }),
+      b({ shape: 'beam', offsetY: 0.46, length: 2.38, width: 0.88, accent: '#facc15', proj: 'plasmaBeam', reload: 0.30, dmg: 0.34, pen: 1.28, size: 1.12, recoil: 0.14 }),
+      b({ shape: 'beam', angle: -32, length: 1.92, width: 0.54, accent: '#38bdf8', proj: 'plasmaBeam', reload: 0.34, dmg: 0.22, pen: 1.0, size: 0.80, recoil: 0.06 }),
+      b({ shape: 'beam', angle: 32, length: 1.92, width: 0.54, accent: '#f472b6', proj: 'plasmaBeam', reload: 0.34, dmg: 0.22, pen: 1.0, size: 0.80, recoil: 0.06 }),
     ],
     upgrades: ['solaris'],
   },
@@ -1436,12 +1449,43 @@ export const TANKS = {
     upgrades: ['armageddon'],
   },
 
-  // ==================== TIER 6 MYTHIC FINAL EVOLUTIONS (LEVEL 75!) ====================
+  // ==================== TIER 6 ASCENDED SPECIALIZATIONS (LEVEL 90!) ====================
+  ascendmancer: {
+    name: 'Ascendmancer',
+    tier: 6,
+    branch: 'Ascended (Lv 90)',
+    desc: 'Level 90 Octagon Necrolord — revives giant Nest Octagons & 3D Octagons into heavy armored octagonal juggernaut drones! Unlocks Allmancer at Lv 125!',
+    body: 'octagon',
+    sizeMult: 1.20,
+    hpMult: 1.38,
+    fovMult: 1.32,
+    necroConvert: 'octagon',
+    maxDrones: 20,
+    barrels: ringBarrels(4, { shape: 'drone', length: 1.56, width: 1.28, decorative: true }),
+    upgrades: ['allmancer'],
+  },
+  trimancer: {
+    name: 'Trimancer',
+    tier: 6,
+    branch: 'Ascended (Lv 90)',
+    desc: 'Level 90 Pure Triangle Sovereign — doubles down on razor Triangles & Crashers ONLY with a blistering 48-drone speed swarm!',
+    body: 'triangle',
+    sizeMult: 1.18,
+    hpMult: 1.26,
+    speedMult: 1.12,
+    fovMult: 1.32,
+    necroConvert: 'triangle',
+    maxDrones: 48,
+    barrels: ringBarrels(6, { shape: 'drone', length: 1.50, width: 0.96, decorative: true }),
+    upgrades: [],
+  },
+
+  // ==================== TIER 7 FINAL MYTHIC EVOLUTIONS (LEVEL 125!) ====================
   omni_cannon: {
     name: 'Omni-Cannon',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Bullet Storm Sovereign — 12-way perimeter nova + 3-barrel hyper-focused front cannon!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Bullet Storm Sovereign — 12-way perimeter nova + 3-barrel hyper-focused front cannon!',
     body: 'octagon',
     sizeMult: 1.22,
     hpMult: 1.40,
@@ -1455,9 +1499,9 @@ export const TANKS = {
   },
   star_piercer: {
     name: 'Star Piercer',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Rail Sniper God — quad cascading hyper-rails + deep Right-Click zoom + stealth cloak!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Rail Sniper God — quad cascading hyper-rails + deep Right-Click zoom + stealth cloak!',
     sizeMult: 1.18,
     fovMult: 1.62,
     zoomAbility: 450,
@@ -1471,9 +1515,9 @@ export const TANKS = {
   },
   overmind: {
     name: 'Overmind',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Drone Emperor — deploys armored hunter drones, armed Factory mini-tanks & Battleship swarmers!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Drone Emperor — deploys armored hunter drones, armed Factory mini-tanks & Battleship swarmers!',
     body: 'octagon',
     sizeMult: 1.24,
     hpMult: 1.48,
@@ -1487,25 +1531,26 @@ export const TANKS = {
       b({ angle: 135, shape: 'drone', length: 1.44, width: 0.72, proj: 'swarm', reload: 0.45, dmg: 0.44, pen: 0.72, spd: 1.52, size: 0.58, recoil: 0 }),
     ],
   },
-  pentamancer: {
-    name: 'Pentamancer',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Geometric Necrolord — ultimate evolution of Necromancer & Trimancer! Revives Squares, Triangles & Pentagons (52 max)!',
-    body: 'pentagon',
-    sizeMult: 1.24,
-    hpMult: 1.52,
-    fovMult: 1.34,
-    necroConvert: 'omega',
-    maxDrones: 52,
-    barrels: ringBarrels(5, { shape: 'drone', length: 1.56, width: 1.16, decorative: true }),
+  allmancer: {
+    name: 'Allmancer',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Omnipotent Necrolord (from Ascendmancer ONLY) — revives EVERYTHING: Squares, Triangles, Pentagons, Hexagons, Octagons & 3D/4D shapes (58 max)!',
+    body: 'hex_heavy',
+    sizeMult: 1.26,
+    hpMult: 1.60,
+    fovMult: 1.38,
+    necroConvert: 'everything',
+    maxDrones: 58,
+    barrels: ringBarrels(6, { shape: 'drone', length: 1.58, width: 1.14, decorative: true }),
   },
   world_breaker: {
     name: 'World Breaker',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Annihilator Sovereign — fires a planet-sized mega-cannonball backed by 4 rapid recoil-thruster stabilizers!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Annihilator Sovereign (12/12 stats!) — fires a planet-sized mega-cannonball backed by 4 rapid recoil-thruster stabilizers!',
     body: 'hex_heavy',
+    cap12: true,
     sizeMult: 1.26,
     hpMult: 1.58,
     barrels: [
@@ -1518,10 +1563,11 @@ export const TANKS = {
   },
   armageddon: {
     name: 'Armageddon',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Siege Cataclysm — fires a colossal 16-shrapnel cluster warhead flanked by twin side siege mortars!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Siege Cataclysm (12/12 stats!) — fires a colossal 16-shrapnel cluster warhead flanked by twin side siege mortars!',
     body: 'octagon',
+    cap12: true,
     sizeMult: 1.24,
     hpMult: 1.50,
     barrels: [
@@ -1532,9 +1578,9 @@ export const TANKS = {
   },
   gatling_titan: {
     name: 'Gatling Titan',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Firestorm — 8-barrel hypersonic rotary minigun + 4 perimeter auto-turrets!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Firestorm — 8-barrel hypersonic rotary minigun + 4 perimeter auto-turrets!',
     sizeMult: 1.20,
     hpMult: 1.38,
     fovMult: 1.22,
@@ -1546,18 +1592,16 @@ export const TANKS = {
   },
   comet: {
     name: 'Comet',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Hypersonic Afterburner — 8 rapid-fire machine-gun jet thrusters scream behind a reinforced rapid nose cannon!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Hypersonic Afterburner — 8 rapid-fire machine-gun jet thrusters scream behind a reinforced rapid nose cannon!',
     speedMult: 1.48,
     bodyDmgMult: 1.85,
     sizeMult: 1.16,
     barrels: [
-      // Rapid nose assault cannon + twin forward nose-gunners
       b({ angle: 0, offsetY: -0.44, length: 1.72, width: 0.40, delay: 0.0, reload: 0.46, dmg: 0.52, pen: 0.76, spd: 1.42, size: 0.56, recoil: 0.12 }),
       b({ angle: 0, offsetY: 0.44, length: 1.72, width: 0.40, delay: 0.5, reload: 0.46, dmg: 0.52, pen: 0.76, spd: 1.42, size: 0.56, recoil: 0.12 }),
       b({ angle: 0, length: 2.18, width: 0.90, delay: 0.0, reload: 0.64, dmg: 1.32, pen: 1.45, spd: 1.35, recoil: 0.35 }),
-      // 8 roaring rapid-fire machine-gun jet thrusters propelling Comet across the map!
       ...[-126, 126, -142, 142, -158, 158, -172, 172].map((a, i) => b({
         angle: a, length: 1.56 + (i >> 1) * 0.13, width: 0.42, delay: (i % 4) * 0.25,
         reload: 0.36, dmg: 0.44, pen: 0.62, spd: 1.48, size: 0.54, spread: 5, recoil: 1.45,
@@ -1566,27 +1610,25 @@ export const TANKS = {
   },
   skybreaker: {
     name: 'Skybreaker',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Valkyrie Sovereign — twin nose blasters, triple-bank 90° wing broadsides & quad jet thrusters!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Valkyrie Sovereign — twin nose blasters, triple-bank 90° wing broadsides & quad jet thrusters!',
     speedMult: 1.32,
     sizeMult: 1.18,
     hpMult: 1.36,
     barrels: [
       b({ angle: 0, offsetY: -0.38, length: 2.14, width: 0.66, delay: 0.0, reload: 0.78, dmg: 0.98, pen: 1.15, recoil: 0.30 }),
       b({ angle: 0, offsetY: 0.38, length: 2.14, width: 0.66, delay: 0.5, reload: 0.78, dmg: 0.98, pen: 1.15, recoil: 0.30 }),
-      // Triple-bank 90° wing broadsides (pure Fighter -> Valkyrie evolution!)
       ...[-0.50, 0, 0.50].map((oy, i) => b({ angle: 90, offsetY: oy, length: 1.90 - Math.abs(oy) * 0.36, width: 0.48, delay: i * 0.33, reload: 0.74, dmg: 0.78, pen: 1.02, recoil: 0.10 })),
       ...[-0.50, 0, 0.50].map((oy, i) => b({ angle: -90, offsetY: oy, length: 1.90 - Math.abs(oy) * 0.36, width: 0.48, delay: i * 0.33, reload: 0.74, dmg: 0.78, pen: 1.02, recoil: 0.10 })),
-      // Quad supersonic rear jet engines
       ...[-146, 146, -166, 166].map((a, i) => b({ angle: a, length: 1.72 + (i >> 1) * 0.16, width: 0.62, delay: (i >> 1) * 0.35, reload: 0.62, dmg: 0.56, pen: 0.72, recoil: 2.15 })),
     ],
   },
   razorstorm: {
     name: 'Razorstorm',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Boomerang Sovereign — 8-way swirling razor boomerang cyclone + twin rapid front blade launchers!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Boomerang Sovereign — 8-way swirling razor boomerang cyclone + twin rapid front blade launchers!',
     body: 'octagon',
     sizeMult: 1.20,
     hpMult: 1.42,
@@ -1598,11 +1640,12 @@ export const TANKS = {
   },
   leviathan: {
     name: 'Leviathan',
-    tier: 6,
-    branch: 'Mythic Melee',
-    desc: 'Level 75 Ultimate Melee Titan (13/13 stats) — colossal double-armored fortress, 8 orbiting wrecking shields, shockwave slams & mega Dash!',
+    tier: 7,
+    branch: 'Mythic Melee (Lv 125)',
+    desc: 'Level 125 Ultimate Melee Titan (12/12 stats) — colossal double-armored fortress, 8 orbiting wrecking shields, shockwave slams & mega Dash!',
     body: 'hex_heavy',
     smasher: true,
+    cap12: true,
     meleeDash: { power: 960, cd: 1.1 },
     sizeMult: 1.34,
     hpMult: 2.65,
@@ -1614,11 +1657,12 @@ export const TANKS = {
   },
   shredder: {
     name: 'Shredder',
-    tier: 6,
-    branch: 'Mythic Melee',
-    desc: 'Level 75 Ultimate Melee Assassin (13/13 stats) — invisible hyper-speed twin sawblade + rapid 0.65s ambush Dash + 4 orbiting blades!',
+    tier: 7,
+    branch: 'Mythic Melee (Lv 125)',
+    desc: 'Level 125 Ultimate Melee Assassin (12/12 stats) — invisible hyper-speed twin sawblade + rapid 0.65s ambush Dash + 4 orbiting blades!',
     body: 'double_star',
     smasher: true,
+    cap12: true,
     meleeDash: { power: 1250, cd: 0.65 },
     stealth: 1.9,
     sizeMult: 1.20,
@@ -1630,9 +1674,9 @@ export const TANKS = {
   },
   zeus: {
     name: 'Zeus',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Thunderlord — 8 storm coils unleashing 7-jump chain lightning + 6 orbiting arc shields!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Thunderlord — 8 storm coils unleashing 7-jump chain lightning through enemies & bullets + 6 arc shields!',
     body: 'octagon',
     sizeMult: 1.22,
     hpMult: 1.45,
@@ -1641,26 +1685,28 @@ export const TANKS = {
   },
   solaris: {
     name: 'Solaris',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Solar Core — 5 converging continuous plasma laser beams melting everything in sight!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Solar Core — 5 converging optical beams (upgrade Prism Pierce to slice through lines!)',
+    specialStat: 'prismPierce',
+    beamRange: 535,
     body: 'hex_heavy',
     sizeMult: 1.22,
     hpMult: 1.42,
-    fovMult: 1.34,
+    fovMult: 1.30,
     barrels: [
-      b({ shape: 'beam', angle: -36, length: 2.02, width: 0.58, proj: 'plasmaBeam', reload: 0.15, dmg: 0.58, pen: 2.0, size: 0.92, recoil: 0.08 }),
-      b({ shape: 'beam', angle: 36, length: 2.02, width: 0.58, proj: 'plasmaBeam', reload: 0.15, dmg: 0.58, pen: 2.0, size: 0.92, recoil: 0.08 }),
-      b({ shape: 'beam', angle: -16, length: 2.32, width: 0.76, proj: 'plasmaBeam', reload: 0.14, dmg: 0.78, pen: 2.4, size: 1.15, recoil: 0.12 }),
-      b({ shape: 'beam', angle: 16, length: 2.32, width: 0.76, proj: 'plasmaBeam', reload: 0.14, dmg: 0.78, pen: 2.4, size: 1.15, recoil: 0.12 }),
-      b({ shape: 'beam', angle: 0, length: 2.68, width: 1.12, proj: 'plasmaBeam', reload: 0.13, dmg: 1.15, pen: 3.0, size: 1.55, recoil: 0.22 }),
+      b({ shape: 'beam', angle: -36, length: 2.02, width: 0.54, proj: 'plasmaBeam', reload: 0.30, dmg: 0.25, pen: 1.15, size: 0.85, recoil: 0.06 }),
+      b({ shape: 'beam', angle: 36, length: 2.02, width: 0.54, proj: 'plasmaBeam', reload: 0.30, dmg: 0.25, pen: 1.15, size: 0.85, recoil: 0.06 }),
+      b({ shape: 'beam', angle: -16, length: 2.32, width: 0.72, proj: 'plasmaBeam', reload: 0.28, dmg: 0.34, pen: 1.35, size: 1.08, recoil: 0.10 }),
+      b({ shape: 'beam', angle: 16, length: 2.32, width: 0.72, proj: 'plasmaBeam', reload: 0.28, dmg: 0.34, pen: 1.35, size: 1.08, recoil: 0.10 }),
+      b({ shape: 'beam', angle: 0, length: 2.68, width: 1.04, proj: 'plasmaBeam', reload: 0.26, dmg: 0.48, pen: 1.65, size: 1.42, recoil: 0.18 }),
     ],
   },
   black_hole: {
     name: 'Black Hole',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Singularity Sovereign — 4 massive gravity wells + 6 orbiting debris shields warping the arena!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Singularity Sovereign — 4 massive gravity wells + 6 orbiting debris shields warping the arena!',
     body: 'octagon',
     sizeMult: 1.24,
     hpMult: 1.55,
@@ -1669,9 +1715,9 @@ export const TANKS = {
   },
   bastion_prime: {
     name: 'Bastion Prime',
-    tier: 6,
-    branch: 'Mythic Final',
-    desc: 'Level 75 Living Citadel — 8 interlocking mega fortress traps, 6 orbiting energy shields & dual roof auto-turrets!',
+    tier: 7,
+    branch: 'Mythic Final (Lv 125)',
+    desc: 'Level 125 Living Citadel — 8 interlocking mega fortress traps, 6 orbiting energy shields & dual roof auto-turrets!',
     body: 'hex_heavy',
     sizeMult: 1.24,
     hpMult: 1.72,
@@ -1833,22 +1879,24 @@ export const TANKS = {
     name: 'Void Sovereign',
     tier: 'special',
     branch: 'Bosses',
-    desc: 'Liep.io Apex Boss — obsidian star titan launching singularities, lightning arcs & twin rail beams!',
+    desc: 'Liep.io Nest Guardian Boss — obsidian star titan guarding the center Pentagon Nest with singularities & rail beams.',
     body: 'star',
     bodyColor: '#292338',
-    sizeMult: 2.25,
-    hpMult: 14.0,
-    speedMult: 0.86,
-    fovMult: 1.55,
-    orbitShields: 6,
+    sizeMult: 2.05,
+    hpMult: 9.2,
+    speedMult: 0.68,
+    fovMult: 1.38,
+    orbitShields: 4,
+    baseChainRange: 155,
+    specialStat: 'vortexPull',
     barrels: [
-      b({ angle: 0, shape: 'vortex', length: 1.82, width: 1.15, accent: '#22d3ee', proj: 'vortexOrb', vortexPull: 2.2, reload: 2.2, dmg: 2.4, pen: 4.5, spd: 0.7, size: 1.85, recoil: 0.3 }),
-      b({ angle: 180, shape: 'vortex', length: 1.82, width: 1.15, accent: '#a855f7', proj: 'vortexOrb', vortexPull: 2.2, delay: 0.5, reload: 2.2, dmg: 2.4, pen: 4.5, spd: 0.7, size: 1.85, recoil: 0.3 }),
-      b({ angle: 90, shape: 'rail', length: 2.45, width: 0.65, accent: '#22d3ee', proj: 'railSlug', reload: 1.35, dmg: 2.4, pen: 3.5, spd: 2.6, recoil: 0.2 }),
-      b({ angle: -90, shape: 'rail', length: 2.45, width: 0.65, accent: '#22d3ee', proj: 'railSlug', delay: 0.5, reload: 1.35, dmg: 2.4, pen: 3.5, spd: 2.6, recoil: 0.2 }),
+      b({ angle: 0, shape: 'vortex', length: 1.72, width: 1.05, accent: '#22d3ee', proj: 'vortexOrb', vortexPull: 1.1, reload: 4.4, dmg: 1.5, pen: 2.4, spd: 0.68, size: 1.32, recoil: 0.25 }),
+      b({ angle: 180, shape: 'vortex', length: 1.72, width: 1.05, accent: '#a855f7', proj: 'vortexOrb', vortexPull: 1.1, delay: 0.5, reload: 4.4, dmg: 1.5, pen: 2.4, spd: 0.68, size: 1.32, recoil: 0.25 }),
+      b({ angle: 90, shape: 'rail', length: 2.35, width: 0.60, accent: '#22d3ee', proj: 'railSlug', reload: 2.2, dmg: 1.45, pen: 2.2, spd: 2.3, recoil: 0.2 }),
+      b({ angle: -90, shape: 'rail', length: 2.35, width: 0.60, accent: '#22d3ee', proj: 'railSlug', delay: 0.5, reload: 2.2, dmg: 1.45, pen: 2.2, spd: 2.3, recoil: 0.2 }),
     ],
     turrets: [
-      autoTurret({ offsetR: 0, size: 0.54, reload: 0.55, dmg: 1.2, pen: 1.6, proj: 'teslaArc', range: 700 }),
+      autoTurret({ offsetR: 0, size: 0.50, reload: 1.05, dmg: 0.85, pen: 1.2, proj: 'teslaArc', range: 520 }),
     ],
   },
   admin_hypernova: {
@@ -1863,6 +1911,9 @@ export const TANKS = {
     speedMult: 1.25,
     fovMult: 1.55,
     orbitShields: 8,
+    cap12: true,
+    baseChainRange: 240,
+    specialStat: 'clusterYield',
     barrels: [
       ...ringBarrels(4, { shape: 'launcher', length: 1.95, width: 1.15, accent: '#ef4444', proj: 'clusterBomb', clusterCount: 8, reload: 0.95, dmg: 2.8, pen: 4.0, spd: 1.25, size: 1.5, stagger: true, recoil: 0.1 }),
       ...ringBarrels(4, { shape: 'vortex', length: 1.75, width: 0.95, accent: '#c084fc', proj: 'vortexOrb', vortexPull: 2.4, reload: 1.4, dmg: 2.4, pen: 4.8, spd: 0.9, size: 1.5, recoil: 0.1 }, 45),
@@ -1879,6 +1930,8 @@ export const TANKS = {
     hpMult: 4.0,
     speedMult: 1.22,
     fovMult: 1.65,
+    cap12: true,
+    specialStat: 'railPierce',
     barrels: [
       ...[-22, -11, 0, 11, 22].map((a, i) => b({
         angle: a, shape: 'rail', length: 3.05 - Math.abs(a) * 0.025, width: 0.56, accent: '#22d3ee',
@@ -1888,7 +1941,36 @@ export const TANKS = {
   },
 };
 
-// Backfill `id`, `parents`, and verify every upgrade target exists!
+const CAP12_IDS = new Set([
+  'destroyer', 'hybrid', 'annihilator', 'skimmer', 'rocketeer',
+  'obliterator', 'supernova', 'world_breaker', 'armageddon',
+  'mortar', 'cluster', 'barrage', 'cataclysm', 'dominator_destroyer',
+]);
+
+const ELECTRIC_BASE_RANGE = {
+  artificer: 92,
+  arc_coil: 108,
+  prism_fan: 116,
+  tesla: 122,
+  stormbringer: 122,
+  tempest: 138,
+  zeus: 156,
+};
+
+const THRUSTER_IDS = new Set([
+  'tri_angle', 'booster', 'fighter', 'afterburner', 'valkyrie', 'comet', 'skybreaker', 'boss_fallen_booster',
+]);
+const SNIPER_OPTICS_IDS = new Set([
+  'sniper', 'assassin', 'hunter', 'ranger', 'stalker', 'predator',
+]);
+const AUTO_TURRET_IDS = new Set([
+  'auto_3', 'auto_5', 'auto_8', 'auto_gunner',
+]);
+const HEAVY_SHELL_IDS = new Set([
+  'destroyer', 'hybrid', 'annihilator', 'skimmer', 'rocketeer', 'obliterator', 'world_breaker', 'dominator_destroyer',
+]);
+
+// Backfill `id`, `parents`, `cap12`, `baseChainRange`, `specialStat`, and verify every upgrade target exists!
 for (const [id, def] of Object.entries(TANKS)) {
   def.id = id;
   def.parents = [];
@@ -1901,6 +1983,36 @@ for (const [id, def] of Object.entries(TANKS)) {
   def.speedMult = def.speedMult ?? 1.0;
   def.hpMult = def.hpMult ?? 1.0;
   def.bodyDmgMult = def.bodyDmgMult ?? 1.0;
+
+  if (def.smasher || CAP12_IDS.has(id)) {
+    def.cap12 = true;
+  }
+  if (ELECTRIC_BASE_RANGE[id] && !def.baseChainRange) {
+    def.baseChainRange = ELECTRIC_BASE_RANGE[id];
+  }
+
+  // Auto-assign path-specific Special Stat for every tank after Tier 1
+  if (def.specialStat === undefined && id !== 'tank') {
+    const projs = new Set([
+      ...def.barrels.map((br) => br.proj),
+      ...def.turrets.map((tr) => tr.proj),
+    ]);
+    if (def.smasher) def.specialStat = 'dashPower';
+    else if (def.necroConvert) def.specialStat = 'necroCap';
+    else if (projs.has('plasmaBeam')) def.specialStat = 'prismPierce';
+    else if (projs.has('teslaArc')) def.specialStat = 'electricRange';
+    else if (projs.has('vortexOrb')) def.specialStat = 'vortexPull';
+    else if (projs.has('clusterBomb')) def.specialStat = 'clusterYield';
+    else if (projs.has('boomerang')) def.specialStat = 'bladeArc';
+    else if (projs.has('railSlug')) def.specialStat = 'railPierce';
+    else if (projs.has('trap')) def.specialStat = 'trapLife';
+    else if (def.maxDrones || projs.has('drone') || projs.has('minion') || projs.has('swarm')) def.specialStat = 'droneCap';
+    else if (THRUSTER_IDS.has(id)) def.specialStat = 'thrusterBoost';
+    else if (HEAVY_SHELL_IDS.has(id)) def.specialStat = 'shellMass';
+    else if (SNIPER_OPTICS_IDS.has(id)) def.specialStat = 'sniperZoom';
+    else if (AUTO_TURRET_IDS.has(id)) def.specialStat = 'turretLock';
+    else def.specialStat = 'bulletSpread';
+  }
 }
 
 for (const [id, def] of Object.entries(TANKS)) {
@@ -1916,16 +2028,21 @@ for (const [id, def] of Object.entries(TANKS)) {
   }
 }
 
-export const TIER_LEVELS = { 2: 15, 3: 30, 4: 45, 5: 60, 6: 75 };
+export const TIER_LEVELS = { 2: 15, 3: 30, 4: 45, 5: 60, 6: 90, 7: 125 };
 
 export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
   const def = TANKS[tankId];
   if (!def) return [];
-  const nextTier = typeof def.tier === 'number' ? def.tier + 1 : 99;
-  const reqLv = TIER_LEVELS[nextTier];
-  if (reqLv && level >= reqLv && def.upgrades.length && ignoredTier < nextTier) {
-    return def.upgrades.filter((id) => TANKS[id]);
+  const unlocked = [];
+  for (const childId of def.upgrades) {
+    const child = TANKS[childId];
+    if (!child || typeof child.tier !== 'number') continue;
+    const reqLv = TIER_LEVELS[child.tier];
+    if (reqLv && level >= reqLv && ignoredTier < child.tier) {
+      unlocked.push(childId);
+    }
   }
+  if (unlocked.length) return unlocked;
   // Classic Diep.io Ignore-to-Smasher path at Level 30!
   if (def.ignoreUpgrades) {
     for (const [lvStr, list] of Object.entries(def.ignoreUpgrades)) {
@@ -1942,6 +2059,7 @@ export const BOT_UPGRADE_CLASSES = {
   2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'javelin', 'brawler'],
   3: ['triple_shot', 'quad_tank', 'assassin', 'overseer', 'destroyer', 'tri_angle', 'smasher', 'charger', 'vanguard', 'arc_coil', 'prism', 'graviton', 'railgun', 'boomerang', 'mortar'],
   4: ['triplet', 'penta_shot', 'octo_tank', 'ranger', 'overlord', 'necromancer', 'annihilator', 'booster', 'fighter', 'spike', 'colossus', 'battering_ram', 'berserker', 'mace_knight', 'tesla', 'helios', 'singularity', 'railcannon', 'chakram', 'cluster'],
-  5: ['hyper_triplet', 'deca_shot', 'dodeca_tank', 'emperor', 'trimancer', 'lich_lord', 'obliterator', 'afterburner', 'valkyrie', 'sawblade', 'juggernaut', 'titan', 'reaper', 'dread_ram', 'tempest', 'hyperion', 'event_horizon', 'ion_lance', 'maelstrom', 'cataclysm'],
-  6: ['omni_cannon', 'star_piercer', 'overmind', 'pentamancer', 'world_breaker', 'armageddon', 'gatling_titan', 'comet', 'skybreaker', 'razorstorm', 'leviathan', 'shredder', 'zeus', 'solaris', 'black_hole', 'bastion_prime'],
+  5: ['hyper_triplet', 'deca_shot', 'dodeca_tank', 'emperor', 'abovemancer', 'lich_lord', 'obliterator', 'afterburner', 'valkyrie', 'sawblade', 'juggernaut', 'titan', 'reaper', 'dread_ram', 'tempest', 'hyperion', 'event_horizon', 'ion_lance', 'maelstrom', 'cataclysm'],
+  6: ['ascendmancer', 'trimancer'],
+  7: ['omni_cannon', 'star_piercer', 'overmind', 'allmancer', 'world_breaker', 'armageddon', 'gatling_titan', 'comet', 'skybreaker', 'razorstorm', 'leviathan', 'shredder', 'zeus', 'solaris', 'black_hole', 'bastion_prime'],
 };

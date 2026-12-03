@@ -52,6 +52,8 @@ export const COLORS = {
   necroSquare: '#fcc376',
   triDrone: '#fc7677',
   pentaDrone: '#768dfc',
+  octaDrone: '#5d6ee8',
+  octagon: '#4c5bd4',
   railGlow: '#38bdf8',
   plasmaGlow: '#facc15',
   vortexGlow: '#a855f7',
@@ -86,7 +88,29 @@ export const STAT_DEFS = [
   { key: 'bulletDmg', label: 'Bullet Damage',      color: '#f06c6c' },
   { key: 'reload',    label: 'Reload',             color: '#98f06c' },
   { key: 'moveSpd',   label: 'Movement Speed',     color: '#6cf0ec' },
+  { key: 'knockback', label: 'Bullet Knockback',   color: '#ff9c5a' },
 ];
+
+// Path-specific Special Stat upgrades (max 5 pips, costs 2 skill points per pip; auto-swaps & refunds on path change!)
+export const SPECIAL_STAT_MAX = 5;
+export const SPECIAL_STAT_COST = 2;
+export const SPECIAL_STAT_DEFS = {
+  electricRange: { key: 'electricRange', label: 'Electric Range',   color: '#67e8f9', desc: 'Expands chain-lightning jump reach & adds bonus chain hops.' },
+  prismPierce:   { key: 'prismPierce',   label: 'Prism Pierce',     color: '#facc15', desc: 'Allows laser beams to pierce through targets (+1 target per pip).' },
+  vortexPull:    { key: 'vortexPull',    label: 'Gravity Pull',     color: '#c084fc', desc: 'Boosts vortex suction force & pull radius.' },
+  railPierce:    { key: 'railPierce',    label: 'Rail Overcharge',  color: '#38bdf8', desc: 'Supercharges rail slug velocity & armor penetration.' },
+  bladeArc:      { key: 'bladeArc',      label: 'Blade Return',     color: '#fb923c', desc: 'Extends boomerang flight arc, durability & spin speed.' },
+  clusterYield:  { key: 'clusterYield',  label: 'Blast Yield',      color: '#ef4444', desc: 'Adds +1 shrapnel bomblet per pip & wider blast shockwave.' },
+  droneCap:      { key: 'droneCap',      label: 'Swarm Capacity',   color: '#768dfc', desc: 'Increases max drone/minion count & drone flight speed.' },
+  necroCap:      { key: 'necroCap',      label: 'Soul Capacity',    color: '#f59e0b', desc: 'Raises max revived geometric drone cap & drone durability.' },
+  trapLife:      { key: 'trapLife',      label: 'Fortress Spikes',  color: '#34d399', desc: 'Extends caltrop trap duration & trap HP.' },
+  sniperZoom:    { key: 'sniperZoom',    label: 'Optics Scope',     color: '#60a5fa', desc: 'Expands sniper Field of View & long-range round velocity.' },
+  thrusterBoost: { key: 'thrusterBoost', label: 'Jet Thrust',       color: '#f97316', desc: 'Amplifies rear jet recoil boost & top flight speed.' },
+  dashPower:     { key: 'dashPower',     label: 'Ram Charge',       color: '#a78bfa', desc: 'Boosts Melee Dash lunge power & cuts Dash cooldown.' },
+  turretLock:    { key: 'turretLock',    label: 'Auto-Aim Optics',  color: '#94a3b8', desc: 'Extends auto-turret lock range & fire cadence.' },
+  bulletSpread:  { key: 'bulletSpread',  label: 'Focus Stream',     color: '#5ad8ff', desc: 'Tightens bullet spread & increases bullet stability.' },
+  shellMass:     { key: 'shellMass',     label: 'Heavy Caliber',    color: '#f87171', desc: 'Increases mega-shell size, impact damage & knockback.' },
+};
 
 export const GAME_MODES = {
   ffa: {
@@ -140,7 +164,7 @@ export const GAME_MODES = {
   sandbox: {
     id: 'sandbox',
     label: 'Sandbox',
-    desc: 'Open testing grounds — press K to level up, L for the Admin Panel, and test every Tier 1–6 tank.',
+    desc: 'Open testing grounds — press K to level up, L for the Admin Panel, and test every Tier 1–Final tank.',
     arenaW: 6400,
     arenaH: 6400,
     botCount: 0,
@@ -156,6 +180,7 @@ export const POLYGON_DEFS = {
   triangle:       { sides: 3, radius: 20, hp: 34,   bodyDmg: 10, xp: 30,    color: COLORS.triangle,      spin: 0.45 },
   pentagon:       { sides: 5, radius: 30, hp: 115,  bodyDmg: 14, xp: 145,   color: COLORS.pentagon,      spin: 0.25 },
   hexagon:        { sides: 6, radius: 46, hp: 480,  bodyDmg: 18, xp: 620,   color: COLORS.hexagon,       spin: 0.16 },
+  octagon:        { sides: 8, radius: 56, hp: 920,  bodyDmg: 20, xp: 1250,  color: COLORS.octagon,       spin: 0.12 },
   alpha_pentagon: { sides: 5, radius: 92, hp: 2800, bodyDmg: 24, xp: 3200,  color: COLORS.alphaPentagon, spin: 0.08 },
   green_square:   { sides: 4, radius: 19, hp: 140,  bodyDmg: 10, xp: 1200,  color: COLORS.shinyGreen,    spin: 0.65, shiny: true },
   green_triangle: { sides: 3, radius: 22, hp: 300,  bodyDmg: 12, xp: 2600,  color: COLORS.shinyGreen,    spin: 0.70, shiny: true },
@@ -170,8 +195,10 @@ export const POLYGON_DEFS = {
   tesseract4d:    { sides: 4, radius: 86, hp: 6200, bodyDmg: 32, xp: 45000, color: '#582aa3', spin: 0.36, dim: 4, mesh: 'tesseract', label: '4D Tesseract' },
 };
 
-// Level 1 -> 75 XP progression (T2 Lv15, T3 Lv30, T4 Lv45, T5 Apex Lv60, T6 Mythic Lv75!)
-export const MAX_LEVEL = 75;
+// Level 1 -> 125 XP progression (T2 Lv15, T3 Lv30, T4 Lv45, T5 Apex Lv60, T6 Lv90, FINAL Lv125!)
+// Skill Point pips stop strictly at Level 80 (SKILL_CAP_LEVEL = 80)!
+export const MAX_LEVEL = 125;
+export const SKILL_CAP_LEVEL = 80;
 export const LEVEL_XP = (() => {
   const arr = [0, 0]; // index = level (1-based)
   let total = 0;
@@ -184,11 +211,12 @@ export const LEVEL_XP = (() => {
     } else if (lvl <= 45) {
       step = Math.round(680 + (lvl - 30) * 52 + Math.pow(lvl - 30, 1.72) * 3.1);
     } else if (lvl <= 60) {
-      // Lv 46 -> 60 Apex climb
-      step = Math.round(1580 + (lvl - 45) * 90 + Math.pow(lvl - 45, 1.55) * 5.2);
+      step = Math.round(1580 + (lvl - 45) * 86 + Math.pow(lvl - 45, 1.50) * 4.8);
+    } else if (lvl <= 80) {
+      step = Math.round(2850 + (lvl - 60) * 115 + Math.pow(lvl - 60, 1.40) * 5.2);
     } else {
-      // Lv 61 -> 75 Mythic Final Tier climb
-      step = Math.round(3100 + (lvl - 60) * 135 + Math.pow(lvl - 60, 1.45) * 6.5);
+      // Lv 81 -> 125 prestige climb to Final Mythic Tier (no extra skill pips after Lv 80!)
+      step = Math.round(4800 + (lvl - 80) * 140 + Math.pow(lvl - 80, 1.32) * 4.5);
     }
     total += step;
     arr.push(total);
@@ -196,10 +224,10 @@ export const LEVEL_XP = (() => {
   return arr;
 })();
 
-// Expanded Skill Point Schedule for 10/10 stat bars (13/13 Melee):
-// +1 pt every level from 2..45 (44 pts at Lv 45), then +1 every 2 levels from 47..75 (59 pts at Lv 75!)
+// Skill Point Schedule: +1 pt every level 2..45 (44 pts), +1 every 2 levels 46..80 (61 pts total).
+// ZERO additional skill pips granted after Level 80!
 export function skillPointsForLevel(level) {
-  const lv = Math.max(1, Math.min(MAX_LEVEL, level));
+  const lv = Math.max(1, Math.min(SKILL_CAP_LEVEL, level));
   if (lv <= 45) return lv - 1;
   return 44 + Math.floor((lv - 45) / 2);
 }

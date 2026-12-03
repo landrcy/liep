@@ -610,38 +610,69 @@ body.theme-dark {
   max-width: 100%;
 }
 
-/* Bottom-Left: 8 Classic Diep.io Stat Upgrade Bars (10/10 normal, 13/13 Melee, 15/15 Overclock) */
+/* Bottom-Left: 9 Stat Upgrade Bars (8/12 cap) + Glowing Class Special Upgrade Bar [0] (5 pips, 2 pts each) */
 .stat-panel {
   position: absolute;
   bottom: 14px;
   left: 14px;
-  width: 268px;
+  width: 278px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3.5px;
 }
 
 .stat-points {
   align-self: flex-end;
-  font-size: 18px;
+  font-size: 16.5px;
   margin-right: 4px;
 }
 
 .stat-bars {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3.5px;
 }
 
 .stat-row {
   position: relative;
-  height: 21px;
-  border-radius: 11px;
+  height: 20px;
+  border-radius: 10px;
   background: rgba(42, 46, 54, 0.78);
-  border: 2.5px solid #3c3c3c;
+  border: 2.4px solid #3c3c3c;
   display: flex;
   align-items: center;
   overflow: hidden;
+}
+
+.stat-row--special {
+  margin-top: 3px;
+  height: 22px;
+  border-color: var(--sc, #ffe869);
+  background: rgba(24, 29, 42, 0.90);
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.stat-row--special .stat-segs {
+  inset: 0 52px 0 0;
+}
+
+.stat-row--special .stat-label {
+  padding-right: 48px;
+  color: #fffef0;
+}
+
+.stat-cost-tag {
+  position: absolute;
+  right: 28px;
+  z-index: 2;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #ffe869;
+  background: rgba(18, 22, 32, 0.84);
+  border-radius: 4px;
+  padding: 1px 4px;
+  pointer-events: none;
 }
 
 .stat-segs {
@@ -673,10 +704,10 @@ body.theme-dark {
   flex: 1;
   text-align: center;
   padding-right: 22px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #ffffff;
-  -webkit-text-stroke: 2.2px #2e2e2e;
+  -webkit-text-stroke: 2.1px #2e2e2e;
   paint-order: stroke fill;
   pointer-events: none;
 }

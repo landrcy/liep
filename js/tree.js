@@ -1,10 +1,11 @@
 // Interactive Diep.io-Style Branching Visual Upgrade Tree (Y Modal)
-// True hierarchical node-and-edge graph across Tiers 1 -> 6 (Lv 1..75),
+// True hierarchical node-and-edge graph across Tiers 1 -> 7 (Lv 1..125 Final Mythic),
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js';
-import { renderTankPreview } from './renderer.js';
+import { SPECIAL_STAT_DEFS } from './config.js?v=6';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=6';
+import { renderTankPreview } from './renderer.js?v=6';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -45,20 +46,22 @@ const TIER_META = [
   { tier: 3, title: 'TIER 3', sub: 'LV 30' },
   { tier: 4, title: 'TIER 4', sub: 'LV 45' },
   { tier: 5, title: 'TIER 5', sub: 'LV 60 APEX' },
-  { tier: 6, title: 'TIER 6', sub: 'LV 75 MYTHIC' },
+  { tier: 6, title: 'TIER 6', sub: 'LV 90' },
+  { tier: 7, title: 'FINAL',  sub: 'LV 125 MYTHIC' },
 ];
 
+const MAX_TIER = 7;
 const NODE_W = 112;
 const NODE_H = 82;
-const COL_STEP = 216;
-const PAD_X = 96;
+const COL_STEP = 196;
+const PAD_X = 88;
 const PAD_TOP = 54;
 const ROW_STEP = 90;
 const BRANCH_GAP = 42;
 
-// Concentric ring radii for 360° Radial Tree mode (guaranteed 0 overlaps across all 123 tanks!)
-const RADIAL_R = [0, 0, 260, 580, 1120, 1420, 1680];
-const RADIAL_PAD = 150;
+// Concentric ring radii for 360° Radial Tree mode (guaranteed 0 overlaps across all 125+ tanks!)
+const RADIAL_R = [0, 0, 270, 610, 1220, 1520, 1770, 2020];
+const RADIAL_PAD = 155;
 
 export class ClassTreeView {
   constructor(engine, ui) {
@@ -154,7 +157,7 @@ export class ClassTreeView {
     this.el.tierRuler.innerHTML = '';
     this.rulerItems = TIER_META.map((tm) => {
       const el = document.createElement('div');
-      el.className = `tree-ruler-col${tm.tier === 6 ? ' is-mythic' : tm.tier === 5 ? ' is-apex' : ''}`;
+      el.className = `tree-ruler-col${tm.tier === 7 ? ' is-mythic' : (tm.tier === 5 || tm.tier === 6) ? ' is-apex' : ''}`;
       el.innerHTML = `<span>${tm.title}</span><small>${tm.sub}</small>`;
       this.el.tierRuler.appendChild(el);
       return { el, stageX: PAD_X + (tm.tier - 1) * COL_STEP };
@@ -446,7 +449,7 @@ export class ClassTreeView {
     place('tank');
 
     // Enforce strict per-column non-overlap safety pass
-    for (let t = 1; t <= 6; t++) {
+    for (let t = 1; t <= MAX_TIER; t++) {
       const col = Array.from(pos.entries())
         .filter(([, p]) => p.tier === t)
         .sort((a, b) => a[1].y - b[1].y);
@@ -476,7 +479,7 @@ export class ClassTreeView {
 
     let maxY = 0;
     for (const p of pos.values()) maxY = Math.max(maxY, p.y);
-    const width = PAD_X * 2 + 5 * COL_STEP;
+    const width = PAD_X * 2 + (MAX_TIER - 1) * COL_STEP;
     const height = Math.max(460, maxY + NODE_H * 0.5 + 48);
 
     return { pos, edges, branchBands, width, height, mode: 'linear' };
@@ -485,7 +488,7 @@ export class ClassTreeView {
   // ==================== LAYOUT 2: 360° DIEP.IO RADIAL TREE ====================
   computeRadialLayout() {
     const { branchOf, primaryChildren, edges } = this.buildSpanningGraph('all');
-    const maxR = RADIAL_R[6];
+    const maxR = RADIAL_R[MAX_TIER];
     const size = (maxR + RADIAL_PAD) * 2;
     const cx = size * 0.5;
     const cy = size * 0.5;
@@ -532,16 +535,16 @@ export class ClassTreeView {
     };
     assignAngles('tank');
 
-    // Angular non-overlap pass per ring (guarantees 0 overlapping nodes across all 123 tanks!)
+    // Angular non-overlap pass per ring (guarantees 0 overlapping nodes across all 125+ tanks!)
     const pos = new Map();
     pos.set('tank', { x: cx, y: cy, tier: 1, angle: 0, branchRoot: 'tank' });
 
-    for (let t = 2; t <= 6; t++) {
+    for (let t = 2; t <= MAX_TIER; t++) {
       const r = RADIAL_R[t];
       const ringIds = Array.from(angleMap.keys())
         .filter((id) => TANKS[id]?.tier === t)
         .sort((a, b) => angleMap.get(a) - angleMap.get(b));
-      const minStep = (NODE_W + 22) / r;
+      const minStep = (Math.hypot(NODE_W, NODE_H) + 8) / r;
       const angles = ringIds.map((id) => angleMap.get(id));
 
       // 80-pass circular relaxation guarantees strictly 0 overlapping cards on every ring!
@@ -609,10 +612,10 @@ export class ClassTreeView {
 
     // 1. Background Guides (Vertical Tier Columns + Branch Zones in Linear, Concentric Tier Rings in Radial)
     if (!isRadial) {
-      // Subtle vertical Tier guide bands (Tier 5 gold tint, Tier 6 violet tint)
+      // Subtle vertical Tier guide bands (Tier 5/6 gold tint, Tier 7 Final violet tint)
       for (const tm of TIER_META) {
         const guide = document.createElement('div');
-        guide.className = `tree-col-guide${tm.tier === 6 ? ' is-mythic' : tm.tier === 5 ? ' is-apex' : ''}`;
+        guide.className = `tree-col-guide${tm.tier === 7 ? ' is-mythic' : (tm.tier === 5 || tm.tier === 6) ? ' is-apex' : ''}`;
         guide.style.left = `${PAD_X + (tm.tier - 1) * COL_STEP}px`;
         guide.style.height = `${height}px`;
         stage.appendChild(guide);
@@ -643,20 +646,20 @@ export class ClassTreeView {
     // Radial concentric Tier rings + sector labels
     if (isRadial) {
       const { cx, cy } = layout;
-      for (let t = 2; t <= 6; t++) {
+      for (let t = 2; t <= MAX_TIER; t++) {
         const r = RADIAL_R[t];
         const ring = document.createElementNS(svgNS, 'circle');
         ring.setAttribute('cx', String(cx));
         ring.setAttribute('cy', String(cy));
         ring.setAttribute('r', String(r));
-        ring.setAttribute('class', `tree-radial-ring${t === 6 ? ' is-mythic' : t === 5 ? ' is-apex' : ''}`);
+        ring.setAttribute('class', `tree-radial-ring${t === 7 ? ' is-mythic' : (t === 5 || t === 6) ? ' is-apex' : ''}`);
         svg.appendChild(ring);
 
         const lbl = document.createElementNS(svgNS, 'text');
         lbl.setAttribute('x', String(cx));
         lbl.setAttribute('y', String(cy - r - 18));
         lbl.setAttribute('text-anchor', 'middle');
-        lbl.setAttribute('class', `tree-radial-label${t === 6 ? ' is-mythic' : t === 5 ? ' is-apex' : ''}`);
+        lbl.setAttribute('class', `tree-radial-label${t === 7 ? ' is-mythic' : (t === 5 || t === 6) ? ' is-apex' : ''}`);
         lbl.textContent = `${TIER_META[t - 1].title} · ${TIER_META[t - 1].sub}`;
         svg.appendChild(lbl);
       }
@@ -739,7 +742,7 @@ export class ClassTreeView {
       const col = BRANCH_COLORS[p.branchRoot] || '#00b2e1';
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `tree-node${id === 'tank' ? ' is-root' : ''}${id === currentId ? ' is-current' : ''}${def.tier === 6 ? ' is-mythic' : def.tier === 5 ? ' is-apex' : ''}`;
+      btn.className = `tree-node${id === 'tank' ? ' is-root' : ''}${id === currentId ? ' is-current' : ''}${def.tier === 7 ? ' is-mythic' : (def.tier === 5 || def.tier === 6) ? ' is-apex' : ''}`;
       btn.dataset.tankId = id;
       btn.style.left = `${p.x}px`;
       btn.style.top = `${p.y}px`;
@@ -761,9 +764,14 @@ export class ClassTreeView {
         tag.className = 'tree-node-badge is-you';
         tag.textContent = 'YOU';
         btn.appendChild(tag);
-      } else if (def.tier === 6) {
+      } else if (def.tier === 7) {
         const tag = document.createElement('span');
         tag.className = 'tree-node-badge is-mythic';
+        tag.textContent = 'FINAL';
+        btn.appendChild(tag);
+      } else if (def.tier === 6) {
+        const tag = document.createElement('span');
+        tag.className = 'tree-node-badge is-apex';
         tag.textContent = 'T6';
         btn.appendChild(tag);
       } else if (def.tier === 5) {
@@ -968,6 +976,9 @@ export class ClassTreeView {
     const reqLv = typeof def.tier === 'number' ? (TIER_LEVELS[def.tier] || 1) : 'Special';
     const chain = def.tier === 'special' ? [def.name] : this.findSamplePathTo(tankId).map((id) => TANKS[id]?.name || id);
     const nexts = (def.upgrades || []).map((id) => TANKS[id]?.name).filter(Boolean);
+    const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
+    const spPill = spDef ? `<span class="tree-insp-pill" style="border-color:${spDef.color};color:${spDef.color}">★ ${spDef.label}</span>` : '';
+    const capPill = (def.smasher || def.cap12) ? '<span class="tree-insp-pill">Cap 12</span>' : '';
 
     insp.innerHTML = '';
     const cv = document.createElement('canvas');
@@ -981,7 +992,8 @@ export class ClassTreeView {
 
     const top = document.createElement('div');
     top.className = 'tree-insp-top';
-    top.innerHTML = `<strong>${def.name}</strong><span class="tree-insp-pill">${typeof def.tier === 'number' ? `Tier ${def.tier} · Lv ${reqLv}` : def.branch}</span><span class="tree-insp-chain">${chain.join(' → ')}</span>`;
+    const tierLabel = def.tier === 7 ? 'Final · Lv 125' : typeof def.tier === 'number' ? `Tier ${def.tier} · Lv ${reqLv}` : def.branch;
+    top.innerHTML = `<strong>${def.name}</strong><span class="tree-insp-pill">${tierLabel}</span>${spPill}${capPill}<span class="tree-insp-chain">${chain.join(' → ')}</span>`;
 
     const desc = document.createElement('div');
     desc.className = 'tree-insp-desc';

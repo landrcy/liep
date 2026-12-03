@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex } from './config.js';
-import { TANKS } from './tanks.js';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex } from './config.js?v=6';
+import { TANKS } from './tanks.js?v=6';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -918,7 +918,7 @@ export class ArenaRenderer {
 
       if (p.kind === 'vortexOrb') {
         // Pure Diep-native Gravity Well: flat translucent pull zone + rotating dashed ring + Smasher-style hex collar
-        const pullR = p.radius * 4.4;
+        const pullR = p.radius * 4.8 * (p.vortexRadiusMult || 1);
         ctx.save();
         ctx.fillStyle = pCol;
         ctx.globalAlpha = (p.alpha ?? 1) * 0.08;
@@ -1061,7 +1061,7 @@ export class ArenaRenderer {
         ctx.fill();
         ctx.stroke();
       } else if (p.kind === 'triDrone') {
-        // Aboveseer / Ascendant revived Triangle drone (sharp Diep triangle + inner chevron badge)
+        // Abovemancer / Trimancer / Allmancer revived Triangle drone
         ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
         drawRegularPoly(ctx, p.x, p.y, p.radius * 1.32, 3, p.angle);
@@ -1071,7 +1071,7 @@ export class ArenaRenderer {
         drawRegularPoly(ctx, p.x, p.y, p.radius * 0.56, 3, p.angle);
         ctx.fill();
       } else if (p.kind === 'pentaDrone') {
-        // Ascendant / Overmind revived heavy Pentagon drone
+        // Allmancer revived heavy Pentagon drone
         ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
         ctx.lineWidth = 3;
@@ -1081,6 +1081,18 @@ export class ArenaRenderer {
         ctx.fillStyle = darkenHex(pCol, 0.24);
         drawRegularPoly(ctx, p.x, p.y, p.radius * 0.52, 5, p.angle);
         ctx.fill();
+      } else if (p.kind === 'octaDrone') {
+        // Ascendmancer / Allmancer heavy armored 8-sided Octagon drone!
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 3.2;
+        drawRegularPoly(ctx, p.x, p.y, p.radius * 1.16, 8, p.angle);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = darkenHex(pCol, 0.26);
+        drawRegularPoly(ctx, p.x, p.y, p.radius * 0.58, 8, p.angle + Math.PI / 8);
+        ctx.fill();
+        ctx.stroke();
       } else if (p.kind === 'minion') {
         ctx.save();
         ctx.translate(p.x, p.y);

@@ -1,8 +1,8 @@
 // L-Key Interactive Admin Panel — Instant 92+ Class Switcher, God/Overclock Powers, Entity Spawner & Live Physics
 
-import { TANKS, ALL_TANK_LIST } from './tanks.js';
-import { renderTankPreview } from './renderer.js';
-import { sfx } from './audio.js';
+import { TANKS, ALL_TANK_LIST } from './tanks.js?v=6';
+import { renderTankPreview } from './renderer.js?v=6';
+import { sfx } from './audio.js?v=6';
 
 export class AdminPanel {
   constructor(engine, ui) {
@@ -54,8 +54,8 @@ export class AdminPanel {
     };
 
     this.classButtons = new Map();
+    this.gridRendered = false;
     this.bindEvents();
-    this.renderClassGrid();
     this.syncFromEngine();
   }
 
@@ -66,6 +66,10 @@ export class AdminPanel {
     this.el.panel.hidden = !next;
     this.ui.syncQuickChips();
     if (next) {
+      if (!this.gridRendered) {
+        this.renderClassGrid();
+        this.gridRendered = true;
+      }
       this.syncFromEngine();
     }
   }
@@ -187,7 +191,7 @@ export class AdminPanel {
   }
 
   runAction(act) {
-    const needPlayer = ['lvl15', 'lvl30', 'lvl45', 'lvl60', 'lvl75', 'addXp', 'maxStats10', 'maxStats15', 'resetStats', 'heal', 'tpCenter', 'tpCursor'];
+    const needPlayer = ['lvl15', 'lvl30', 'lvl45', 'lvl60', 'lvl90', 'lvl125', 'addXp', 'maxStats8', 'maxStats15', 'resetStats', 'heal', 'tpCenter', 'tpCursor'];
     if (needPlayer.includes(act)) {
       this.ui.ensurePlayingForAdmin();
     }
@@ -211,9 +215,14 @@ export class AdminPanel {
         this.ui.pushToast('ADMIN: Level 60 Apex Unlocked!', 'is-apex');
         this.syncFromEngine();
         break;
-      case 'lvl75':
-        this.engine.setPlayerLevel(75);
-        this.ui.pushToast('ADMIN: Level 75 MYTHIC Final Tier Unlocked!', 'is-apex');
+      case 'lvl90':
+        this.engine.setPlayerLevel(90);
+        this.ui.pushToast('ADMIN: Level 90 Ascended Tier Reached!', 'is-apex');
+        this.syncFromEngine();
+        break;
+      case 'lvl125':
+        this.engine.setPlayerLevel(125);
+        this.ui.pushToast('ADMIN: Level 125 FINAL MYTHIC Tier Unlocked!', 'is-apex');
         this.syncFromEngine();
         break;
       case 'addXp':
@@ -221,9 +230,9 @@ export class AdminPanel {
         this.ui.pushToast('+50,000 XP granted!');
         this.syncFromEngine();
         break;
-      case 'maxStats10':
-        this.engine.maxPlayerStats(10);
-        this.ui.pushToast('All stats maxed to 10 (13 for Melee)!');
+      case 'maxStats8':
+        this.engine.maxPlayerStats(8);
+        this.ui.pushToast('All stats maxed to 8 (12 for Destroyer/Melee) + Special 5!');
         break;
       case 'maxStats15':
         this.engine.admin.overclock = true;
@@ -327,8 +336,10 @@ export class AdminPanel {
       tierEl.className = 'adm-tank-tier';
       tierEl.textContent = def.tier === 'special'
         ? (def.isBoss ? 'BOSS' : 'OP')
+        : def.tier === 7
+        ? 'FINAL 125'
         : def.tier === 6
-        ? 'T6 MYTHIC'
+        ? 'T6 LV 90'
         : def.tier === 5
         ? 'T5 APEX'
         : `TIER ${def.tier}`;

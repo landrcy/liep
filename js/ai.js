@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=6';
 
 export const BOT_SKILL_TIERS = {
   none: {
@@ -135,18 +135,18 @@ export const BOT_MINDSETS = {
   dumb:       { id: 'dumb',       label: 'Dumb' },
 };
 
-// 15 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Trimancer + Artificer + Javelin -> Tier 6 Mythic!
+// 15 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Abovemancer/Ascendmancer/Allmancer + Artificer + Javelin -> Final Mythic (Lv 125)!
 const PATH_ARCHETYPES = [
   {
     name: 'Bullet Storm',
     mindsets: ['farmer', 'aggressive', 'greedy'],
-    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
     steps: [['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'], ['hyper_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank'], ['omni_cannon', 'gatling_titan', 'zeus']],
   },
   {
     name: 'Sniper Assassin',
     mindsets: ['aggressive', 'greedy'],
-    build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
+    build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'knockback', 'maxHp', 'regen'],
     steps: [['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'], ['rail_ranger', 'phantom', 'apex_predator'], ['star_piercer']],
   },
   {
@@ -156,10 +156,10 @@ const PATH_ARCHETYPES = [
     steps: [['sniper'], ['overseer'], ['overlord', 'manager', 'factory', 'battleship'], ['emperor', 'foundry', 'dreadnought'], ['overmind']],
   },
   {
-    name: 'Trimancer Legion',
+    name: 'Allmancer Legion',
     mindsets: ['aggressive', 'greedy', 'farmer'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['necromancer'], ['trimancer', 'lich_lord'], ['pentamancer', 'overmind']],
+    steps: [['sniper'], ['overseer'], ['necromancer'], ['abovemancer', 'lich_lord'], ['ascendmancer', 'trimancer'], ['allmancer', 'overmind']],
   },
   {
     name: 'Trapper Fortress',
@@ -170,7 +170,7 @@ const PATH_ARCHETYPES = [
   {
     name: 'Heavy Destroyer',
     mindsets: ['aggressive', 'greedy'],
-    build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'reload', 'moveSpd', 'maxHp', 'regen'],
+    build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'knockback', 'reload', 'moveSpd', 'maxHp', 'regen'],
     steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'minigun'], ['world_breaker', 'armageddon', 'gatling_titan']],
   },
   {
@@ -194,13 +194,13 @@ const PATH_ARCHETYPES = [
   {
     name: 'Auto Turret Cruiser',
     mindsets: ['farmer', 'dumb'],
-    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'maxHp', 'moveSpd', 'regen'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'maxHp', 'moveSpd', 'knockback', 'regen'],
     steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank'], ['gatling_titan', 'omni_cannon']],
   },
   {
     name: 'Artificer Arc Tesla',
     mindsets: ['aggressive', 'farmer', 'greedy'],
-    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
     steps: [['artificer'], ['arc_coil'], ['tesla', 'stormbringer'], ['tempest'], ['zeus']],
   },
   {
@@ -218,13 +218,13 @@ const PATH_ARCHETYPES = [
   {
     name: 'Javelin Railgun',
     mindsets: ['aggressive', 'greedy'],
-    build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
+    build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'knockback', 'reload', 'moveSpd', 'maxHp', 'regen'],
     steps: [['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['star_piercer']],
   },
   {
     name: 'Javelin Boomerang & Mortar',
     mindsets: ['farmer', 'aggressive', 'greedy', 'dumb'],
-    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
     steps: [['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon']],
   },
 ];
@@ -323,9 +323,14 @@ export function initBotBrain(tank, forceSkill = null, forceMindset = null) {
 function chooseUpgradeFromPath(tank, avail) {
   const ai = tank.ai;
   const def = TANKS[tank.classId];
-  const nextTierIdx = typeof def?.tier === 'number' ? def.tier - 1 : 0; // tier 1->idx 0 (T2), tier 2->idx 1 (T3)...
+  const nextTierIdx = typeof def?.tier === 'number' ? def.tier - 1 : 0;
   const preferred = ai.steps[nextTierIdx] || [];
-  const matches = avail.filter((id) => preferred.includes(id));
+  let matches = avail.filter((id) => preferred.includes(id));
+  if (!matches.length) {
+    // Also match across all archetype target steps (handles T5 -> T7 Final jumps cleanly!)
+    const allPreferred = new Set(ai.steps.flat());
+    matches = avail.filter((id) => allPreferred.has(id));
+  }
   if (matches.length) {
     return matches[Math.floor(Math.random() * matches.length)];
   }
@@ -348,7 +353,20 @@ export function updateBotAI(tank, engine, dt) {
       const maxBatch = sk.id === 'none' ? 1 : sk.id === 'low' ? 2 : 6;
       while (tank.skillPoints > 0 && spentCount < maxBatch) {
         let spent = false;
-        // High/Expert/God interleave stats evenly up to cap 5-7 instead of dumping 7 into one stat blindly
+
+        // Smart bots also invest 2-pt pips into their class Special Stat (Prism Pierce, Electric Range, etc.)!
+        const wantSpecial = tank.specialKey
+          && tank.skillPoints >= 2
+          && (tank.specialLevel || 0) < (sk.id === 'god' || sk.id === 'expert' ? 4 : sk.id === 'high' ? 3 : 2)
+          && (sk.id !== 'none' && mindset !== 'dumb')
+          && Math.random() < (tank.specialKey === 'prismPierce' || tank.specialKey === 'electricRange' ? 0.38 : 0.22);
+        if (wantSpecial && engine.spendSpecialPoint(tank)) {
+          spent = true;
+          spentCount++;
+          continue;
+        }
+
+        // High/Expert/God interleave stats evenly up to cap instead of dumping blindly into one stat
         if (sk.id === 'high' || sk.id === 'expert' || sk.id === 'god') {
           let bestKey = null;
           let bestScore = -Infinity;
@@ -357,7 +375,7 @@ export function updateBotAI(tank, engine, dt) {
             const val = tank.stats[key] || 0;
             const cap = engine.getStatCap(tank);
             if (val >= cap) continue;
-            if (def.smasher && ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload'].includes(key)) continue;
+            if (def.smasher && ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback'].includes(key)) continue;
             const priorityScore = (ai.build.length - i) * 1.4 - val * 1.15;
             if (priorityScore > bestScore) {
               bestScore = priorityScore;
@@ -466,19 +484,28 @@ export function updateBotAI(tank, engine, dt) {
     ai.aimOffsetTimer = (sk.id === 'god' || sk.id === 'expert') ? 0.16 : 0.38 + Math.random() * 0.4;
   }
 
-  const vision = tank.isBoss ? 920 : 620 * def.fovMult * sk.visionMult;
+  const vision = tank.isBoss ? 780 : 620 * def.fovMult * sk.visionMult;
   const vision2 = vision * vision;
+
+  // Bosses patrol the central Pentagon Nest and do NOT roam to outer spawn zones to farm newbies!
+  const mapMinDim = Math.min(engine.arenaW, engine.arenaH);
+  const bossMaxR = mapMinDim * 0.32;
+  const bossDistCenter = Math.hypot(tank.x - engine.arenaW * 0.5, tank.y - engine.arenaH * 0.5);
+  const bossOutOfTerritory = tank.isBoss && bossDistCenter > bossMaxR;
 
   // 2. Scan for enemy tanks (scored according to mindset & skill tier!)
   let bestEnemy = null;
   let bestEnemyScore = -Infinity;
-  const provokedId = (engine.simTime - tank.lastDamageAt < 4.5) ? tank.lastAttackerId : null;
+  const provokedId = (engine.simTime - tank.lastDamageAt < 5.0) ? tank.lastAttackerId : null;
 
   for (const other of engine.tanks) {
     if (!other.alive || other === tank) continue;
     if (tank.team && other.team && tank.team === other.team) continue;
     if (other.stealthAlpha < 0.22) continue;
-    if (tank.isBoss && !other.isBoss && other.level < 12 && tank.lastAttackerId !== other.id) continue;
+    // Bosses spare players under Level 20 unless directly provoked!
+    if (tank.isBoss && !other.isBoss && other.level < 20 && provokedId !== other.id) continue;
+    // When boss is outside its Nest territory, only retaliate against active provokers
+    if (bossOutOfTerritory && provokedId !== other.id) continue;
 
     const dx = other.x - tank.x;
     const dy = other.y - tank.y;
@@ -521,11 +548,11 @@ export function updateBotAI(tank, engine, dt) {
   let bestPoly = null;
   let bestPolyScore = -Infinity;
 
-  const needPoly = !bestEnemy
+  const needPoly = !tank.isBoss && (!bestEnemy
     || (mindset === 'farmer' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 310)
     || (mindset === 'greedy' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 330)
     || (mindset === 'dumb' && ai.distractTimer > 0)
-    || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 460;
+    || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 460);
 
   if (needPoly) {
     for (const poly of engine.polygons) {
@@ -535,7 +562,7 @@ export function updateBotAI(tank, engine, dt) {
       if (d2 > polyScan2) continue;
 
       if ((poly.type === 'alpha_pentagon' || poly.dim >= 3) && tank.level < (mindset === 'greedy' ? 12 : 22) && mindset !== 'dumb') continue;
-      if (poly.type === 'hexagon' && tank.level < (mindset === 'greedy' ? 8 : 14) && mindset !== 'dumb') continue;
+      if ((poly.type === 'hexagon' || poly.type === 'octagon') && tank.level < (mindset === 'greedy' ? 8 : 14) && mindset !== 'dumb') continue;
 
       const dist = Math.sqrt(d2);
       let value = poly.xp;
@@ -573,7 +600,7 @@ export function updateBotAI(tank, engine, dt) {
 
   // Greedy bots will drop a distant fight to steal a shiny/Alpha/3D/4D shape right in front of them
   const preferGreedyPoly = mindset === 'greedy' && bestPoly
-    && (bestPoly.shiny || bestPoly.dim >= 3 || bestPoly.type === 'alpha_pentagon' || bestPoly.type === 'hexagon')
+    && (bestPoly.shiny || bestPoly.dim >= 3 || bestPoly.type === 'alpha_pentagon' || bestPoly.type === 'hexagon' || bestPoly.type === 'octagon')
     && (!bestEnemy || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 280);
 
   // Total realistic human aim error (steady jitter + occasional pro whiff + damage flinch!)
@@ -605,13 +632,13 @@ export function updateBotAI(tank, engine, dt) {
     aimY = targetY;
     fire = ai.pauseFireTimer <= 0;
 
-    // High / Expert / God Overlord-style drone claw-repel bursts & Predator zoom!
+    // High / Expert / God Overlord-style drone claw-repel bursts & Predator zoom (dt-independent probability!)
     if (sk.useRepel) {
       if (def.zoomAbility && dist > 360) {
         repel = true;
       } else if (def.maxDrones >= 6 && dist < 440 && ai.repelBurstTimer > 0) {
         repel = true;
-      } else if (def.maxDrones >= 6 && dist < 320 && Math.random() < 0.008) {
+      } else if (def.maxDrones >= 6 && dist < 320 && Math.random() < (1 - Math.exp(-0.48 * dt))) {
         ai.repelBurstTimer = 0.45;
       }
     }
@@ -633,7 +660,7 @@ export function updateBotAI(tank, engine, dt) {
       }
     } else {
       const styleBias = mindset === 'aggressive' ? 0.80 : mindset === 'farmer' ? 1.24 : 1.0;
-      const idealDist = tank.isBoss ? 270 : Math.min(460, 225 * def.fovMult * styleBias);
+      const idealDist = tank.isBoss ? 290 : Math.min(460, 225 * def.fovMult * styleBias);
       const radial = dist > idealDist + 55 ? 0.72 : dist < idealDist - 55 ? -0.82 : 0;
       const strafeScale = sk.id === 'none' ? 0.15 : sk.id === 'low' ? 0.42 : sk.id === 'god' ? 0.96 : 0.78;
       moveX = nx * radial - ny * strafeScale * ai.strafeDir;
@@ -662,12 +689,19 @@ export function updateBotAI(tank, engine, dt) {
     }
   } else {
     // Roaming destination depends on mindset & level across the huge 3x map!
-    const nestR = Math.min(engine.arenaW, engine.arenaH) * 0.12;
+    const nestR = mapMinDim * 0.12;
     const cx = engine.arenaW * 0.5 - tank.x;
     const cy = engine.arenaH * 0.5 - tank.y;
     const cd = Math.hypot(cx, cy) || 1;
 
-    if (!tank.isBoss) {
+    if (tank.isBoss) {
+      // Bosses patrol calmly around the Pentagon Nest instead of wandering to outer edges!
+      if (cd > nestR * 1.4) {
+        moveX = moveX * 0.25 + (cx / cd) * 0.85;
+        moveY = moveY * 0.25 + (cy / cd) * 0.85;
+      }
+      fire = false;
+    } else {
       if (mindset === 'greedy' && tank.level >= 10 && cd > nestR * 0.75) {
         moveX = moveX * 0.35 + (cx / cd) * 0.65;
         moveY = moveY * 0.35 + (cy / cd) * 0.65;
@@ -678,8 +712,17 @@ export function updateBotAI(tank, engine, dt) {
         moveX = moveX * 0.55 + (cx / cd) * 0.45;
         moveY = moveY * 0.55 + (cy / cd) * 0.45;
       }
+      fire = def.id === 'octo_tank' || def.id === 'dodeca_tank' || (mindset === 'dumb' && Math.random() < 0.4);
     }
-    fire = def.id === 'octo_tank' || def.id === 'dodeca_tank' || tank.isBoss || (mindset === 'dumb' && Math.random() < 0.4);
+  }
+
+  // Hard Boss Nest Tether: pull bosses back toward center if they drift outside 32% radius
+  if (bossOutOfTerritory) {
+    const cx = engine.arenaW * 0.5 - tank.x;
+    const cy = engine.arenaH * 0.5 - tank.y;
+    const cd = Math.hypot(cx, cy) || 1;
+    moveX = moveX * 0.2 + (cx / cd) * 1.4;
+    moveY = moveY * 0.2 + (cy / cd) * 1.4;
   }
 
   // Apply realistic accidental movement slip / panic strafe / noob key-freeze!

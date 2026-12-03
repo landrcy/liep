@@ -1,12 +1,13 @@
 // Authentic Diep.io HUD Controller, Title & Death Overlays, and Interactive Class Tree Modal (Y)
 
 import {
-  GAME_MODES, STAT_DEFS, UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL,
-} from './config.js';
-import { TANKS, getAvailableUpgrades } from './tanks.js';
-import { renderTankPreview } from './renderer.js';
-import { sfx } from './audio.js';
-import { ClassTreeView } from './tree.js';
+  GAME_MODES, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_COST,
+  UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
+} from './config.js?v=6';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=6';
+import { renderTankPreview } from './renderer.js?v=6';
+import { sfx } from './audio.js?v=6';
+import { ClassTreeView } from './tree.js?v=6';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -23,7 +24,7 @@ export function formatDuration(sec) {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-const SMASHER_HIDDEN_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'reload']);
+const SMASHER_HIDDEN_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback']);
 
 export class GameUI {
   constructor(engine, renderer) {
@@ -179,8 +180,12 @@ export class GameUI {
     this.el.ignoreUpgradeBtn.addEventListener('click', () => {
       const p = this.engine.player;
       if (!p || !p.alive) return;
+      const avail = getAvailableUpgrades(p.classId, p.level, p.ignoredTier);
+      const firstDef = avail.length ? TANKS[avail[0]] : null;
       const curDef = TANKS[p.classId];
-      const nextTier = typeof curDef?.tier === 'number' ? curDef.tier + 1 : 99;
+      const nextTier = typeof firstDef?.tier === 'number'
+        ? firstDef.tier
+        : (typeof curDef?.tier === 'number' ? curDef.tier + 1 : 99);
       p.ignoredTier = nextTier;
       this.upgradeSig = '';
       this.updateUpgrades();
@@ -292,7 +297,7 @@ export class GameUI {
       : 'Click Continue to jump right back into the arena.';
   }
 
-  // ==================== 8 DIEP.IO STAT BARS ====================
+  // ==================== 9 STAT BARS + CLASS SPECIAL UPGRADE BAR [0] ====================
   buildStatBars() {
     this.el.statBars.innerHTML = '';
     this.statRows = STAT_DEFS.map((stat, idx) => {
@@ -327,6 +332,43 @@ export class GameUI {
       this.el.statBars.appendChild(row);
       return { stat, row, segs, plus, segCount: 0 };
     });
+
+    // Dedicated Path-Specific Special Stat bar ([0], costs 2 skill points per pip, max 5!)
+    const sRow = document.createElement('div');
+    sRow.className = 'stat-row stat-row--special';
+    sRow.id = 'specialStatRow';
+    sRow.hidden = true;
+
+    const sKey = document.createElement('span');
+    sKey.className = 'stat-key';
+    sKey.textContent = '0';
+
+    const sSegs = document.createElement('div');
+    sSegs.className = 'stat-segs';
+
+    const sLbl = document.createElement('span');
+    sLbl.className = 'stat-label';
+    sLbl.textContent = 'Special';
+
+    const sCost = document.createElement('span');
+    sCost.className = 'stat-cost-tag';
+    sCost.textContent = `${SPECIAL_STAT_COST}pt`;
+
+    const sPlus = document.createElement('button');
+    sPlus.type = 'button';
+    sPlus.className = 'stat-plus';
+    sPlus.textContent = '+';
+    sPlus.setAttribute('aria-label', 'Upgrade Path Special Stat (costs 2 skill points)');
+    sPlus.addEventListener('click', () => {
+      const p = this.engine.player;
+      if (p && p.alive) {
+        this.engine.spendSpecialPoint(p);
+      }
+    });
+
+    sRow.append(sKey, sSegs, sLbl, sCost, sPlus);
+    this.el.statBars.appendChild(sRow);
+    this.specialRow = { row: sRow, segs: sSegs, lbl: sLbl, cost: sCost, plus: sPlus, segCount: 0 };
   }
 
   updateStats() {
@@ -334,8 +376,10 @@ export class GameUI {
     if (!p || !p.alive) return;
     const def = TANKS[p.classId] || TANKS.tank;
     const cap = this.engine.getStatCap(p);
+    const spCap = this.engine.getSpecialCap(p);
     const isOc = this.engine.admin.overclock;
-    const sig = `${cap}|${p.skillPoints}|${isOc ? 1 : 0}|${def.smasher ? 1 : 0}|${STAT_DEFS.map((s) => p.stats[s.key]).join(',')}`;
+    const baseCap = (def.smasher || def.cap12) ? 12 : 8;
+    const sig = `${cap}|${spCap}|${p.skillPoints}|${p.level >= SKILL_CAP_LEVEL ? 1 : 0}|${isOc ? 1 : 0}|${def.smasher ? 1 : 0}|${p.specialKey || ''}:${p.specialLevel || 0}|${STAT_DEFS.map((s) => p.stats[s.key]).join(',')}`;
     if (sig === this.lastStatSig) return;
     this.lastStatSig = sig;
 
@@ -344,7 +388,7 @@ export class GameUI {
       this.el.statPointsBadge.textContent = p.skillPoints > 0 ? `x${p.skillPoints} · OC` : '∞ OC';
     } else if (p.skillPoints > 0) {
       this.el.statPointsBadge.hidden = false;
-      this.el.statPointsBadge.textContent = `x${p.skillPoints}`;
+      this.el.statPointsBadge.textContent = p.level >= SKILL_CAP_LEVEL ? `x${p.skillPoints} (Lv 80 Cap)` : `x${p.skillPoints}`;
     } else {
       this.el.statPointsBadge.hidden = true;
     }
@@ -355,7 +399,7 @@ export class GameUI {
       item.row.hidden = hiddenForSmasher;
       if (hiddenForSmasher) continue;
 
-      // Rebuild segment divs only when cap changes (7 -> 10 -> 15)
+      // Rebuild segment divs only when cap changes (8 -> 12 -> 15)
       if (item.segCount !== cap) {
         item.segs.innerHTML = '';
         for (let i = 0; i < cap; i++) {
@@ -371,10 +415,44 @@ export class GameUI {
       for (let i = 0; i < children.length; i++) {
         const filled = i < val;
         children[i].classList.toggle('is-filled', filled);
-        children[i].classList.toggle('is-overclock', filled && i >= (def.smasher ? 13 : 10));
+        children[i].classList.toggle('is-overclock', filled && i >= baseCap);
       }
 
       item.plus.disabled = !canSpendAny || val >= cap;
+    }
+
+    // Update Path-Specific Special Stat bar ([0], costs 2 skill points per pip!)
+    const sr = this.specialRow;
+    const spDef = p.specialKey ? SPECIAL_STAT_DEFS[p.specialKey] : null;
+    if (!spDef) {
+      sr.row.hidden = true;
+    } else {
+      sr.row.hidden = false;
+      sr.row.style.setProperty('--sc', spDef.color);
+      sr.row.title = `${spDef.label} (Special · Costs ${SPECIAL_STAT_COST} pts/pip, swaps & refunds on path change) — ${spDef.desc}`;
+      sr.lbl.textContent = `★ ${spDef.label}`;
+      sr.cost.textContent = isOc ? 'FREE' : `${SPECIAL_STAT_COST}pt`;
+
+      if (sr.segCount !== spCap) {
+        sr.segs.innerHTML = '';
+        for (let i = 0; i < spCap; i++) {
+          const seg = document.createElement('div');
+          seg.className = 'stat-seg';
+          sr.segs.appendChild(seg);
+        }
+        sr.segCount = spCap;
+      }
+
+      const sVal = p.specialLevel || 0;
+      const kids = sr.segs.children;
+      for (let i = 0; i < kids.length; i++) {
+        const filled = i < sVal;
+        kids[i].classList.toggle('is-filled', filled);
+        kids[i].classList.toggle('is-overclock', filled && i >= 5);
+      }
+
+      const canAffordSpecial = isOc || p.skillPoints >= SPECIAL_STAT_COST;
+      sr.plus.disabled = !canAffordSpecial || sVal >= spCap;
     }
   }
 
@@ -404,8 +482,10 @@ export class GameUI {
 
     const firstDef = TANKS[avail[0]];
     const tierNum = firstDef?.tier;
-    this.el.upgradeTitle.textContent = tierNum === 6
-      ? 'Mythic Final (Lv 75)'
+    this.el.upgradeTitle.textContent = tierNum === 7
+      ? 'Final Mythic (Lv 125)'
+      : tierNum === 6
+      ? 'Ascended (Lv 90)'
       : tierNum === 5
       ? 'Apex Evolution (Lv 60)'
       : 'Upgrades';
@@ -417,7 +497,10 @@ export class GameUI {
       btn.type = 'button';
       btn.className = 'upg-card';
       btn.style.setProperty('--uc', UPGRADE_CARD_COLORS[idx % UPGRADE_CARD_COLORS.length]);
-      btn.title = `${def.name} — ${def.desc}`;
+      const spInfo = def.specialStat && SPECIAL_STAT_DEFS[def.specialStat]
+        ? ` [Special: ${SPECIAL_STAT_DEFS[def.specialStat].label}]`
+        : '';
+      btn.title = `${def.name} — ${def.desc}${spInfo}`;
 
       const cv = document.createElement('canvas');
       cv.width = 156;
@@ -429,10 +512,15 @@ export class GameUI {
 
       btn.append(cv, nameEl);
 
-      if (def.tier === 6) {
+      if (def.tier === 7) {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag upg-tier-tag--mythic';
-        tag.textContent = 'MYTHIC';
+        tag.textContent = 'FINAL';
+        btn.appendChild(tag);
+      } else if (def.tier === 6) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag upg-tier-tag--mythic';
+        tag.textContent = 'T6';
         btn.appendChild(tag);
       } else if (def.tier === 5) {
         const tag = document.createElement('span');

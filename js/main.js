@@ -1,11 +1,11 @@
-// liep.io Entry Point — Main 60fps Loop, Keyboard/Mouse Input & Module Wiring
+// liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, MAX_LEVEL } from './config.js';
-import { GameEngine } from './engine.js';
-import { ArenaRenderer } from './renderer.js';
-import { GameUI } from './ui.js';
-import { AdminPanel } from './admin.js';
-import { sfx } from './audio.js';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL } from './config.js?v=6';
+import { GameEngine } from './engine.js?v=6';
+import { ArenaRenderer } from './renderer.js?v=6';
+import { GameUI } from './ui.js?v=6';
+import { AdminPanel } from './admin.js?v=6';
+import { sfx } from './audio.js?v=6';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -109,9 +109,26 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // 1–8 — Upgrade Stat (Hold M + 1–8 for classic Diep auto-max stat queue!)
+  // 1–9 — Upgrade Regular Stat | 0 — Upgrade Path Special Stat (2 pts/pip) | Hold M + key to auto-max!
   if (e.code.startsWith('Digit') && !e.repeat) {
-    const idx = Number(e.code.slice(5)) - 1;
+    const digit = Number(e.code.slice(5));
+    if (digit === 0) {
+      if (p.specialKey) {
+        if (heldKeys.has('KeyM')) {
+          engine.statMaxQueue = '__special__';
+          while (engine.spendSpecialPoint(p)) {
+            if (engine.admin.overclock && p.skillPoints <= 0) break;
+          }
+          const lbl = SPECIAL_STAT_DEFS[p.specialKey]?.label || 'Special';
+          ui.pushToast(`Auto-Max queued: ${lbl}`);
+        } else {
+          engine.spendSpecialPoint(p);
+        }
+        hudDirty = true;
+      }
+      return;
+    }
+    const idx = digit - 1;
     if (idx >= 0 && idx < STAT_DEFS.length) {
       const statKey = STAT_DEFS[idx].key;
       if (heldKeys.has('KeyM')) {
@@ -128,10 +145,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // K — Classic Diep Sandbox instant +1 Level (up to Lv 75 Mythic!)
+  // K — Classic Diep Sandbox instant +1 Level (+5 with Shift+K, up to Lv 125 Final!)
   if (e.code === 'KeyK') {
     if (engine.mode.id === 'sandbox' || admin.isOpen || admin.openedOnce) {
-      engine.setPlayerLevel(Math.min(MAX_LEVEL, p.level + 1));
+      const delta = e.shiftKey ? 5 : 1;
+      engine.setPlayerLevel(Math.min(MAX_LEVEL, p.level + delta));
       hudDirty = true;
     }
     return;
@@ -195,22 +213,36 @@ canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
 });
 
-// ==================== MAIN 60FPS ANIMATION LOOP ====================
+// ==================== TRUE DELTA-TIME FIXED-STEP LOOP ====================
+// Fixed 60Hz simulation step with delta-time accumulator ensures identical speed,
+// recoil, reload, and physics on 30Hz, 60Hz, 120Hz, 144Hz, and 240Hz displays!
+const FIXED_DT = 1 / 60;
+let accumulator = 0;
 let lastTime = performance.now();
 let lastHudTime = 0;
 let fpsFrames = 0;
 let fpsLastSample = performance.now();
 
 function frame(nowMs) {
-  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTime) / 1000));
+  const rawDt = Math.min(0.1, Math.max(0, (nowMs - lastTime) / 1000));
   lastTime = nowMs;
   const nowSec = nowMs / 1000;
 
   // Keep player movement continuously synced with held keys
   syncMovementInput();
 
-  // Simulation step & render
-  engine.step(dt);
+  // Accumulate elapsed real time and advance simulation in crisp fixed delta-time steps
+  accumulator += rawDt;
+  let substeps = 0;
+  while (accumulator >= FIXED_DT && substeps < 5) {
+    engine.step(FIXED_DT);
+    accumulator -= FIXED_DT;
+    substeps++;
+  }
+  if (substeps === 5 && accumulator > FIXED_DT) {
+    accumulator = 0; // Drop spiral-of-death backlog cleanly after tab wake
+  }
+
   renderer.render(engine, nowSec);
 
   // Smooth rotating miniature vector icons in upgrade cards

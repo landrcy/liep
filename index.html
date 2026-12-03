@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>liep.io</title>
-  <meta name="description" content="liep.io — Vector tank arena inspired by Diep.io with 133 unique playable classes across Tiers 1–6 (Level 75 Mythic), 10/10 stats, Melee & Aboveseer branches, 5 modes, and an interactive L-key Admin Panel." />
+  <meta name="description" content="liep.io — Vector tank arena inspired by Diep.io with 138 unique playable classes across Tiers 1–7 (Level 125 Final), class-specific Special upgrades, bullet knockback, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='30' y='21' width='28' height='22' rx='2' fill='%23999999' stroke='%23555555' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='28' cy='32' r='18' fill='%2300b2e1' stroke='%23555555' stroke-width='4'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <!-- Fullscreen Vector Arena Canvas -->
@@ -20,7 +20,7 @@
     <div class="title-card">
       <div class="logo-wrap">
         <h1 class="game-logo">liep.io</h1>
-        <p class="logo-sub">6 TIERS · LEVEL 75 MYTHIC CLASSES · 133 TANKS</p>
+        <p class="logo-sub">7 TIERS · LEVEL 125 FINAL CLASSES · 138 TANKS</p>
       </div>
 
       <div class="mode-strip" id="modeStrip" role="radiogroup" aria-label="Game mode">
@@ -50,7 +50,8 @@
         <span><kbd>R-Click</kbd> Repel / Zoom</span>
         <span><kbd>E</kbd> Auto-Fire</span>
         <span><kbd>C</kbd> Auto-Spin</span>
-        <span><kbd>1–8</kbd> Stats (10)</span>
+        <span><kbd>1–9</kbd> Stats (8/12)</span>
+        <span><kbd>0</kbd> Special (2pt)</span>
         <span><kbd>Y</kbd> Class Tree</span>
         <span><kbd>L</kbd> Admin Panel</span>
       </div>
@@ -119,7 +120,7 @@
       </div>
     </div>
 
-    <!-- Bottom-Left: 8 Diep.io Stat Upgrade Bars -->
+    <!-- Bottom-Left: 9 Stat Upgrade Bars + Class Special Stat Bar [0] -->
     <div id="statPanel" class="stat-panel">
       <div id="statPointsBadge" class="stat-points hud-stroked" hidden>x0</div>
       <div id="statBars" class="stat-bars"></div>
@@ -154,10 +155,10 @@
       <header class="tree-header">
         <div class="tree-head-left">
           <h2 id="treeModalTitle" class="tree-title">liep.io Upgrade Tree</h2>
-          <p class="tree-sub">Tiers 1 → 6 (Lv 1–75 Mythic) · Hover any tank to trace its evolution · Drag to pan, scroll to zoom</p>
+          <p class="tree-sub">Tiers 1 → 7 (Lv 1–125 Final) · Hover any tank to trace its path &amp; Special Stat · Drag to pan, scroll to zoom</p>
         </div>
         <div class="tree-filters">
-          <input type="search" id="treeSearch" class="panel-input tree-search" placeholder="Find tank (Trimancer, Comet, Leviathan...)" />
+          <input type="search" id="treeSearch" class="panel-input tree-search" placeholder="Find tank (Abovemancer, Ascendmancer, Allmancer, Comet...)" />
           <div class="tree-btn-group" role="group" aria-label="Tree layout">
             <button type="button" id="treeLayoutLinear" class="tree-tool-btn is-active" title="Left-to-right branching tree">Tree</button>
             <button type="button" id="treeLayoutRadial" class="tree-tool-btn" title="360° Diep radial wheel">Radial</button>
@@ -203,10 +204,10 @@
       <button type="button" class="admin-tab" data-atab="physics">Physics</button>
     </nav>
 
-    <!-- TAB 1: CLASS SWITCHER (ALL 136 TANKS + BOSSES + ADMIN OP) -->
+    <!-- TAB 1: CLASS SWITCHER (ALL 138 TANKS + BOSSES + ADMIN OP) -->
     <div class="admin-pane is-active" id="adminPane-classes">
       <div class="admin-search-row">
-        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Trimancer, Comet, Pentamancer...)" />
+        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Abovemancer, Ascendmancer, Allmancer...)" />
         <select id="adminTierFilter" class="panel-select" aria-label="Filter by tier">
           <option value="all">All Tiers</option>
           <option value="1">Tier 1 (Lv 1)</option>
@@ -214,7 +215,8 @@
           <option value="3">Tier 3 (Lv 30)</option>
           <option value="4">Tier 4 (Lv 45)</option>
           <option value="5">Tier 5 Apex (Lv 60)</option>
-          <option value="6">Tier 6 Mythic (Lv 75)</option>
+          <option value="6">Tier 6 (Lv 90)</option>
+          <option value="7">Final Mythic (Lv 125)</option>
           <option value="special">Boss &amp; Admin OP</option>
         </select>
       </div>
@@ -229,24 +231,25 @@
         <label class="toggle-chip"><input type="checkbox" id="admInfReload" /><span>Hyper Reload</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admNoRecoil" /><span>Zero Recoil</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admInvisible" /><span>Stealth Ghost</span></label>
-        <label class="toggle-chip"><input type="checkbox" id="admOverclock" /><span>Overclock (15/10)</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admOverclock" /><span>Overclock (15)</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admRainbow" /><span>Rainbow Tank</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admShowBotAi" /><span>Bot AI Tags</span></label>
       </div>
 
-      <div class="admin-section-label">Level &amp; Progression</div>
+      <div class="admin-section-label">Level &amp; Progression (Pips cap at Lv 80 · Final at Lv 125)</div>
       <div class="admin-slider-row">
         <label for="admLevelSlider">Level: <strong id="admLevelVal">1</strong></label>
-        <input type="range" id="admLevelSlider" min="1" max="75" value="1" />
+        <input type="range" id="admLevelSlider" min="1" max="125" value="1" />
       </div>
       <div class="admin-btn-grid">
         <button type="button" class="adm-btn" data-adm-act="lvl15">Lv 15</button>
         <button type="button" class="adm-btn" data-adm-act="lvl30">Lv 30</button>
         <button type="button" class="adm-btn" data-adm-act="lvl45">Lv 45</button>
         <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl60">Lv 60 Apex</button>
-        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="lvl75">Lv 75 Mythic</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl90">Lv 90</button>
+        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="lvl125">Lv 125 Final</button>
         <button type="button" class="adm-btn" data-adm-act="addXp">+50k XP</button>
-        <button type="button" class="adm-btn" data-adm-act="maxStats10">Max Stats (10)</button>
+        <button type="button" class="adm-btn" data-adm-act="maxStats8">Max Stats (8/12)</button>
         <button type="button" class="adm-btn adm-btn--gold" data-adm-act="maxStats15">Overclock (15)</button>
         <button type="button" class="adm-btn" data-adm-act="resetStats">Reset Stats</button>
       </div>
@@ -276,10 +279,11 @@
         <button type="button" class="adm-btn adm-btn--apex" data-spawn="boss:void_sovereign">Void Sovereign</button>
       </div>
 
-      <div class="admin-section-label">Polygons, Rare 3D &amp; 4D Shapes</div>
+      <div class="admin-section-label">Polygons, Octagons, Rare 3D &amp; 4D Shapes</div>
       <div class="admin-btn-grid">
         <button type="button" class="adm-btn" data-spawn="poly:alpha_pentagon">Alpha Pentagon</button>
         <button type="button" class="adm-btn" data-spawn="poly:hexagon">Hexagon</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-spawn="poly:octagon">Octagon</button>
         <button type="button" class="adm-btn" data-spawn="poly:pentagon_cluster">5× Pentagons</button>
         <button type="button" class="adm-btn adm-btn--shiny" data-spawn="poly:green_pentagon">Shiny Green Pentagon</button>
         <button type="button" class="adm-btn adm-btn--shiny" data-spawn="poly:green_square">Shiny Green Square</button>
@@ -344,6 +348,6 @@
     </div>
   </aside>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>
