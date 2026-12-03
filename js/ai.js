@@ -1,7 +1,7 @@
 // Multi-Tier Smart AI Bot & Roaming Boss Brain for liep.io
 // 6 Smart Levels: None, Low, Medium, High, Expert, and rare God!
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
-// 13 Committed Upgrade Paths across every classic & Liep.io branch (Lv 1 -> Lv 60 Apex).
+// Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
 import { TANKS, getAvailableUpgrades } from './tanks.js';
 
@@ -21,6 +21,9 @@ export const BOT_SKILL_TIERS = {
     visionMult: 0.72,
     useRepel: false,
     useRecoilEscape: false,
+    whiffRate: 0.45,
+    strafeSlipRate: 0.46,
+    dodgeFumbleChance: 0.65,
     color: '#9ca3af',
   },
   low: {
@@ -38,6 +41,9 @@ export const BOT_SKILL_TIERS = {
     visionMult: 0.85,
     useRepel: false,
     useRecoilEscape: false,
+    whiffRate: 0.30,
+    strafeSlipRate: 0.30,
+    dodgeFumbleChance: 0.45,
     color: '#cbd5e1',
   },
   medium: {
@@ -55,6 +61,9 @@ export const BOT_SKILL_TIERS = {
     visionMult: 1.0,
     useRepel: false,
     useRecoilEscape: false,
+    whiffRate: 0.20,
+    strafeSlipRate: 0.14,
+    dodgeFumbleChance: 0.28,
     color: '#ffffff',
   },
   high: {
@@ -72,14 +81,17 @@ export const BOT_SKILL_TIERS = {
     visionMult: 1.12,
     useRepel: true,
     useRecoilEscape: false,
+    whiffRate: 0.14,
+    strafeSlipRate: 0.055,
+    dodgeFumbleChance: 0.16,
     color: '#86efac',
   },
   expert: {
     id: 'expert',
     label: 'Expert',
     weight: 12,
-    aimJitter: 0.022,
-    leadFactor: 0.92,
+    aimJitter: 0.024,
+    leadFactor: 0.90,
     dodgeRadius: 290,
     dodgeSmall: true,
     dodgeStrength: 1.95,
@@ -89,23 +101,29 @@ export const BOT_SKILL_TIERS = {
     visionMult: 1.24,
     useRepel: true,
     useRecoilEscape: true,
+    whiffRate: 0.10,
+    strafeSlipRate: 0.025,
+    dodgeFumbleChance: 0.09,
     color: '#67e8f9',
   },
   god: {
     id: 'god',
     label: 'God',
     weight: 3, // Rarest tier!
-    aimJitter: 0.008,
-    leadFactor: 1.0,
+    aimJitter: 0.010,
+    leadFactor: 0.98,
     dodgeRadius: 340,
     dodgeSmall: true,
-    dodgeStrength: 2.35,
+    dodgeStrength: 2.30,
     retreatHp: 0.42,
     upgradeDelay: 0.08,
     statDelay: 0.08,
     visionMult: 1.35,
     useRepel: true,
     useRecoilEscape: true,
+    whiffRate: 0.065, // Even God-tier pros occasionally whiff a straight shot like a real human!
+    strafeSlipRate: 0.012,
+    dodgeFumbleChance: 0.045,
     color: '#ffe869',
   },
 };
@@ -117,7 +135,7 @@ export const BOT_MINDSETS = {
   dumb:       { id: 'dumb',       label: 'Dumb' },
 };
 
-// 15 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Aboveseer + Artificer + Javelin -> Tier 6 Mythic!
+// 15 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Trimancer + Artificer + Javelin -> Tier 6 Mythic!
 const PATH_ARCHETYPES = [
   {
     name: 'Bullet Storm',
@@ -135,13 +153,13 @@ const PATH_ARCHETYPES = [
     name: 'Drone Master',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'moveSpd', 'reload', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['overlord', 'necromancer', 'manager', 'factory', 'battleship'], ['emperor', 'lich_lord', 'foundry', 'dreadnought'], ['overmind']],
+    steps: [['sniper'], ['overseer'], ['overlord', 'manager', 'factory', 'battleship'], ['emperor', 'foundry', 'dreadnought'], ['overmind']],
   },
   {
-    name: 'Aboveseer Legion',
+    name: 'Trimancer Legion',
     mindsets: ['aggressive', 'greedy', 'farmer'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['aboveseer'], ['ascendant'], ['overmind']],
+    steps: [['sniper'], ['overseer'], ['necromancer'], ['trimancer', 'lich_lord'], ['pentamancer', 'overmind']],
   },
   {
     name: 'Trapper Fortress',
@@ -153,13 +171,13 @@ const PATH_ARCHETYPES = [
     name: 'Heavy Destroyer',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'minigun'], ['world_breaker', 'gatling_titan']],
+    steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'minigun'], ['world_breaker', 'armageddon', 'gatling_titan']],
   },
   {
     name: 'Jet Fighter',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'bodyDmg', 'bulletSpd'],
-    steps: [['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner'], ['comet']],
+    steps: [['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner'], ['skybreaker', 'comet']],
   },
   {
     name: 'Melee Colossus',
@@ -207,7 +225,7 @@ const PATH_ARCHETYPES = [
     name: 'Javelin Boomerang & Mortar',
     mindsets: ['farmer', 'aggressive', 'greedy', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['bastion_prime', 'world_breaker']],
+    steps: [['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon']],
   },
 ];
 
@@ -290,6 +308,15 @@ export function initBotBrain(tank, forceSkill = null, forceMindset = null) {
     distractTimer: 0,
     pauseFireTimer: 0,
     repelBurstTimer: 0,
+    // Human-like mistake timers (accidental strafes, occasional straight-shot whiffs, damage flinches!)
+    whiffTimer: 0,
+    whiffAngle: 0,
+    slipMoveTimer: 0,
+    slipMoveX: 0,
+    slipMoveY: 0,
+    flinchTimer: 0,
+    flinchAngle: 0,
+    quirkRollTimer: 0.6 + Math.random() * 1.1,
   };
 }
 
@@ -369,13 +396,60 @@ export function updateBotAI(tank, engine, dt) {
     }
   }
 
-  // Update organic timers
+  // Update organic & human-mistake timers!
   ai.wanderTimer -= dt;
   ai.strafeTimer -= dt;
   ai.aimOffsetTimer -= dt;
+  ai.quirkRollTimer -= dt;
   if (ai.distractTimer > 0) ai.distractTimer -= dt;
   if (ai.pauseFireTimer > 0) ai.pauseFireTimer -= dt;
   if (ai.repelBurstTimer > 0) ai.repelBurstTimer -= dt;
+  if (ai.whiffTimer > 0) ai.whiffTimer -= dt;
+  if (ai.slipMoveTimer > 0) ai.slipMoveTimer -= dt;
+  if (ai.flinchTimer > 0) ai.flinchTimer -= dt;
+
+  // Taking sudden damage briefly jars aim (stronger on noobs, tiny on Expert/God!)
+  if (!tank.isBoss && tank.hitFlash > 0.068 && ai.flinchTimer <= 0) {
+    const flinchChance = sk.id === 'god' ? 0.14 : sk.id === 'expert' ? 0.24 : sk.id === 'high' ? 0.36 : 0.62;
+    if (Math.random() < flinchChance) {
+      const mag = sk.id === 'god' ? 0.10 : sk.id === 'expert' ? 0.15 : sk.id === 'high' ? 0.22 : 0.36;
+      ai.flinchAngle = (Math.random() < 0.5 ? -1 : 1) * (0.06 + Math.random() * mag);
+      ai.flinchTimer = 0.14 + Math.random() * 0.16;
+    }
+  }
+
+  // Periodic realistic human quirk roll:
+  // - Noobs occasionally accidentally strafe wrong / bump a movement key / freeze briefly
+  // - Even Expert & God pros have a realistic chance to briefly whiff a straight shot!
+  if (!tank.isBoss && ai.quirkRollTimer <= 0) {
+    ai.quirkRollTimer = 0.75 + Math.random() * 1.15;
+    if (ai.whiffTimer <= 0 && Math.random() < (sk.whiffRate || 0.1)) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const errMag = (sk.id === 'god' || sk.id === 'expert')
+        ? (0.14 + Math.random() * 0.16)     // Pro misses a straight shot slightly off-axis!
+        : (0.24 + Math.random() * 0.32);    // Noob/mid sprays noticeably wide
+      ai.whiffAngle = side * errMag;
+      ai.whiffTimer = (sk.id === 'god' || sk.id === 'expert')
+        ? (0.18 + Math.random() * 0.16)
+        : (0.35 + Math.random() * 0.40);
+    }
+    if (ai.slipMoveTimer <= 0 && Math.random() < (sk.strafeSlipRate || 0.05)) {
+      const slipType = Math.random();
+      if (slipType < 0.32 && (sk.id === 'none' || sk.id === 'low')) {
+        // Brief noob freeze/hesitation while figuring out controls
+        ai.slipMoveX = 0;
+        ai.slipMoveY = 0;
+      } else {
+        // Accidental side-strafe / wrong-key lurch
+        const a = Math.random() * Math.PI * 2;
+        ai.slipMoveX = Math.cos(a);
+        ai.slipMoveY = Math.sin(a);
+      }
+      ai.slipMoveTimer = (sk.id === 'none' || sk.id === 'low')
+        ? (0.30 + Math.random() * 0.42)
+        : (0.16 + Math.random() * 0.20);
+    }
+  }
 
   if (ai.wanderTimer <= 0) {
     ai.wanderAngle += (Math.random() - 0.5) * (mindset === 'dumb' ? 3.2 : 1.7);
@@ -441,13 +515,12 @@ export function updateBotAI(tank, engine, dt) {
     }
   }
 
-  // 3. Scan for polygons to break & level up!
+  // 3. Scan for polygons (including rare 3D & 4D shapes!) to break & level up!
   const polyScanRange = mindset === 'farmer' || mindset === 'greedy' ? 760 : 580;
   const polyScan2 = polyScanRange * polyScanRange;
   let bestPoly = null;
   let bestPolyScore = -Infinity;
 
-  // Aggressive bots prioritize close enemies; Farmers/Greedy bots strongly value high-XP polygons!
   const needPoly = !bestEnemy
     || (mindset === 'farmer' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 310)
     || (mindset === 'greedy' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 330)
@@ -461,23 +534,21 @@ export function updateBotAI(tank, engine, dt) {
       const d2 = dx * dx + dy * dy;
       if (d2 > polyScan2) continue;
 
-      if (poly.type === 'alpha_pentagon' && tank.level < (mindset === 'greedy' ? 12 : 22) && mindset !== 'dumb') continue;
+      if ((poly.type === 'alpha_pentagon' || poly.dim >= 3) && tank.level < (mindset === 'greedy' ? 12 : 22) && mindset !== 'dumb') continue;
       if (poly.type === 'hexagon' && tank.level < (mindset === 'greedy' ? 8 : 14) && mindset !== 'dumb') continue;
 
       const dist = Math.sqrt(d2);
       let value = poly.xp;
       if (poly.shiny) value *= (mindset === 'greedy' ? 10 : 5);
+      if (poly.dim === 4) value *= 1.8;
       if (poly.hp < poly.maxHp * 0.55) value *= (mindset === 'greedy' || sk.id === 'god' || sk.id === 'expert') ? 2.6 : 1.5;
 
       let score;
       if (mindset === 'dumb') {
-        // Dumb bots chase whatever random square is closest
         score = 500 - dist + (poly.type === 'square' ? 120 : 0);
       } else if (mindset === 'greedy') {
-        // Greedy bots tunnel hard on huge XP shapes (Pentagons, Hexagons, Alpha Pentagons, Shinies)
         score = value * 4.2 - dist * 0.55;
       } else {
-        // Farmers & smart bots optimize XP per time-to-break!
         const hpWeight = tank.level < 12 && poly.hp > 100 ? 0.35 : 1.0;
         score = value * 2.6 * hpWeight - dist * 0.85;
       }
@@ -498,11 +569,17 @@ export function updateBotAI(tank, engine, dt) {
 
   const retreatThresh = mindset === 'aggressive' ? sk.retreatHp * 0.62 : mindset === 'farmer' ? sk.retreatHp * 1.28 : sk.retreatHp;
   const lowHp = !tank.isBoss && mindset !== 'dumb' && tank.hp < tank.maxHp * retreatThresh;
-  const isRammer = def.smasher || def.id === 'booster' || def.id === 'afterburner' || def.id === 'boss_fallen_booster';
+  const isRammer = def.smasher || def.id === 'booster' || def.id === 'afterburner' || def.id === 'comet' || def.id === 'boss_fallen_booster';
 
-  // Greedy bots will drop a distant fight to steal a shiny/Alpha Pentagon right in front of them
-  const preferGreedyPoly = mindset === 'greedy' && bestPoly && (bestPoly.shiny || bestPoly.type === 'alpha_pentagon' || bestPoly.type === 'hexagon')
+  // Greedy bots will drop a distant fight to steal a shiny/Alpha/3D/4D shape right in front of them
+  const preferGreedyPoly = mindset === 'greedy' && bestPoly
+    && (bestPoly.shiny || bestPoly.dim >= 3 || bestPoly.type === 'alpha_pentagon' || bestPoly.type === 'hexagon')
     && (!bestEnemy || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 280);
+
+  // Total realistic human aim error (steady jitter + occasional pro whiff + damage flinch!)
+  const totalAimError = ai.aimOffset
+    + (ai.whiffTimer > 0 ? ai.whiffAngle : 0)
+    + (ai.flinchTimer > 0 ? ai.flinchAngle : 0);
 
   if (bestEnemy && !preferGreedyPoly) {
     const dx = bestEnemy.x - tank.x;
@@ -517,9 +594,9 @@ export function updateBotAI(tank, engine, dt) {
     let targetX = bestEnemy.x + bestEnemy.vx * leadT;
     let targetY = bestEnemy.y + bestEnemy.vy * leadT;
 
-    // Apply skill-tier aim error (None/Low miss often; Expert/God are terrifyingly accurate!)
-    if (sk.aimJitter > 0.005) {
-      const baseA = Math.atan2(targetY - tank.y, targetX - tank.x) + ai.aimOffset;
+    // Apply realistic human aim error (even pros can whiff a straight shot occasionally!)
+    if (Math.abs(totalAimError) > 0.004) {
+      const baseA = Math.atan2(targetY - tank.y, targetX - tank.x) + totalAimError;
       targetX = tank.x + Math.cos(baseA) * dist;
       targetY = tank.y + Math.sin(baseA) * dist;
     }
@@ -540,11 +617,9 @@ export function updateBotAI(tank, engine, dt) {
     }
 
     if (lowHp) {
-      // Tactical retreat: Expert/God flip barrel forward or backward for recoil boost!
       moveX = -nx - ny * 0.35 * ai.strafeDir;
       moveY = -ny + nx * 0.35 * ai.strafeDir;
       if (sk.useRecoilEscape && !isRammer && def.barrels.length && def.barrels[0].recoil >= 1.2) {
-        // Point big recoil cannon toward pursuer to rocket away!
         aimX = bestEnemy.x;
         aimY = bestEnemy.y;
         fire = true;
@@ -552,7 +627,7 @@ export function updateBotAI(tank, engine, dt) {
     } else if (isRammer || (mindset === 'dumb' && Math.random() < 0.2)) {
       moveX = nx;
       moveY = ny;
-      if (def.id === 'booster' || def.id === 'afterburner' || def.id === 'boss_fallen_booster') {
+      if (def.id === 'booster' || def.id === 'afterburner' || def.id === 'comet' || def.id === 'boss_fallen_booster') {
         aimX = bestEnemy.x;
         aimY = bestEnemy.y;
       }
@@ -571,7 +646,7 @@ export function updateBotAI(tank, engine, dt) {
     const nx = dx / dist;
     const ny = dy / dist;
 
-    const baseA = Math.atan2(dy, dx) + ai.aimOffset * 0.7;
+    const baseA = Math.atan2(dy, dx) + totalAimError * 0.72;
     aimX = tank.x + Math.cos(baseA) * dist;
     aimY = tank.y + Math.sin(baseA) * dist;
     fire = ai.pauseFireTimer <= 0;
@@ -594,20 +669,29 @@ export function updateBotAI(tank, engine, dt) {
 
     if (!tank.isBoss) {
       if (mindset === 'greedy' && tank.level >= 10 && cd > nestR * 0.75) {
-        // Greedy bots push straight into the Pentagon Nest early!
         moveX = moveX * 0.35 + (cx / cd) * 0.65;
         moveY = moveY * 0.35 + (cy / cd) * 0.65;
       } else if (mindset === 'farmer' && tank.level < 24 && cd < nestR * 1.45) {
-        // Low-level Farmers stay safely OUTSIDE the deadly Nest until upgraded!
         moveX = moveX * 0.45 - (cx / cd) * 0.55;
         moveY = moveY * 0.45 - (cy / cd) * 0.55;
       } else if (tank.level >= 22 && cd > nestR * 1.35) {
-        // Mid/high-level bots gravitate toward mid-map / Nest action
         moveX = moveX * 0.55 + (cx / cd) * 0.45;
         moveY = moveY * 0.55 + (cy / cd) * 0.45;
       }
     }
     fire = def.id === 'octo_tank' || def.id === 'dodeca_tank' || tank.isBoss || (mindset === 'dumb' && Math.random() < 0.4);
+  }
+
+  // Apply realistic accidental movement slip / panic strafe / noob key-freeze!
+  if (!tank.isBoss && ai.slipMoveTimer > 0) {
+    if (ai.slipMoveX === 0 && ai.slipMoveY === 0) {
+      moveX *= 0.12;
+      moveY *= 0.12;
+    } else {
+      const blend = (sk.id === 'none' || sk.id === 'low') ? 0.85 : 0.45;
+      moveX = moveX * (1 - blend) + ai.slipMoveX * blend;
+      moveY = moveY * (1 - blend) + ai.slipMoveY * blend;
+    }
   }
 
   // 4. Steer away from arena borders (unless truly clueless 'none' bot bumping walls!)
@@ -617,7 +701,7 @@ export function updateBotAI(tank, engine, dt) {
   if (tank.y < edgePad) moveY += 1.5;
   if (tank.y > engine.arenaH - edgePad) moveY -= 1.5;
 
-  // 5. Incoming projectile dodging scaled by Smart Level!
+  // 5. Incoming projectile dodging scaled by Smart Level (with realistic human fumble chance!)
   if (sk.dodgeRadius > 0) {
     const dodgeR2 = sk.dodgeRadius * sk.dodgeRadius;
     let dodged = 0;
@@ -631,10 +715,17 @@ export function updateBotAI(tank, engine, dt) {
       const d2 = dx * dx + dy * dy;
       if (d2 > dodgeR2 || d2 < 1) continue;
 
-      // Only dodge projectiles actually heading roughly toward the bot (or vortex wells pulling them)
       const pSpd = Math.hypot(p.vx, p.vy) || 1;
       const approaching = (dx * p.vx + dy * p.vy) > 0;
       if (!approaching && p.kind !== 'vortexOrb') continue;
+
+      // Deterministic-per-projectile human dodge read (so bots occasionally misjudge or freeze on a bullet!)
+      const hash = ((p.id * 2654435761) ^ (tank.id * 2246822519)) >>> 0;
+      const roll = (hash % 1000) / 1000;
+      if (roll < (sk.dodgeFumbleChance || 0) * 0.55) {
+        // Reacted late / didn't notice this shot in time
+        continue;
+      }
 
       if (p.kind === 'vortexOrb') {
         const d = Math.sqrt(d2);
@@ -643,7 +734,11 @@ export function updateBotAI(tank, engine, dt) {
       } else {
         const px = -p.vy / pSpd;
         const py = p.vx / pSpd;
-        const side = (dx * px + dy * py) >= 0 ? 1 : -1;
+        let side = (dx * px + dy * py) >= 0 ? 1 : -1;
+        // Small chance on low/medium bots to accidentally strafe the WRONG direction into a bullet!
+        if (roll < (sk.dodgeFumbleChance || 0) && (sk.id === 'low' || sk.id === 'medium')) {
+          side *= -1;
+        }
         moveX += px * side * sk.dodgeStrength;
         moveY += py * side * sk.dodgeStrength;
       }

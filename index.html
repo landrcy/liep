@@ -152,16 +152,36 @@
   <div id="treeModal" class="modal-backdrop" hidden>
     <div class="tree-sheet" role="dialog" aria-modal="true" aria-labelledby="treeModalTitle">
       <header class="tree-header">
-        <div>
+        <div class="tree-head-left">
           <h2 id="treeModalTitle" class="tree-title">liep.io Upgrade Tree</h2>
-          <p class="tree-sub">Tiers 1 → 6 (Levels 1, 15, 30, 45, 60 Apex &amp; 75 Mythic) · Click any tank in Admin/Sandbox mode to equip</p>
+          <p class="tree-sub">Tiers 1 → 6 (Lv 1–75 Mythic) · Hover any tank to trace its evolution · Drag to pan, scroll to zoom</p>
         </div>
         <div class="tree-filters">
-          <input type="search" id="treeSearch" class="panel-input" placeholder="Search 133 tanks..." />
+          <input type="search" id="treeSearch" class="panel-input tree-search" placeholder="Find tank (Trimancer, Comet, Leviathan...)" />
+          <div class="tree-btn-group" role="group" aria-label="Tree layout">
+            <button type="button" id="treeLayoutLinear" class="tree-tool-btn is-active" title="Left-to-right branching tree">Tree</button>
+            <button type="button" id="treeLayoutRadial" class="tree-tool-btn" title="360° Diep radial wheel">Radial</button>
+          </div>
+          <div class="tree-btn-group" role="group" aria-label="Zoom controls">
+            <button type="button" id="treeZoomOut" class="tree-tool-btn" aria-label="Zoom out">−</button>
+            <button type="button" id="treeZoomReset" class="tree-tool-btn tree-zoom-pct" title="Reset zoom">85%</button>
+            <button type="button" id="treeZoomIn" class="tree-tool-btn" aria-label="Zoom in">+</button>
+            <button type="button" id="treeZoomFit" class="tree-tool-btn" title="Fit entire tree on screen">Fit</button>
+          </div>
           <button type="button" id="treeCloseBtn" class="panel-close" aria-label="Close">×</button>
         </div>
       </header>
-      <div id="treeBody" class="tree-body"></div>
+
+      <nav id="treeBranchTabs" class="tree-branch-tabs" aria-label="Filter upgrade branch"></nav>
+
+      <div id="treeViewport" class="tree-viewport">
+        <div id="treeTierRuler" class="tree-tier-ruler" aria-hidden="true"></div>
+        <div id="treeStage" class="tree-stage"></div>
+      </div>
+
+      <div id="treeSpecialView" class="tree-special-view" hidden></div>
+
+      <footer id="treeInspector" class="tree-inspector"></footer>
     </div>
   </div>
 
@@ -183,10 +203,10 @@
       <button type="button" class="admin-tab" data-atab="physics">Physics</button>
     </nav>
 
-    <!-- TAB 1: CLASS SWITCHER (ALL 133 TANKS + BOSSES + ADMIN OP) -->
+    <!-- TAB 1: CLASS SWITCHER (ALL 136 TANKS + BOSSES + ADMIN OP) -->
     <div class="admin-pane is-active" id="adminPane-classes">
       <div class="admin-search-row">
-        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Aboveseer, Leviathan, Black Hole...)" />
+        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Trimancer, Comet, Pentamancer...)" />
         <select id="adminTierFilter" class="panel-select" aria-label="Filter by tier">
           <option value="all">All Tiers</option>
           <option value="1">Tier 1 (Lv 1)</option>
@@ -256,7 +276,7 @@
         <button type="button" class="adm-btn adm-btn--apex" data-spawn="boss:void_sovereign">Void Sovereign</button>
       </div>
 
-      <div class="admin-section-label">Polygons &amp; Rare Shinies</div>
+      <div class="admin-section-label">Polygons, Rare 3D &amp; 4D Shapes</div>
       <div class="admin-btn-grid">
         <button type="button" class="adm-btn" data-spawn="poly:alpha_pentagon">Alpha Pentagon</button>
         <button type="button" class="adm-btn" data-spawn="poly:hexagon">Hexagon</button>
@@ -264,6 +284,10 @@
         <button type="button" class="adm-btn adm-btn--shiny" data-spawn="poly:green_pentagon">Shiny Green Pentagon</button>
         <button type="button" class="adm-btn adm-btn--shiny" data-spawn="poly:green_square">Shiny Green Square</button>
         <button type="button" class="adm-btn" data-spawn="poly:crasher_swarm">8× Crashers</button>
+        <button type="button" class="adm-btn adm-btn--gold" data-spawn="poly:cube3d">3D Square</button>
+        <button type="button" class="adm-btn adm-btn--boss" data-spawn="poly:tetra3d">3D Triangle</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-spawn="poly:octa3d">3D Octagon</button>
+        <button type="button" class="adm-btn adm-btn--apex" data-spawn="poly:tesseract4d">4D Tesseract</button>
       </div>
 
       <div class="admin-section-label">AI Rival Bots</div>

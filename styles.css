@@ -835,68 +835,521 @@ body.theme-dark .minimap-canvas {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(12, 15, 22, 0.72);
-  backdrop-filter: blur(4px);
+  background: rgba(10, 13, 20, 0.78);
+  backdrop-filter: blur(5px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 14px;
 }
 
 .tree-sheet {
-  width: min(1120px, 95vw);
-  height: min(86vh, 840px);
-  background: #171b24;
-  border: 2px solid #353d50;
+  width: min(1340px, 97vw);
+  height: min(92vh, 890px);
+  background: #141821;
+  border: 2px solid #353f54;
   border-radius: 12px;
   color: #f2f5fa;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.52);
+  box-shadow: 0 30px 72px rgba(0, 0, 0, 0.62);
 }
 
 .tree-header {
-  padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+  padding: 12px 18px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  background: #181d28;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.tree-head-left {
+  min-width: 0;
 }
 
 .tree-title {
   margin: 0;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .tree-sub {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: #9ba5b8;
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: #96a2b8;
 }
 
 .tree-filters {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.tree-body {
+.tree-search {
+  width: 220px;
+}
+
+.tree-btn-group {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(12, 16, 24, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.tree-tool-btn {
+  appearance: none;
+  border: none;
+  border-right: 1px solid rgba(255, 255, 255, 0.10);
+  background: transparent;
+  color: #c8d2e5;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.tree-tool-btn:last-child {
+  border-right: none;
+}
+
+.tree-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #ffffff;
+}
+
+.tree-tool-btn.is-active {
+  background: #00b2e1;
+  color: #0b141b;
+}
+
+.tree-zoom-pct {
+  min-width: 48px;
+  text-align: center;
+}
+
+/* Branch focus pill strip */
+.tree-branch-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: #131720;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.tree-btab {
+  appearance: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(28, 34, 48, 0.85);
+  color: #cdd6e6;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.tree-btab::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bc, #ffffff);
+  box-shadow: 0 0 6px var(--bc, #ffffff);
+}
+
+.tree-btab:hover {
+  border-color: var(--bc, #ffffff);
+  color: #ffffff;
+}
+
+.tree-btab.is-active {
+  border-color: var(--bc, #ffffff);
+  background: color-mix(in srgb, var(--bc, #00b2e1) 22%, #181f2c);
+  color: #ffffff;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--bc, #00b2e1) 45%, transparent);
+}
+
+/* Interactive Pan/Zoom Diep Blueprint Canvas */
+.tree-viewport {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  background-color: #11151e;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.tree-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+/* Live-synced Top Tier Ruler (always visible while panning vertically!) */
+.tree-tier-ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  z-index: 12;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(16, 20, 29, 0.96) 0%, rgba(16, 20, 29, 0.82) 72%, rgba(16, 20, 29, 0) 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.tree-ruler-col {
+  position: absolute;
+  top: 5px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+.tree-ruler-col span {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.10em;
+  color: #e4ebf7;
+}
+
+.tree-ruler-col small {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #7d8ba6;
+}
+
+.tree-ruler-col.is-apex span,
+.tree-ruler-col.is-apex small {
+  color: #ffe869;
+}
+
+.tree-ruler-col.is-mythic span,
+.tree-ruler-col.is-mythic small {
+  color: #d896ff;
+}
+
+.tree-tier-ruler.is-compact .tree-ruler-col span {
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+}
+
+.tree-tier-ruler.is-compact .tree-ruler-col small {
+  font-size: 8px;
+  letter-spacing: 0.02em;
+}
+
+.tree-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+/* Subtle vertical tier column guide bands */
+.tree-col-guide {
+  position: absolute;
+  top: 0;
+  width: 146px;
+  transform: translateX(-50%);
+  border-left: 1px dashed rgba(255, 255, 255, 0.045);
+  border-right: 1px dashed rgba(255, 255, 255, 0.045);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tree-col-guide.is-apex {
+  background: rgba(255, 232, 105, 0.03);
+  border-color: rgba(255, 232, 105, 0.12);
+}
+
+.tree-col-guide.is-mythic {
+  background: rgba(192, 132, 252, 0.04);
+  border-color: rgba(192, 132, 252, 0.15);
+}
+
+/* Color-tinted horizontal branch lanes in Full Tree Linear view (starts right of root trunk curves!) */
+.tree-branch-lane {
+  position: absolute;
+  left: 244px;
+  right: 26px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bc) 4.5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--bc) 15%, transparent);
+  border-left: 3.5px solid color-mix(in srgb, var(--bc) 65%, transparent);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.tree-branch-tag {
+  position: absolute;
+  top: 6px;
+  left: 12px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: color-mix(in srgb, var(--bc) 88%, #ffffff);
+  opacity: 0.82;
+}
+
+/* Curved SVG Branch Connectors & Radial Rings */
+.tree-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+
+.tree-radial-ring {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 3.2;
+  stroke-dasharray: 14 12;
+}
+
+.tree-radial-ring.is-apex {
+  stroke: rgba(255, 232, 105, 0.34);
+}
+
+.tree-radial-ring.is-mythic {
+  stroke: rgba(216, 150, 255, 0.40);
+}
+
+.tree-radial-label {
+  fill: #a9b8d4;
+  font-family: var(--font-mono);
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.tree-radial-label.is-apex {
+  fill: #ffe869;
+}
+
+.tree-radial-label.is-mythic {
+  fill: #d896ff;
+}
+
+.tree-edge {
+  fill: none;
+  stroke: var(--ec, #94a3b8);
+  stroke-linecap: round;
+  transition: opacity 0.14s ease, stroke-width 0.14s ease, stroke 0.14s ease;
+}
+
+.tree-edge.is-primary {
+  stroke-width: 2.6;
+  opacity: 0.78;
+}
+
+.tree-edge.is-bough {
+  stroke-width: 3.3;
+  opacity: 0.86;
+}
+
+.tree-edge.is-trunk {
+  stroke-width: 4.5;
+  opacity: 0.92;
+}
+
+.tree-stage.is-radial .tree-edge.is-primary {
+  stroke-width: 4.8;
+  opacity: 0.86;
+}
+
+.tree-stage.is-radial .tree-edge.is-trunk {
+  stroke-width: 7.2;
+  opacity: 0.95;
+}
+
+.tree-edge.is-cross {
+  stroke-width: 1.6;
+  stroke-dasharray: 5 5;
+  opacity: 0.17;
+}
+
+.tree-edge.is-lit {
+  stroke: #ffe869;
+  stroke-width: 4.4;
+  stroke-dasharray: none;
+  opacity: 1;
+  filter: drop-shadow(0 0 6px rgba(255, 232, 105, 0.65));
+}
+
+.tree-stage.is-radial .tree-edge.is-lit {
+  stroke-width: 7.5;
+}
+
+.tree-edge.is-dim {
+  opacity: 0.06;
+}
+
+.tree-port {
+  fill: var(--ec, #00b2e1);
+  stroke: #11151e;
+  stroke-width: 1.5;
+  opacity: 0.92;
+}
+
+/* Individual Tank Tree Node Cards */
+.tree-node {
+  position: absolute;
+  width: 112px;
+  height: 82px;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  appearance: none;
+  border: 2px solid color-mix(in srgb, var(--bc, #00b2e1) 72%, #2b3447);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(30, 36, 50, 0.96) 0%, rgba(21, 26, 37, 0.97) 100%);
+  color: #f4f7fc;
+  padding: 4px 5px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.14s ease;
+}
+
+.tree-node:hover {
+  z-index: 6;
+  transform: translate(-50%, -50%) scale(1.09);
+  border-color: #ffe869;
+  box-shadow: 0 0 0 2px rgba(255, 232, 105, 0.35), 0 10px 26px rgba(0, 0, 0, 0.62);
+}
+
+.tree-node.is-root {
+  border-width: 2.5px;
+  border-color: #00b2e1;
+  background: linear-gradient(180deg, rgba(15, 58, 76, 0.96) 0%, rgba(19, 31, 46, 0.98) 100%);
+  box-shadow: 0 0 20px rgba(0, 178, 225, 0.36);
+}
+
+.tree-node.is-apex {
+  border-color: rgba(255, 232, 105, 0.78);
+  background: linear-gradient(180deg, rgba(46, 40, 26, 0.96) 0%, rgba(28, 25, 20, 0.98) 100%);
+}
+
+.tree-node.is-mythic {
+  border-color: rgba(216, 150, 255, 0.88);
+  background: linear-gradient(180deg, rgba(48, 27, 66, 0.96) 0%, rgba(26, 18, 40, 0.98) 100%);
+  box-shadow: 0 0 16px rgba(192, 132, 252, 0.32);
+}
+
+.tree-node.is-current {
+  border-color: #00e5ff;
+  box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.38), 0 0 22px rgba(0, 229, 255, 0.50);
+}
+
+.tree-node.is-lit {
+  z-index: 5;
+  border-color: #ffe869;
+  box-shadow: 0 0 0 2px rgba(255, 232, 105, 0.32), 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.tree-node.is-match {
+  z-index: 6;
+  border-color: #ffe869;
+  box-shadow: 0 0 0 3px rgba(255, 232, 105, 0.55), 0 0 24px rgba(255, 232, 105, 0.55);
+}
+
+.tree-node.is-dim {
+  opacity: 0.18;
+}
+
+.tree-node canvas {
+  width: 52px;
+  height: 52px;
+  display: block;
+  pointer-events: none;
+}
+
+.tree-node-name {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  max-width: 102px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.tree-node-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 1.5px 4px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+
+.tree-node-badge.is-apex {
+  background: rgba(255, 232, 105, 0.22);
+  color: #ffe869;
+  border: 1px solid rgba(255, 232, 105, 0.55);
+}
+
+.tree-node-badge.is-mythic {
+  background: rgba(216, 150, 255, 0.24);
+  color: #e9c2ff;
+  border: 1px solid rgba(216, 150, 255, 0.65);
+}
+
+.tree-node-badge.is-you {
+  background: #00e5ff;
+  color: #08151d;
+}
+
+/* Bosses & OP Special Grid View */
+.tree-special-view {
   flex: 1;
   overflow-y: auto;
   padding: 16px 20px 24px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-}
-
-.tree-tier-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  gap: 14px;
 }
 
 .tree-tier-head {
@@ -907,26 +1360,26 @@ body.theme-dark .minimap-canvas {
   text-transform: uppercase;
   color: #ffe869;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding-bottom: 4px;
+  padding-bottom: 5px;
 }
 
 .tree-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(154px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 10px;
 }
 
 .tree-card {
   appearance: none;
-  border: 1.5px solid rgba(255, 255, 255, 0.12);
-  border-radius: 8px;
-  background: rgba(34, 40, 54, 0.85);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  background: rgba(31, 37, 52, 0.9);
   color: #f2f5fa;
-  padding: 10px 8px;
+  padding: 12px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   cursor: pointer;
   text-align: center;
   transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
@@ -934,7 +1387,7 @@ body.theme-dark .minimap-canvas {
 
 .tree-card:hover {
   transform: translateY(-2px);
-  border-color: #00b2e1;
+  border-color: #f59e0b;
   background: rgba(44, 52, 70, 0.96);
 }
 
@@ -951,8 +1404,75 @@ body.theme-dark .minimap-canvas {
 
 .tree-card-path {
   font-size: 10.5px;
+  color: #93a0b7;
+  line-height: 1.3;
+}
+
+/* Bottom Tank Lineage Inspector Bar */
+.tree-inspector {
+  flex-shrink: 0;
+  min-height: 62px;
+  padding: 8px 18px;
+  background: #181d28;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tree-insp-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: rgba(12, 16, 24, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.tree-insp-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tree-insp-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+
+.tree-insp-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 178, 225, 0.18);
+  border: 1px solid rgba(0, 178, 225, 0.45);
+  color: #7ee3ff;
+}
+
+.tree-insp-chain {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #ffe869;
+  opacity: 0.92;
+}
+
+.tree-insp-desc {
+  font-size: 12px;
+  color: #a6b2c7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-insp-hint {
+  font-size: 12px;
   color: #8f9bb0;
-  line-height: 1.25;
 }
 
 /* ==================== L-KEY ADMIN PANEL ==================== */

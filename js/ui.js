@@ -3,9 +3,10 @@
 import {
   GAME_MODES, STAT_DEFS, UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL,
 } from './config.js';
-import { TANKS, ALL_TANK_LIST, getAvailableUpgrades } from './tanks.js';
+import { TANKS, getAvailableUpgrades } from './tanks.js';
 import { renderTankPreview } from './renderer.js';
 import { sfx } from './audio.js';
+import { ClassTreeView } from './tree.js';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -78,11 +79,6 @@ export class GameUI {
       levelText: document.getElementById('levelText'),
       hudModePill: document.getElementById('hudModePill'),
       hudFps: document.getElementById('hudFps'),
-
-      treeModal: document.getElementById('treeModal'),
-      treeSearch: document.getElementById('treeSearch'),
-      treeCloseBtn: document.getElementById('treeCloseBtn'),
-      treeBody: document.getElementById('treeBody'),
     };
 
     // Cached upgrade card items for smooth continuous rotation
@@ -90,7 +86,7 @@ export class GameUI {
     this.upgradePreviews = [];
     this.statRows = [];
     this.lastStatSig = '';
-    this.treeRendered = false;
+    this.treeView = new ClassTreeView(engine, this);
 
     this.restorePrefs();
     this.buildStatBars();
@@ -196,13 +192,6 @@ export class GameUI {
     // Class Tree Modal (Y)
     this.el.titleTreeBtn.addEventListener('click', () => this.toggleTreeModal(true));
     this.el.hudTreeBtn.addEventListener('click', () => this.toggleTreeModal());
-    this.el.treeCloseBtn.addEventListener('click', () => this.toggleTreeModal(false));
-    this.el.treeModal.addEventListener('click', (e) => {
-      if (e.target === this.el.treeModal) this.toggleTreeModal(false);
-    });
-    this.el.treeSearch.addEventListener('input', () => {
-      this.renderTreeModal(this.el.treeSearch.value);
-    });
   }
 
   selectMode(modeId) {
@@ -541,106 +530,10 @@ export class GameUI {
 
   // ==================== INTERACTIVE CLASS TREE MODAL (Y) ====================
   isTreeOpen() {
-    return !this.el.treeModal.hidden;
+    return this.treeView.isOpen();
   }
 
   toggleTreeModal(force) {
-    const show = typeof force === 'boolean' ? force : this.el.treeModal.hidden;
-    this.el.treeModal.hidden = !show;
-    if (show) {
-      this.renderTreeModal(this.el.treeSearch.value);
-      this.el.treeSearch.focus();
-    }
-  }
-
-  renderTreeModal(query = '') {
-    const q = (query || '').trim().toLowerCase();
-    const groups = [
-      { key: 1, title: 'Tier 1 — Starter (Level 1)' },
-      { key: 2, title: 'Tier 2 — Level 15 Branches (Classic + Artificer, Javelin & Melee)' },
-      { key: 3, title: 'Tier 3 — Level 30 Specializations' },
-      { key: 4, title: 'Tier 4 — Level 45 Masters (Includes Aboveseer & Melee)' },
-      { key: 5, title: 'Tier 5 — Level 60 Apex Evolutions' },
-      { key: 6, title: 'Tier 6 — Level 75 Mythic Final Evolutions' },
-      { key: 'special', title: 'Bosses, Dominators & Admin OP' },
-    ];
-
-    this.el.treeBody.innerHTML = '';
-    let totalMatches = 0;
-
-    for (const grp of groups) {
-      const items = ALL_TANK_LIST.filter((def) => {
-        if (def.tier !== grp.key) return false;
-        if (!q) return true;
-        const parentNames = (def.parents || []).map((pid) => TANKS[pid]?.name || '').join(' ');
-        const hay = `${def.name} ${def.branch || ''} ${def.desc || ''} ${parentNames}`.toLowerCase();
-        return hay.includes(q);
-      });
-      if (!items.length) continue;
-      totalMatches += items.length;
-
-      const section = document.createElement('section');
-      section.className = 'tree-tier-group';
-
-      const head = document.createElement('div');
-      head.className = 'tree-tier-head';
-      head.textContent = `${grp.title} (${items.length})`;
-
-      const grid = document.createElement('div');
-      grid.className = 'tree-cards';
-
-      for (const def of items) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'tree-card';
-        card.title = def.desc || def.name;
-
-        const cv = document.createElement('canvas');
-        cv.width = 132;
-        cv.height = 132;
-        renderTankPreview(cv, def.id, -0.55);
-
-        const nameEl = document.createElement('div');
-        nameEl.className = 'tree-card-name';
-        nameEl.textContent = def.name;
-
-        const pathEl = document.createElement('div');
-        pathEl.className = 'tree-card-path';
-        const fromStr = def.parents && def.parents.length
-          ? `From: ${def.parents.slice(0, 2).map((pid) => TANKS[pid]?.name || pid).join(', ')}`
-          : (def.branch || 'Base Class');
-        const nextStr = def.upgrades && def.upgrades.length
-          ? ` → ${def.upgrades.length} upgrade${def.upgrades.length > 1 ? 's' : ''}`
-          : '';
-        pathEl.textContent = `${fromStr}${nextStr}`;
-
-        card.append(cv, nameEl, pathEl);
-        card.addEventListener('click', () => {
-          const canEquip = this.engine.mode.id === 'sandbox'
-            || (this.adminPanel && (this.adminPanel.isOpen || this.adminPanel.openedOnce));
-          if (canEquip) {
-            this.ensurePlayingForAdmin();
-            this.engine.setTankClass(this.engine.player, def.id);
-            this.toggleTreeModal(false);
-            this.pushToast(`Equipped ${def.name}!`, def.tier === 5 ? 'is-apex' : '');
-            if (this.adminPanel) this.adminPanel.syncFromEngine();
-          } else {
-            this.pushToast(`Press L (Admin Panel) or use Sandbox to equip ${def.name} directly!`);
-          }
-        });
-        grid.appendChild(card);
-      }
-
-      section.append(head, grid);
-      this.el.treeBody.appendChild(section);
-    }
-
-    if (!totalMatches) {
-      const empty = document.createElement('p');
-      empty.className = 'tree-sub';
-      empty.textContent = `No tank classes match "${query}".`;
-      this.el.treeBody.appendChild(empty);
-    }
-    this.treeRendered = true;
+    this.treeView.toggle(force);
   }
 }

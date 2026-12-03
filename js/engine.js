@@ -52,6 +52,7 @@ export class GameEngine {
 
     this.bossTimer = 55;
     this.crasherTimer = 2.0;
+    this.rareShapeTimer = 18;
     this.botRespawnTimer = 0.8;
     this.simTime = 0;
 
@@ -103,6 +104,7 @@ export class GameEngine {
     this.teamBases = [];
     this.player = null;
     this.bossTimer = this.mode.bossInterval * 0.65;
+    this.rareShapeTimer = 16 + Math.random() * 14;
     this.simTime = 0;
 
     this.buildTeamBases();
@@ -121,9 +123,18 @@ export class GameEngine {
       this.spawnPolygon('alpha_pentagon', this.arenaW * 0.5 + Math.cos(ang) * dist, this.arenaH * 0.5 + Math.sin(ang) * dist);
     }
 
-    // All regular AI bots start at Level 1 and genuinely break shapes & fight to level up!
+    // Rare chance to seed 1 darker 3D polyhedron deep inside the center Pentagon Nest!
+    if (this.mode.id !== 'sandbox' && Math.random() < 0.25) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 60 + Math.random() * (nestR * 0.42);
+      const r3 = Math.random();
+      const t3 = r3 < 0.44 ? 'cube3d' : r3 < 0.78 ? 'tetra3d' : 'octa3d';
+      this.spawnPolygon(t3, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d);
+    }
+
+    // Bots spawn with a realistic mix of Lv 1 rookies & higher-level rivals up to Lv 20, then farm & fight upward!
     for (let i = 0; i < this.admin.botCount; i++) {
-      this.spawnBot(1);
+      this.spawnBot(this.pickBotStartLevel(true));
     }
 
     this.camera.x = this.arenaW * 0.5;
@@ -195,30 +206,113 @@ export class GameEngine {
     return false;
   }
 
-  findSpawnPos(team = null, radius = 26) {
-    if (team) {
-      const base = this.teamBases.find((b) => b.team === team);
+  pickBotStartLevel(initialSeed = false) {
+    const r = Math.random();
+    if (initialSeed) {
+      // Realistic arena mix: mostly low-level rookies + mid-level contenders up to Lv 20!
+      if (r < 0.42) return 1 + Math.floor(Math.random() * 4);       // Lv 1–4
+      if (r < 0.68) return 5 + Math.floor(Math.random() * 6);       // Lv 5–10
+      if (r < 0.86) return 11 + Math.floor(Math.random() * 5);      // Lv 11–15
+      return 16 + Math.floor(Math.random() * 5);                    // Lv 16–20
+    }
+    // Mid-match respawns: mostly Lv 1–5, occasionally up to Lv 20 (like Diep half-level respawns!)
+    if (r < 0.60) return 1 + Math.floor(Math.random() * 4);         // Lv 1–4
+    if (r < 0.82) return 5 + Math.floor(Math.random() * 7);         // Lv 5–11
+    if (r < 0.94) return 12 + Math.floor(Math.random() * 5);        // Lv 12–16
+    return 17 + Math.floor(Math.random() * 4);                      // Lv 17–20
+  }
+
+  findSpawnPos(team = null, radius = 26, opts = {}) {
+    const { isPlayer = false, isBoss = false } = opts;
+    const base = team ? this.teamBases.find((b) => b.team === team) : null;
+    const nestClear = Math.min(this.arenaW, this.arenaH) * 0.17;
+
+    // Hard minimum clearance rules: NO tank can EVER spawn on top of you or right beside high-level threats!
+    const playerSafeR = isPlayer ? 0 : 1520;         // Bots never pop into existence near/on the player!
+    const highLvSafeR = isPlayer ? 1850 : 900;       // Players avoid spawning near high-level (Lv 10+) bots & bosses!
+    const anyTankSafeR = isPlayer ? 1180 : 720;      // Never spawn on top of ANY other tank!
+
+    let bestPos = null;
+    let bestScore = -Infinity;
+
+    for (let tries = 0; tries < 68; tries++) {
+      let x, y;
       if (base) {
-        return {
-          x: base.x + 80 + Math.random() * Math.max(60, base.w - 160),
-          y: base.y + 80 + Math.random() * Math.max(60, base.h - 160),
-        };
+        x = base.x + 80 + Math.random() * Math.max(60, base.w - 160);
+        y = base.y + 80 + Math.random() * Math.max(60, base.h - 160);
+      } else {
+        x = 240 + Math.random() * (this.arenaW - 480);
+        y = 240 + Math.random() * (this.arenaH - 480);
+        if (this.isInsideWall(x, y, radius + 36)) continue;
+        // Keep fresh spawns out of the deadly central Pentagon Nest (unless boss)
+        if (!isBoss && tries < 52 && Math.hypot(x - this.arenaW * 0.5, y - this.arenaH * 0.5) < nestClear) continue;
+      }
+
+      let minAny = Infinity;
+      let minThreat = Infinity;
+      let distToPlayer = Infinity;
+      let hardBlocked = false;
+
+      for (const other of this.tanks) {
+        if (!other.alive) continue;
+        const d = Math.hypot(other.x - x, other.y - y);
+        const sameTeam = !!(team && other.team && team === other.team);
+
+        // Even teammates shouldn't spawn literally stacked on top of each other
+        if (d < Math.max(150, other.radius + radius + 90)) {
+          hardBlocked = true;
+          break;
+        }
+        if (sameTeam) {
+          minAny = Math.min(minAny, d + 400);
+          continue;
+        }
+
+        if (other.isPlayer) {
+          distToPlayer = d;
+          if (!isPlayer && d < playerSafeR) {
+            hardBlocked = true;
+            break;
+          }
+        }
+        minAny = Math.min(minAny, d);
+        if (other.level >= 10 || other.isBoss) {
+          minThreat = Math.min(minThreat, d);
+        }
+      }
+
+      if (hardBlocked) continue;
+
+      // Score candidate by worst-case clearance (heavily prioritizing distance from high-level enemies & bosses!)
+      const threatCap = Math.min(minThreat, 2600);
+      const anyCap = Math.min(minAny, 2200);
+      const playerBonus = !isPlayer ? Math.min(distToPlayer, 2600) * 0.35 : 0;
+      const score = anyCap + threatCap * 1.45 + playerBonus;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestPos = { x, y };
+      }
+
+      // Accept early once we find a genuinely roomy, safe spot!
+      if (minAny >= anyTankSafeR && minThreat >= highLvSafeR && distToPlayer >= playerSafeR) {
+        return { x, y };
       }
     }
-    const nestClear = Math.min(this.arenaW, this.arenaH) * 0.16;
-    for (let tries = 0; tries < 45; tries++) {
-      const x = 220 + Math.random() * (this.arenaW - 440);
-      const y = 220 + Math.random() * (this.arenaH - 440);
-      if (this.isInsideWall(x, y, radius + 30)) continue;
-      if (tries < 30 && Math.hypot(x - this.arenaW * 0.5, y - this.arenaH * 0.5) < nestClear) continue;
-      return { x, y };
+
+    if (bestPos) return bestPos;
+    if (base) {
+      return {
+        x: base.x + base.w * 0.5,
+        y: base.y + base.h * 0.5,
+      };
     }
-    return { x: this.arenaW * 0.2, y: this.arenaH * 0.2 };
+    return { x: this.arenaW * 0.16, y: this.arenaH * 0.16 };
   }
 
   createTank({ name, isPlayer = false, isBoss = false, classId = 'tank', team = null, level = 1, x, y }) {
     const def = TANKS[classId] || TANKS.tank;
-    const pos = x != null ? { x, y } : this.findSpawnPos(team, 26);
+    const pos = x != null ? { x, y } : this.findSpawnPos(team, 26, { isPlayer, isBoss });
     const stats = {};
     for (const s of STAT_DEFS) stats[s.key] = 0;
 
@@ -282,7 +376,7 @@ export class GameEngine {
     tank.turretAngles = (def.turrets || []).map((t) => tank.angle + t.offsetAngle);
     tank.turretTimers = (def.turrets || []).map((_, i) => i * 0.12);
 
-    // If upgrading to Smasher, refund bullet stats cleanly so user can pour them into 10/10 body stats!
+    // If upgrading to Smasher, refund bullet stats cleanly so user can pour them into 13/13 body stats!
     if (def.smasher) {
       for (const bk of ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload']) {
         if (tank.stats[bk] > 0) {
@@ -394,10 +488,10 @@ export class GameEngine {
     });
     initBotBrain(bot, forceSkill, forceMindset);
 
-    // Only pre-evolve when explicitly spawned at higher level (e.g., via Admin Panel)
+    // Pre-evolve class & spend initial stat points when spawning above Level 1 (up to Lv 20, or Admin higher levels)
     if (startLevel >= 15) {
       let guard = 0;
-      while (guard++ < 5) {
+      while (guard++ < 6) {
         const avail = getAvailableUpgrades(bot.classId, bot.level, bot.ignoredTier);
         if (!avail.length) break;
         if (bot.ai.preferSmasher && bot.classId === 'tank' && bot.level >= 30 && bot.ignoredTier < 2) {
@@ -410,6 +504,26 @@ export class GameEngine {
         const pick = pref.length ? pref[Math.floor(Math.random() * pref.length)] : avail[Math.floor(Math.random() * avail.length)];
         this.setTankClass(bot, pick);
       }
+    }
+    if (startLevel > 1 && bot.skillPoints > 0) {
+      let guard = 0;
+      while (bot.skillPoints > 0 && guard++ < 60) {
+        let spent = false;
+        // Spread points across top archetype stats cleanly
+        const def = TANKS[bot.classId] || TANKS.tank;
+        let bestKey = null;
+        let bestScore = -Infinity;
+        for (let i = 0; i < bot.ai.build.length; i++) {
+          const k = bot.ai.build[i];
+          if (def.smasher && ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload'].includes(k)) continue;
+          if ((bot.stats[k] || 0) >= this.getStatCap(bot)) continue;
+          const sc = (bot.ai.build.length - i) * 1.3 - (bot.stats[k] || 0) * 1.1;
+          if (sc > bestScore) { bestScore = sc; bestKey = k; }
+        }
+        if (bestKey && this.spendStatPoint(bot, bestKey)) spent = true;
+        if (!spent) break;
+      }
+      bot.hp = bot.maxHp;
     }
     return bot;
   }
@@ -457,6 +571,7 @@ export class GameEngine {
 
   spawnPolygon(type, x, y) {
     const def = POLYGON_DEFS[type] || POLYGON_DEFS.square;
+    const dim = def.dim || 2;
     const poly = {
       id: NEXT_ID++,
       type,
@@ -469,17 +584,57 @@ export class GameEngine {
       color: def.color,
       shiny: !!def.shiny,
       isCrasher: !!def.isCrasher,
+      dim,
+      mesh: def.mesh || null,
+      label: def.label || null,
       x: clamp(x, 45, this.arenaW - 45),
       y: clamp(y, 45, this.arenaH - 45),
-      vx: (Math.random() - 0.5) * 18,
-      vy: (Math.random() - 0.5) * 18,
+      vx: (Math.random() - 0.5) * (dim >= 3 ? 8 : 18),
+      vy: (Math.random() - 0.5) * (dim >= 3 ? 8 : 18),
       angle: Math.random() * Math.PI * 2,
       spin: (Math.random() < 0.5 ? -1 : 1) * (def.spin + Math.random() * 0.2),
+      rotX: Math.random() * Math.PI * 2,
+      rotY: Math.random() * Math.PI * 2,
+      rotZ: Math.random() * Math.PI * 2,
+      rotW: Math.random() * Math.PI * 2,
+      spinX: (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.25),
+      spinY: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.30),
+      spinW: (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.25),
       hitFlash: 0,
       alpha: 1,
     };
     this.polygons.push(poly);
     return poly;
+  }
+
+  trySpawnRareDimensionalShape() {
+    if (this.mode.id === 'sandbox') return;
+    const nestR = Math.min(this.arenaW, this.arenaH) * 0.105;
+    let count3d = 0;
+    let count4d = 0;
+    for (const p of this.polygons) {
+      if (p.dim === 3) count3d++;
+      else if (p.dim === 4) count4d++;
+    }
+
+    // Ultra-rare 4D Tesseract in the dead center!
+    if (count4d === 0 && Math.random() < 0.032) {
+      const a = Math.random() * Math.PI * 2;
+      const d = Math.random() * nestR * 0.45;
+      this.spawnPolygon('tesseract4d', this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d);
+      this.pushToast('ULTRA RARE: A 4D Tesseract has materialized in the center!', 'is-apex');
+      return;
+    }
+
+    // Super-rare bigger, darker 3D Square, 3D Triangle, or 3D Octagon in the center Nest!
+    if (count3d < 2 && Math.random() < 0.14) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 40 + Math.random() * nestR * 0.72;
+      const r = Math.random();
+      const type = r < 0.40 ? 'cube3d' : r < 0.74 ? 'tetra3d' : 'octa3d';
+      const poly = this.spawnPolygon(type, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d);
+      this.pushToast(`RARE: A giant ${poly.label} appeared in the center Nest!`);
+    }
   }
 
   spawnRandomPolygon() {
@@ -571,12 +726,16 @@ export class GameEngine {
     tank.ignoredTier = 0;
     this.applyTankDef(tank, def, false);
 
-    // Give reviver classes (Necromancer, Aboveseer, Ascendant, Lich Lord, Overmind) a starter squad on upgrade!
+    // Give reviver classes (Necromancer, Trimancer, Lich Lord, Pentamancer) a starter squad on upgrade!
     if (def.necroConvert) {
-      const kind = (def.necroConvert === 'triangle' || def.necroConvert === 'tri_pent') ? 'triDrone' : 'necroDrone';
       const starterCount = 5;
       for (let i = 0; i < starterCount; i++) {
         const a = (i / starterCount) * Math.PI * 2;
+        const kind = def.necroConvert === 'omega'
+          ? (i < 2 ? 'pentaDrone' : 'triDrone')
+          : (def.necroConvert === 'tri_sq' || def.necroConvert === 'triangle')
+          ? 'triDrone'
+          : 'necroDrone';
         this.spawnRevivedDrone(tank, kind, tank.x + Math.cos(a) * (tank.radius + 32), tank.y + Math.sin(a) * (tank.radius + 32), a);
       }
     }
@@ -1052,24 +1211,50 @@ export class GameEngine {
     poly.hp -= amount;
     poly.hitFlash = 0.08;
     if (poly.hp <= 0) {
-      this.spawnRingFx(poly.x, poly.y, poly.radius * 0.7, poly.radius * 1.9, poly.color);
+      this.spawnRingFx(poly.x, poly.y, poly.radius * 0.7, poly.radius * (poly.dim >= 3 ? 2.6 : 1.9), poly.color);
+      // Celebratory micro-shard burst when shattering a rare 3D or 4D shape!
+      if (poly.dim >= 3) {
+        const count = poly.dim === 4 ? 22 : 14;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + Math.random() * 0.3;
+          const spd = 85 + Math.random() * 190;
+          const maxLife = 0.35 + Math.random() * 0.25;
+          this.particles.push({
+            x: poly.x + Math.cos(a) * poly.radius * 0.4,
+            y: poly.y + Math.sin(a) * poly.radius * 0.4,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            radius: 3.6 + Math.random() * 3.0,
+            color: poly.dim === 4 && i % 2 === 0 ? '#a855f7' : poly.color,
+            life: maxLife,
+            maxLife,
+          });
+        }
+      }
       if (attackerTank && attackerTank.alive) {
         this.grantXp(attackerTank, poly.xp);
-        if (attackerTank === this.player) sfx.playPop(poly.radius >= 45);
+        if (attackerTank === this.player) {
+          sfx.playPop(poly.radius >= 45);
+          if (poly.dim === 4) {
+            this.pushToast(`YOU SHATTERED A 4D TESSERACT! (+${poly.xp.toLocaleString()} XP)`, 'is-apex');
+          } else if (poly.dim === 3) {
+            this.pushToast(`Shattered a rare ${poly.label}! (+${poly.xp.toLocaleString()} XP)`, 'is-apex');
+          }
+        }
 
-        // Shape revival! Necromancer (squares), Aboveseer (triangles/crashers), Ascendant (tri+pent), Lich Lord (sq+tri), Overmind (all!)
+        // Shape revival! Necromancer (squares), Trimancer (triangles/crashers + squares), Lich Lord (sq+tri), Pentamancer (sq+tri+pent!)
         const def = TANKS[attackerTank.classId];
         const mode = def?.necroConvert;
         if (mode) {
-          const isSq = poly.type === 'square' || poly.type === 'green_square';
-          const isTri = poly.type === 'triangle' || poly.type === 'green_triangle' || poly.type === 'crasher' || poly.type === 'big_crasher';
-          const isPent = poly.type === 'pentagon' || poly.type === 'green_pentagon';
+          const isSq = poly.type === 'square' || poly.type === 'green_square' || poly.type === 'cube3d';
+          const isTri = poly.type === 'triangle' || poly.type === 'green_triangle' || poly.type === 'crasher' || poly.type === 'big_crasher' || poly.type === 'tetra3d';
+          const isPent = poly.type === 'pentagon' || poly.type === 'green_pentagon' || poly.type === 'octa3d';
 
-          if (isSq && (mode === 'square' || mode === 'all' || mode === 'omega')) {
+          if (isSq && (mode === 'square' || mode === 'tri_sq' || mode === 'all' || mode === 'omega')) {
             this.spawnRevivedDrone(attackerTank, 'necroDrone', poly.x, poly.y, poly.angle);
-          } else if (isTri && (mode === 'triangle' || mode === 'tri_pent' || mode === 'all' || mode === 'omega')) {
+          } else if (isTri && (mode === 'triangle' || mode === 'tri_sq' || mode === 'all' || mode === 'omega')) {
             this.spawnRevivedDrone(attackerTank, 'triDrone', poly.x, poly.y, poly.angle);
-          } else if (isPent && (mode === 'tri_pent' || mode === 'omega')) {
+          } else if (isPent && mode === 'omega') {
             this.spawnRevivedDrone(attackerTank, 'pentaDrone', poly.x, poly.y, poly.angle);
           }
         }
@@ -1138,7 +1323,7 @@ export class GameEngine {
     // Update world mouse coordinates
     this.updateMouseWorld();
 
-    // 1. Maintain Polygons, Nest Crashers, Bots, and Roaming Bosses across the 3× arena
+    // 1. Maintain Polygons, Nest Crashers, Rare 3D/4D Shapes, Bots, and Roaming Bosses across the 3× arena
     for (let k = 0; k < 2; k++) {
       if (this.polygons.length < this.mode.maxPolygons && Math.random() < 0.62) {
         this.spawnRandomPolygon();
@@ -1156,13 +1341,19 @@ export class GameEngine {
       }
     }
 
+    this.rareShapeTimer -= dt;
+    if (this.rareShapeTimer <= 0) {
+      this.rareShapeTimer = 18 + Math.random() * 14;
+      this.trySpawnRareDimensionalShape();
+    }
+
     this.botRespawnTimer -= dt;
     if (this.botRespawnTimer <= 0) {
       this.botRespawnTimer = 1.4;
       const bots = this.tanks.filter((t) => t.alive && !t.isPlayer && !t.isBoss).length;
       if (bots < this.admin.botCount) {
-        // Bots always respawn at Level 1 and earn XP by breaking shapes & fighting!
-        this.spawnBot(1);
+        // Bots respawn safely far from the player at realistic Lv 1–20 levels!
+        this.spawnBot(this.pickBotStartLevel(false));
       } else if (bots > this.admin.botCount) {
         // Trim excess bots when Admin slider lowers bot count
         const victim = this.tanks.find((t) => t.alive && !t.isPlayer && !t.isBoss);
@@ -1409,6 +1600,12 @@ export class GameEngine {
         poly.vy *= Math.pow(0.92, dt * 60);
       } else {
         poly.angle += poly.spin * dt;
+        if (poly.dim >= 3) {
+          poly.rotX += poly.spinX * dt;
+          poly.rotY += poly.spinY * dt;
+          poly.rotZ += poly.spin * 0.55 * dt;
+          if (poly.dim === 4) poly.rotW += poly.spinW * dt;
+        }
         poly.vx *= Math.pow(0.96, dt * 60);
         poly.vy *= Math.pow(0.96, dt * 60);
       }

@@ -162,6 +162,12 @@ export const POLYGON_DEFS = {
   green_pentagon: { sides: 5, radius: 34, hp: 1100, bodyDmg: 16, xp: 12000, color: COLORS.shinyGreen,    spin: 0.55, shiny: true },
   crasher:        { sides: 3, radius: 13, hp: 24,   bodyDmg: 11, xp: 20,    color: COLORS.crasher,       spin: 0, isCrasher: true },
   big_crasher:    { sides: 3, radius: 18, hp: 56,   bodyDmg: 14, xp: 45,    color: COLORS.crasher,       spin: 0, isCrasher: true },
+  // Super-rare bigger, darker 3D shapes spawning in the center Pentagon Nest!
+  cube3d:         { sides: 4, radius: 58, hp: 1650, bodyDmg: 22, xp: 5500,  color: '#b89624', spin: 0.42, dim: 3, mesh: 'cube',      label: '3D Square' },
+  tetra3d:        { sides: 3, radius: 64, hp: 2200, bodyDmg: 24, xp: 8500,  color: '#a83236', spin: 0.48, dim: 3, mesh: 'pyramid',   label: '3D Triangle' },
+  octa3d:         { sides: 8, radius: 80, hp: 3800, bodyDmg: 28, xp: 16500, color: '#3f4ca8', spin: 0.28, dim: 3, mesh: 'octaprism', label: '3D Octagon' },
+  // Ultra-rare 4D Hypercube spawning in the center!
+  tesseract4d:    { sides: 4, radius: 86, hp: 6200, bodyDmg: 32, xp: 45000, color: '#582aa3', spin: 0.36, dim: 4, mesh: 'tesseract', label: '4D Tesseract' },
 };
 
 // Level 1 -> 75 XP progression (T2 Lv15, T3 Lv30, T4 Lv45, T5 Apex Lv60, T6 Mythic Lv75!)

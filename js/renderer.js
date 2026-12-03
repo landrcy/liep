@@ -45,6 +45,324 @@ function drawTrapShape(ctx, r, angle = 0) {
   ctx.restore();
 }
 
+// ==================== 3D POLYHEDRA & 4D TESSERACT VECTOR RENDERERS ====================
+function shadeHex(hex, factor) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return hex || '#888888';
+  const n = parseInt(m[1], 16);
+  const r = Math.max(0, Math.min(255, Math.round(((n >> 16) & 255) * factor)));
+  const g = Math.max(0, Math.min(255, Math.round(((n >> 8) & 255) * factor)));
+  const b = Math.max(0, Math.min(255, Math.round((n & 255) * factor)));
+  return `rgb(${r},${g},${b})`;
+}
+
+const MESH_3D = (() => {
+  // 1. 3D Square (Cube): 8 vertices, 6 quad faces
+  const c = 0.72;
+  const cubeV = [
+    [-c, -c, -c], [c, -c, -c], [c, c, -c], [-c, c, -c],
+    [-c, -c,  c], [c, -c,  c], [c, c,  c], [-c, c,  c],
+  ];
+  const cubeF = [
+    [4, 5, 6, 7], [1, 0, 3, 2],
+    [5, 1, 2, 6], [0, 4, 7, 3],
+    [7, 6, 2, 3], [0, 1, 5, 4],
+  ];
+
+  // 2. 3D Triangle (Apex-Forward Triangular Pyramid): base triangle + raised 3D peak so 3 crisp shaded ridges always show!
+  const tetraV = [
+    [0, 0, 0.92], // 0: Front 3D apex peak!
+  ];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
+    tetraV.push([Math.cos(a) * 1.06, Math.sin(a) * 1.06, -0.38]);
+  }
+  const tetraF = [
+    [1, 3, 2],       // Back base triangle
+    [0, 1, 2],       // 3D slope 1
+    [0, 2, 3],       // 3D slope 2
+    [0, 3, 1],       // 3D slope 3
+  ];
+
+  // 3. 3D Octagon (Thick Octagonal Prism): 16 vertices, 2 octagonal caps + 8 crisp side facets
+  const octV = [];
+  const octF = [];
+  const h = 0.48;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    octV.push([Math.cos(a) * 0.96, Math.sin(a) * 0.96, h]);
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    octV.push([Math.cos(a) * 0.96, Math.sin(a) * 0.96, -h]);
+  }
+  octF.push([0, 1, 2, 3, 4, 5, 6, 7]);
+  octF.push([15, 14, 13, 12, 11, 10, 9, 8]);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    octF.push([i, i + 8, j + 8, j]);
+  }
+
+  return {
+    cube: { v: cubeV, f: cubeF },
+    pyramid: { v: tetraV, f: tetraF },
+    octaprism: { v: octV, f: octF },
+  };
+})();
+
+const TESSERACT_4D = (() => {
+  // 16 vertices of the unit 4D Hypercube: (±1, ±1, ±1, ±1)
+  const v = [];
+  for (let i = 0; i < 16; i++) {
+    v.push([
+      (i & 1) ? 1 : -1,
+      (i & 2) ? 1 : -1,
+      (i & 4) ? 1 : -1,
+      (i & 8) ? 1 : -1,
+    ]);
+  }
+  // 32 edges (pairs differing in exactly 1 bit)
+  const edges = [];
+  for (let i = 0; i < 16; i++) {
+    for (let bit = 0; bit < 4; bit++) {
+      const j = i ^ (1 << bit);
+      if (i < j) edges.push([i, j, bit]);
+    }
+  }
+  // 24 square hyper-faces (pairs of axes varying, other 2 fixed)
+  const faces = [];
+  for (let a = 0; a < 4; a++) {
+    for (let b = a + 1; b < 4; b++) {
+      const rest = [0, 1, 2, 3].filter((k) => k !== a && k !== b);
+      for (let m = 0; m < 4; m++) {
+        let base = 0;
+        if (m & 1) base |= (1 << rest[0]);
+        if (m & 2) base |= (1 << rest[1]);
+        faces.push([
+          base,
+          base | (1 << a),
+          base | (1 << a) | (1 << b),
+          base | (1 << b),
+        ]);
+      }
+    }
+  }
+  return { v, edges, faces };
+})();
+
+function draw3DPolygon(ctx, poly, baseColor) {
+  const mesh = MESH_3D[poly.mesh] || MESH_3D.cube;
+  const tSpin = poly.rotY || 0;
+  const tWobble = poly.rotX || 0;
+
+  // Keep every 3D shape tilted so multiple faceted sides are ALWAYS clearly visible (never flat edge-on!)
+  let rx, ry, rz;
+  if (poly.mesh === 'octaprism') {
+    // Showcase the iconic 8-sided Octagon cap face + 3–4 beveled 3D side facets at all times!
+    rx = 0.62 + Math.sin(tWobble * 0.65) * 0.20;
+    ry = 0.34 * Math.cos(tWobble * 0.5);
+    rz = tSpin;
+  } else if (poly.mesh === 'pyramid') {
+    // Keep the 3D apex cleanly inside the triangle silhouette so all 3 shaded crimson slopes ALWAYS show!
+    rx = 0.24 + Math.sin(tWobble * 0.72) * 0.14;
+    ry = 0.22 * Math.cos(tWobble * 0.58);
+    rz = tSpin;
+  } else {
+    // Classic isometric-tumbling 3D Cube always showing 3 shaded square faces!
+    rx = 0.56 + Math.sin(tWobble * 0.75) * 0.32;
+    ry = tSpin;
+    rz = 0.28 * Math.sin(tWobble * 0.55);
+  }
+
+  const cx = Math.cos(rx), sx = Math.sin(rx);
+  const cy = Math.cos(ry), sy = Math.sin(ry);
+  const cz = Math.cos(rz), sz = Math.sin(rz);
+
+  // Transform 3D vertices & project with subtle Diep-clean perspective
+  const pts = mesh.v.map(([vx, vy, vz]) => {
+    // Rotate Z first (spins prism/pyramid cleanly around its front axis!), then X tilt, then Y yaw
+    const x1 = vx * cz - vy * sz;
+    const y1 = vx * sz + vy * cz;
+    const y2 = y1 * cx - vz * sx;
+    const z2 = y1 * sx + vz * cx;
+    const x3 = x1 * cy + z2 * sy;
+    const z3 = -x1 * sy + z2 * cy;
+    const persp = 3.2 / (3.8 - z3);
+    return {
+      x: poly.x + x3 * poly.radius * persp,
+      y: poly.y + y2 * poly.radius * persp,
+      x3, y3: y2, z3,
+    };
+  });
+
+  // Sort faces back-to-front (painter's algorithm) + crisp flat-facet Diep directional shading
+  const drawList = [];
+  for (const face of mesh.f) {
+    let avgZ = 0;
+    for (const idx of face) avgZ += pts[idx].z3;
+    avgZ /= face.length;
+
+    const a = pts[face[0]];
+    const b = pts[face[1]];
+    const c = pts[face[2]];
+    const ux = b.x3 - a.x3, uy = b.y3 - a.y3, uz = b.z3 - a.z3;
+    const vx = c.x3 - a.x3, vy = c.y3 - a.y3, vz = c.z3 - a.z3;
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    const sign = nz >= 0 ? 1 : -1;
+    const lDot = ((nx * -0.44 + ny * -0.66 + nz * 0.61) * sign) / nLen;
+    // Bold faceted Diep shading contrast so top/left/right faces read unmistakably 3D!
+    const shade = 0.54 + Math.max(0, lDot) * 0.64;
+    drawList.push({ face, avgZ, shade });
+  }
+  drawList.sort((a, b) => a.avgZ - b.avgZ);
+
+  const strokeCol = darkenHex(baseColor, 0.45);
+  ctx.lineWidth = poly.radius > 70 ? 4.4 : 3.8;
+  ctx.lineJoin = 'round';
+
+  for (const item of drawList) {
+    ctx.fillStyle = shadeHex(poly.hitFlash > 0 ? '#ff6b6b' : baseColor, item.shade);
+    ctx.strokeStyle = strokeCol;
+    ctx.beginPath();
+    item.face.forEach((idx, k) => {
+      const p = pts[idx];
+      if (k === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+function draw4DTesseract(ctx, poly, baseColor) {
+  const aXW = poly.rotW || 0;
+  const aYW = (poly.rotW || 0) * 0.68;
+  const aXZ = poly.rotY || 0;
+  const aXY = poly.rotX || 0;
+
+  const cXW = Math.cos(aXW), sXW = Math.sin(aXW);
+  const cYW = Math.cos(aYW), sYW = Math.sin(aYW);
+  const cXZ = Math.cos(aXZ), sXZ = Math.sin(aXZ);
+  const cXY = Math.cos(aXY), sXY = Math.sin(aXY);
+
+  // Rotate all 16 vertices in 4D space, project 4D -> 3D -> 2D!
+  const pts = TESSERACT_4D.v.map(([vx, vy, vz, vw]) => {
+    // 4D XW plane rotation
+    const x1 = vx * cXW - vw * sXW;
+    const w1 = vx * sXW + vw * cXW;
+    // 4D YW plane rotation
+    const y2 = vy * cYW - w1 * sYW;
+    const w2 = vy * sYW + w1 * cYW;
+    // 3D XZ rotation
+    const x3 = x1 * cXZ - vz * sXZ;
+    const z3 = x1 * sXZ + vz * cXZ;
+    // 3D XY rotation
+    const x4 = x3 * cXY - y2 * sXY;
+    const y4 = x3 * sXY + y2 * cXY;
+
+    // 4D perspective -> 3D
+    const s4 = 1.52 / (2.75 - w2);
+    const px3 = x4 * s4;
+    const py3 = y4 * s4;
+    const pz3 = z3 * s4;
+
+    // 3D perspective -> 2D
+    const s3 = 2.45 / (3.45 - pz3);
+    return {
+      x: poly.x + px3 * poly.radius * s3 * 0.88,
+      y: poly.y + py3 * poly.radius * s3 * 0.88,
+      z: pz3,
+      w: w2,
+    };
+  });
+
+  // Subtle dark translucent outer hyper-aura ring (crisp flat vector, no blurry blob)
+  ctx.save();
+  ctx.fillStyle = poly.hitFlash > 0 ? 'rgba(255, 100, 100, 0.22)' : 'rgba(88, 42, 163, 0.14)';
+  ctx.strokeStyle = darkenHex(baseColor, 0.42);
+  ctx.lineWidth = 2.2;
+  ctx.setLineDash([8, 7]);
+  ctx.beginPath();
+  ctx.arc(poly.x, poly.y, poly.radius * 1.06, aXZ, aXZ + Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // 1. Translucent depth-sorted 4D hyper-faces so you see the inner cube folding through the outer cube!
+  const sortedFaces = TESSERACT_4D.faces.map((f) => ({
+    f,
+    depth: (pts[f[0]].z + pts[f[1]].z + pts[f[2]].z + pts[f[3]].z) * 0.25,
+    wAvg: (pts[f[0]].w + pts[f[1]].w + pts[f[2]].w + pts[f[3]].w) * 0.25,
+  })).sort((a, b) => a.depth - b.depth);
+
+  for (const item of sortedFaces) {
+    const isInner = item.wAvg > 0.15;
+    ctx.fillStyle = poly.hitFlash > 0
+      ? 'rgba(255, 110, 110, 0.28)'
+      : isInner
+      ? 'rgba(139, 92, 246, 0.22)'
+      : 'rgba(59, 32, 118, 0.20)';
+    ctx.beginPath();
+    item.f.forEach((idx, k) => {
+      const p = pts[idx];
+      if (k === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 2. Depth-sorted 32 crisp Diep-outlined 4D edges!
+  const sortedEdges = TESSERACT_4D.edges.map(([i, j, bit]) => ({
+    i, j, bit,
+    depth: (pts[i].z + pts[j].z) * 0.5,
+    wAvg: (pts[i].w + pts[j].w) * 0.5,
+  })).sort((a, b) => a.depth - b.depth);
+
+  ctx.lineCap = 'round';
+  const darkOutline = '#1c1036';
+  for (const e of sortedEdges) {
+    const a = pts[e.i];
+    const b = pts[e.j];
+    const innerCol = poly.hitFlash > 0
+      ? '#ff6464'
+      : e.bit === 3
+      ? '#c084fc'     // 4D W-axis connecting struts!
+      : e.wAvg > 0
+      ? '#38bdf8'     // Front/inner 4D hyper-cell
+      : '#6d3cc7';    // Outer/back 4D hyper-cell
+    const lw = e.wAvg > 0 ? 3.8 : 2.8;
+
+    ctx.strokeStyle = darkOutline;
+    ctx.lineWidth = lw + 3.0;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = innerCol;
+    ctx.lineWidth = lw;
+    ctx.stroke();
+  }
+
+  // 3. Crisp vertex joints on all 16 4D corners
+  for (const p of pts) {
+    const vr = p.w > 0 ? 4.2 : 3.0;
+    ctx.fillStyle = p.w > 0 ? '#e0f2fe' : '#a855f7';
+    ctx.strokeStyle = darkOutline;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, vr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
 export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strokeColor, lineWidth = 2.8) {
   const len = barrel.length * radius;
   const wid = barrel.width * radius;
@@ -489,28 +807,36 @@ export class ArenaRenderer {
       }
     }
 
-    // 5. Polygons (Squares, Triangles, Pentagons, Hexagons, Alpha Pentagons, Crashers, Shinies)
+    // 5. Polygons (Squares, Triangles, Pentagons, Hexagons, Alpha Pentagons, Crashers, Shinies, Rare 3D & Ultra-Rare 4D Shapes!)
     for (const poly of engine.polygons) {
       if (poly.x < minX || poly.x > maxX || poly.y < minY || poly.y > maxY) continue;
       ctx.save();
       ctx.globalAlpha = poly.alpha ?? 1;
       const fill = poly.hitFlash > 0 ? '#ff6464' : poly.color;
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = darkenHex(fill, 0.28);
-      ctx.lineWidth = poly.radius > 60 ? 4.5 : 3;
-      ctx.lineJoin = 'round';
 
-      if (poly.shiny) {
-        ctx.shadowColor = '#89ff69';
-        ctx.shadowBlur = 14 + Math.sin(nowSec * 5 + poly.id) * 5;
+      if (poly.dim === 4) {
+        draw4DTesseract(ctx, poly, poly.color);
+      } else if (poly.dim === 3) {
+        draw3DPolygon(ctx, poly, poly.color);
+      } else {
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = darkenHex(fill, 0.28);
+        ctx.lineWidth = poly.radius > 60 ? 4.5 : 3;
+        ctx.lineJoin = 'round';
+
+        if (poly.shiny) {
+          ctx.shadowColor = '#89ff69';
+          ctx.shadowBlur = 14 + Math.sin(nowSec * 5 + poly.id) * 5;
+        }
+        drawRegularPoly(ctx, poly.x, poly.y, poly.radius, poly.sides, poly.angle);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
       }
-      drawRegularPoly(ctx, poly.x, poly.y, poly.radius, poly.sides, poly.angle);
-      ctx.fill();
-      ctx.stroke();
-      ctx.shadowBlur = 0;
 
       if (poly.hp < poly.maxHp && poly.hp > 0) {
-        this.drawHealthBar(ctx, poly.x, poly.y + poly.radius + 9, Math.max(28, poly.radius * 1.45), poly.hp / poly.maxHp);
+        const barOff = poly.dim >= 3 ? poly.radius + 18 : poly.radius + 9;
+        this.drawHealthBar(ctx, poly.x, poly.y + barOff, Math.max(28, poly.radius * 1.45), poly.hp / poly.maxHp);
       }
       ctx.restore();
     }
