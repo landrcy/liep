@@ -80,15 +80,15 @@ export const UPGRADE_CARD_COLORS = [
 ];
 
 export const STAT_DEFS = [
-  { key: 'regen',     label: 'Health Regen',       color: '#eeb690' },
-  { key: 'maxHp',     label: 'Max Health',         color: '#ec6cf0' },
-  { key: 'bodyDmg',   label: 'Body Damage',        color: '#9a6cf0' },
-  { key: 'bulletSpd', label: 'Bullet Speed',       color: '#6c96f0' },
-  { key: 'bulletPen', label: 'Bullet Penetration', color: '#f0d96c' },
-  { key: 'bulletDmg', label: 'Bullet Damage',      color: '#f06c6c' },
-  { key: 'reload',    label: 'Reload',             color: '#98f06c' },
-  { key: 'moveSpd',   label: 'Movement Speed',     color: '#6cf0ec' },
-  { key: 'knockback', label: 'Bullet Knockback',   color: '#ff9c5a' },
+  { key: 'regen',     label: 'Health Regen',       color: '#eeb690', perPip: '+1.4% max HP/s', desc: 'Regenerates hull HP faster once you avoid damage for 2.5s (Hyper-Regen activates at 16s).' },
+  { key: 'maxHp',     label: 'Max Health',         color: '#ec6cf0', perPip: '+32 base HP',    desc: 'Increases maximum hull health so you survive heavier clashes, rams, and barrages.' },
+  { key: 'bodyDmg',   label: 'Body Damage',        color: '#9a6cf0', perPip: '+3.8 body dmg',  desc: 'Boosts ram impact power, armor collision strength, orbiting shield hits & shockwave slams.' },
+  { key: 'bulletSpd', label: 'Bullet Speed',       color: '#6c96f0', perPip: '+52 proj spd',   desc: 'Increases projectile travel speed, extends beam length, and accelerates controlled drones.' },
+  { key: 'bulletPen', label: 'Bullet Penetration', color: '#f0d96c', perPip: '+7.5 proj HP',   desc: 'Raises bullet, trap, and drone durability so shots punch through enemy fire and shapes.' },
+  { key: 'bulletDmg', label: 'Bullet Damage',      color: '#f06c6c', perPip: '+4.2 base dmg',  desc: 'Increases impact damage dealt by bullets, rail slugs, beams, chain lightning & drones.' },
+  { key: 'reload',    label: 'Reload',             color: '#98f06c', perPip: '+9.3% fire rate', desc: 'Speeds up weapon fire rate, drone respawn speed, and Necromancer revived drone cap.' },
+  { key: 'moveSpd',   label: 'Movement Speed',     color: '#6cf0ec', perPip: '+21 move spd',   desc: 'Boosts tank movement speed, dodging agility, and Melee Dash lunge distance.' },
+  { key: 'knockback', label: 'Bullet Knockback',   color: '#ff9c5a', perPip: '+28% push force', desc: 'Amplifies physics knockback dealt to enemy tanks, polygons, and colliding bullets.' },
 ];
 
 // Path-specific Special Stat upgrades (max 5 pips, costs 2 skill points per pip; auto-swaps & refunds on path change!)

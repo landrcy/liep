@@ -3,9 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=8';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=8';
-import { renderTankPreview } from './renderer.js?v=8';
+import { SPECIAL_STAT_DEFS } from './config.js?v=9';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=9';
+import { renderTankPreview } from './renderer.js?v=9';
+import { tooltip } from './tooltip.js?v=9';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -132,6 +133,7 @@ export class ClassTreeView {
   }
 
   close() {
+    tooltip.hide();
     this.el.modal.hidden = true;
     this.el.search.blur();
   }
@@ -152,6 +154,7 @@ export class ClassTreeView {
       btn.style.setProperty('--bc', tab.color);
       btn.textContent = tab.label;
       btn.addEventListener('click', () => {
+        tooltip.hide();
         this.activeBranch = tab.id;
         // Switching to a specific branch uses clean Upward subtree automatically
         if (tab.id !== 'all' && tab.id !== 'special' && this.layoutMode === 'radial') {
@@ -201,6 +204,7 @@ export class ClassTreeView {
 
     // Layout mode toggle: Upward Branching Tree vs 360° Diep Radial Wheel
     this.el.layoutLinearBtn.addEventListener('click', () => {
+      tooltip.hide();
       if (this.activeBranch === 'special') this.activeBranch = 'all';
       this.layoutMode = 'linear';
       this.syncHeaderControls();
@@ -208,6 +212,7 @@ export class ClassTreeView {
     });
 
     this.el.layoutRadialBtn.addEventListener('click', () => {
+      tooltip.hide();
       this.activeBranch = 'all';
       this.layoutMode = 'radial';
       this.syncHeaderControls();
@@ -224,6 +229,7 @@ export class ClassTreeView {
     const vp = this.el.viewport;
     vp.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || this.activeBranch === 'special') return;
+      tooltip.hide();
       this.dragging = true;
       this.dragMoved = false;
       this.dragStartX = e.clientX;
@@ -258,6 +264,7 @@ export class ClassTreeView {
     vp.addEventListener('wheel', (e) => {
       if (this.activeBranch === 'special') return;
       e.preventDefault();
+      tooltip.hide();
       const rect = vp.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
@@ -816,15 +823,29 @@ export class ClassTreeView {
         btn.appendChild(tag);
       }
 
-      btn.addEventListener('mouseenter', () => {
+      btn.addEventListener('mouseenter', (ev) => {
+        if (this.dragging) return;
         this.highlightLineage(id);
         this.setInspector(id);
+        const pathNames = this.findSamplePathTo(id).map((pid) => TANKS[pid]?.name || pid);
+        const canEquip = this.engine.mode.id === 'sandbox'
+          || (this.ui.adminPanel && (this.ui.adminPanel.isOpen || this.ui.adminPanel.openedOnce));
+        tooltip.showTank(btn, id, {
+          accent: col,
+          prefer: 'auto',
+          pointer: { x: ev.clientX, y: ev.clientY },
+          showPreview: true,
+          pathNames,
+          contextHint: canEquip ? 'Click to equip directly (Sandbox / Admin)' : 'Open Admin [L] or Sandbox to equip directly',
+        });
       });
       btn.addEventListener('mouseleave', () => {
         this.clearLineage();
+        if (tooltip.activeAnchor === btn) tooltip.hide();
       });
       btn.addEventListener('click', () => {
         if (this.dragMoved) return;
+        tooltip.hide();
         this.handleNodeClick(def);
       });
 
@@ -866,8 +887,23 @@ export class ClassTreeView {
       pathEl.className = 'tree-card-path';
       pathEl.textContent = def.desc;
       card.append(cv, nameEl, pathEl);
-      card.addEventListener('mouseenter', () => this.setInspector(def.id));
-      card.addEventListener('click', () => this.handleNodeClick(def));
+      card.addEventListener('mouseenter', (ev) => {
+        this.setInspector(def.id);
+        tooltip.showTank(card, def.id, {
+          accent: '#f59e0b',
+          prefer: 'auto',
+          pointer: { x: ev.clientX, y: ev.clientY },
+          showPreview: true,
+          contextHint: 'Admin / Boss special class — equip via Admin [L] or Sandbox',
+        });
+      });
+      card.addEventListener('mouseleave', () => {
+        if (tooltip.activeAnchor === card) tooltip.hide();
+      });
+      card.addEventListener('click', () => {
+        tooltip.hide();
+        this.handleNodeClick(def);
+      });
       grid.appendChild(card);
     }
     this.el.specialView.append(head, grid);

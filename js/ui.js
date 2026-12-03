@@ -3,11 +3,12 @@
 import {
   GAME_MODES, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_COST,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=8';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=8';
-import { renderTankPreview } from './renderer.js?v=8';
-import { sfx } from './audio.js?v=8';
-import { ClassTreeView } from './tree.js?v=8';
+} from './config.js?v=9';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=9';
+import { renderTankPreview } from './renderer.js?v=9';
+import { sfx } from './audio.js?v=9';
+import { ClassTreeView } from './tree.js?v=9';
+import { tooltip } from './tooltip.js?v=9';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -283,6 +284,7 @@ export class GameUI {
   }
 
   showDeath(summary) {
+    tooltip.hide();
     this.el.gameHud.hidden = true;
     this.el.deathOverlay.hidden = false;
     this.el.deathKillerLine.textContent = `Destroyed by ${summary.killer}`;
@@ -301,13 +303,14 @@ export class GameUI {
   buildStatBars() {
     this.el.statBars.innerHTML = '';
     this.statRows = STAT_DEFS.map((stat, idx) => {
+      const hotkey = idx + 1;
       const row = document.createElement('div');
       row.className = 'stat-row';
       row.style.setProperty('--sc', stat.color);
 
       const keyEl = document.createElement('span');
       keyEl.className = 'stat-key';
-      keyEl.textContent = String(idx + 1);
+      keyEl.textContent = String(hotkey);
 
       const segs = document.createElement('div');
       segs.className = 'stat-segs';
@@ -325,12 +328,23 @@ export class GameUI {
         const p = this.engine.player;
         if (p && p.alive) {
           this.engine.spendStatPoint(p, stat.key);
+          if (tooltip.activeAnchor === row) {
+            tooltip.showStat(row, stat, hotkey, p, this.engine);
+          }
         }
+      });
+
+      row.addEventListener('mouseenter', () => {
+        const p = this.engine.player;
+        if (p && p.alive) tooltip.showStat(row, stat, hotkey, p, this.engine);
+      });
+      row.addEventListener('mouseleave', () => {
+        if (tooltip.activeAnchor === row) tooltip.hide();
       });
 
       row.append(keyEl, segs, lbl, plus);
       this.el.statBars.appendChild(row);
-      return { stat, row, segs, plus, segCount: 0 };
+      return { stat, hotkey, row, segs, plus, segCount: 0 };
     });
 
     // Dedicated Path-Specific Special Stat bar ([0], costs 2 skill points per pip, max 5!)
@@ -363,7 +377,20 @@ export class GameUI {
       const p = this.engine.player;
       if (p && p.alive) {
         this.engine.spendSpecialPoint(p);
+        const spDef = p.specialKey ? SPECIAL_STAT_DEFS[p.specialKey] : null;
+        if (spDef && tooltip.activeAnchor === sRow) {
+          tooltip.showSpecialStat(sRow, spDef, p, this.engine);
+        }
       }
+    });
+
+    sRow.addEventListener('mouseenter', () => {
+      const p = this.engine.player;
+      const spDef = p && p.alive && p.specialKey ? SPECIAL_STAT_DEFS[p.specialKey] : null;
+      if (spDef) tooltip.showSpecialStat(sRow, spDef, p, this.engine);
+    });
+    sRow.addEventListener('mouseleave', () => {
+      if (tooltip.activeAnchor === sRow) tooltip.hide();
     });
 
     sRow.append(sKey, sSegs, sLbl, sCost, sPlus);
@@ -419,6 +446,9 @@ export class GameUI {
       }
 
       item.plus.disabled = !canSpendAny || val >= cap;
+      if (tooltip.activeAnchor === item.row) {
+        tooltip.showStat(item.row, item.stat, item.hotkey, p, this.engine);
+      }
     }
 
     // Update Path-Specific Special Stat bar ([0], costs 2 skill points per pip!)
@@ -426,10 +456,10 @@ export class GameUI {
     const spDef = p.specialKey ? SPECIAL_STAT_DEFS[p.specialKey] : null;
     if (!spDef) {
       sr.row.hidden = true;
+      if (tooltip.activeAnchor === sr.row) tooltip.hide();
     } else {
       sr.row.hidden = false;
       sr.row.style.setProperty('--sc', spDef.color);
-      sr.row.title = `${spDef.label} (Special · Costs ${SPECIAL_STAT_COST} pts/pip, swaps & refunds on path change) — ${spDef.desc}`;
       sr.lbl.textContent = `★ ${spDef.label}`;
       sr.cost.textContent = isOc ? 'FREE' : `${SPECIAL_STAT_COST}pt`;
 
@@ -453,6 +483,9 @@ export class GameUI {
 
       const canAffordSpecial = isOc || p.skillPoints >= SPECIAL_STAT_COST;
       sr.plus.disabled = !canAffordSpecial || sVal >= spCap;
+      if (tooltip.activeAnchor === sr.row) {
+        tooltip.showSpecialStat(sr.row, spDef, p, this.engine);
+      }
     }
   }
 
@@ -469,6 +502,9 @@ export class GameUI {
         this.el.upgradeBox.hidden = true;
         this.upgradeSig = '';
         this.upgradePreviews = [];
+        if (tooltip.activeAnchor && tooltip.activeAnchor.classList?.contains('upg-card')) {
+          tooltip.hide();
+        }
       }
       return;
     }
@@ -493,14 +529,11 @@ export class GameUI {
     avail.forEach((id, idx) => {
       const def = TANKS[id];
       if (!def) return;
+      const cardColor = UPGRADE_CARD_COLORS[idx % UPGRADE_CARD_COLORS.length];
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'upg-card';
-      btn.style.setProperty('--uc', UPGRADE_CARD_COLORS[idx % UPGRADE_CARD_COLORS.length]);
-      const spInfo = def.specialStat && SPECIAL_STAT_DEFS[def.specialStat]
-        ? ` [Special: ${SPECIAL_STAT_DEFS[def.specialStat].label}]`
-        : '';
-      btn.title = `${def.name} — ${def.desc}${spInfo}`;
+      btn.style.setProperty('--uc', cardColor);
 
       const cv = document.createElement('canvas');
       cv.width = 156;
@@ -534,7 +567,21 @@ export class GameUI {
         btn.appendChild(tag);
       }
 
+      btn.addEventListener('mouseenter', () => {
+        tooltip.showTank(btn, id, {
+          accent: cardColor,
+          prefer: 'right',
+          anchorXEl: this.el.upgradeGrid,
+          showPreview: true,
+          currentPlayer: this.engine.player,
+          contextHint: 'Click to evolve into this class',
+        });
+      });
+      btn.addEventListener('mouseleave', () => {
+        if (tooltip.activeAnchor === btn) tooltip.hide();
+      });
       btn.addEventListener('click', () => {
+        tooltip.hide();
         if (this.engine.player && this.engine.player.alive) {
           this.engine.setTankClass(this.engine.player, id);
           this.pushToast(`Upgraded to ${def.name}!`, def.tier >= 5 ? 'is-apex' : '');
