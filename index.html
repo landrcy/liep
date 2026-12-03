@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>liep.io</title>
-  <meta name="description" content="liep.io — Vector tank arena inspired by Diep.io with 149 unique playable classes (27 Level 125 Final Mythic evolutions), balanced PvP &amp; melee combat, class-specific Special upgrades, bullet knockback, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
+  <meta name="description" content="liep.io — Online vector tank arena inspired by Diep.io with 155 unique playable classes (28 Level 125 Final Mythic evolutions), real-time online rooms, Scavenger &amp; Stratagier paths, balanced PvP &amp; melee combat, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='30' y='21' width='28' height='22' rx='2' fill='%23999999' stroke='%23555555' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='28' cy='32' r='18' fill='%2300b2e1' stroke='%23555555' stroke-width='4'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=17" />
+  <link rel="stylesheet" href="styles.css?v=18" />
 </head>
 <body>
   <!-- Fullscreen Vector Arena Canvas -->
@@ -20,7 +20,7 @@
     <div class="title-card">
       <div class="logo-wrap">
         <h1 class="game-logo">liep.io</h1>
-        <p class="logo-sub">7 TIERS · 27 LV 125 MAX CLASSES · 149 TANKS</p>
+        <p class="logo-sub">7 TIERS · 28 LV 125 MAX CLASSES · 155 TANKS · ONLINE</p>
       </div>
 
       <div class="mode-strip" id="modeStrip" role="radiogroup" aria-label="Game mode">
@@ -31,11 +31,23 @@
         <button type="button" class="mode-btn" data-mode="sandbox" style="--mc:#c892ff">Sandbox</button>
       </div>
 
-      <p class="mode-desc" id="modeDesc">Massive 3× free-for-all arena — outfarm &amp; outfight smart AI rivals and roaming bosses for #1.</p>
+      <p class="mode-desc" id="modeDesc">Massive 3× free-for-all arena — outfarm &amp; outfight real players, smart AI rivals, and roaming bosses for #1.</p>
 
       <div class="name-row">
         <input type="text" id="nickInput" class="nick-input" maxlength="18" placeholder="This is the tale of..." autocomplete="off" spellcheck="false" />
         <button type="button" id="playBtn" class="play-btn">Play</button>
+      </div>
+
+      <div class="online-bar" id="onlineBar">
+        <div class="online-toggle" role="group" aria-label="Network mode">
+          <button type="button" id="netOnlineBtn" class="online-seg is-active"><span class="online-dot"></span>Online</button>
+          <button type="button" id="netSoloBtn" class="online-seg">Solo</button>
+        </div>
+        <div class="room-controls" id="roomControls">
+          <input type="text" id="roomCodeInput" class="room-input" maxlength="12" placeholder="Public Lobby (or code)" autocomplete="off" spellcheck="false" aria-label="Private room code" />
+          <button type="button" id="roomGenBtn" class="mini-pill room-btn" title="Generate private room code">New</button>
+          <button type="button" id="roomCopyBtn" class="mini-pill room-btn" title="Copy direct join link">Copy Link</button>
+        </div>
       </div>
 
       <div class="title-footer-bar">
@@ -114,6 +126,7 @@
         <button type="button" id="hudThemeBtn" class="hud-chip" title="Toggle Classic / Dark Theme">Theme</button>
         <button type="button" id="hudAdminBtn" class="hud-chip hud-chip--admin" title="Toggle Admin Panel (L)">Admin [L]</button>
       </div>
+      <button type="button" id="hudOnlineChip" class="hud-chip hud-chip--online" hidden title="Click to copy direct invite link for this arena"><span class="online-dot"></span><span id="hudOnlineText">ONLINE · 1P · PUBLIC</span></button>
       <div class="leaderboard" id="leaderboard">
         <div class="lb-title hud-stroked">Scoreboard</div>
         <div id="lbRows" class="lb-rows"></div>
@@ -351,6 +364,6 @@
   <!-- Floating Rich Tooltip (Stats, Evolution Cards & Skill Tree) -->
   <div id="liepTooltip" class="liep-tooltip" role="tooltip" hidden></div>
 
-  <script type="module" src="js/main.js?v=17"></script>
+  <script type="module" src="js/main.js?v=18"></script>
 </body>
 </html>

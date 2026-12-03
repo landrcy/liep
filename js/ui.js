@@ -4,12 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=17';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=17';
-import { renderTankPreview } from './renderer.js?v=17';
-import { sfx } from './audio.js?v=17';
-import { ClassTreeView } from './tree.js?v=17';
-import { tooltip } from './tooltip.js?v=17';
+} from './config.js?v=18';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=18';
+import { renderTankPreview } from './renderer.js?v=18';
+import { sfx } from './audio.js?v=18';
+import { ClassTreeView } from './tree.js?v=18';
+import { tooltip } from './tooltip.js?v=18';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=18';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -31,6 +32,8 @@ export class GameUI {
     this.engine = engine;
     this.renderer = renderer;
     this.adminPanel = null;
+    this.net = null;
+    this.onlineEnabled = true;
     this.selectedMode = engine.mode.id;
 
     // Cache DOM refs
@@ -40,6 +43,12 @@ export class GameUI {
       modeDesc: document.getElementById('modeDesc'),
       nickInput: document.getElementById('nickInput'),
       playBtn: document.getElementById('playBtn'),
+      netOnlineBtn: document.getElementById('netOnlineBtn'),
+      netSoloBtn: document.getElementById('netSoloBtn'),
+      roomControls: document.getElementById('roomControls'),
+      roomCodeInput: document.getElementById('roomCodeInput'),
+      roomGenBtn: document.getElementById('roomGenBtn'),
+      roomCopyBtn: document.getElementById('roomCopyBtn'),
       titleThemeBtn: document.getElementById('titleThemeBtn'),
       titleSoundBtn: document.getElementById('titleSoundBtn'),
       titleTreeBtn: document.getElementById('titleTreeBtn'),
@@ -62,6 +71,8 @@ export class GameUI {
       upgradeGrid: document.getElementById('upgradeGrid'),
       toastFeed: document.getElementById('toastFeed'),
 
+      hudOnlineChip: document.getElementById('hudOnlineChip'),
+      hudOnlineText: document.getElementById('hudOnlineText'),
       hudAutoFireBtn: document.getElementById('hudAutoFireBtn'),
       hudAutoSpinBtn: document.getElementById('hudAutoSpinBtn'),
       hudTreeBtn: document.getElementById('hudTreeBtn'),
@@ -94,10 +105,19 @@ export class GameUI {
     this.bindEvents();
     this.syncThemeUI();
     this.syncSoundUI();
+    this.syncOnlineTitleUI();
   }
 
   attachAdmin(adminPanel) {
     this.adminPanel = adminPanel;
+  }
+
+  attachNet(net) {
+    this.net = net;
+    if (!net) return;
+    net.onStatusChange = (st) => this.syncOnlineHud(st);
+    net.onGuestDeath = (summary) => this.showDeath(summary);
+    net.onToast = (text, style) => this.pushToast(text, style);
   }
 
   restorePrefs() {
@@ -108,8 +128,81 @@ export class GameUI {
       if (savedTheme === 'dark' || savedTheme === 'classic') {
         this.renderer.themeName = savedTheme;
       }
+      const savedOnline = localStorage.getItem('liep_online');
+      if (savedOnline === '0') this.onlineEnabled = false;
     } catch {
       // Ignore storage failures in restricted contexts
+    }
+
+    // Parse direct invite links (?mode=sandbox&room=A7K2)
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const urlMode = params.get('mode');
+      const urlRoom = params.get('room');
+      if (urlMode && GAME_MODES[urlMode]) {
+        this.selectMode(urlMode);
+      }
+      if (urlRoom) {
+        const clean = sanitizeRoomCode(urlRoom);
+        if (clean && this.el.roomCodeInput) {
+          this.el.roomCodeInput.value = clean;
+          this.onlineEnabled = true;
+        }
+      }
+    } catch {
+      // Ignore URL parse issues
+    }
+  }
+
+  setOnlineMode(enabled) {
+    this.onlineEnabled = !!enabled;
+    try { localStorage.setItem('liep_online', this.onlineEnabled ? '1' : '0'); } catch {}
+    this.syncOnlineTitleUI();
+  }
+
+  syncOnlineTitleUI() {
+    if (this.el.netOnlineBtn) this.el.netOnlineBtn.classList.toggle('is-active', this.onlineEnabled);
+    if (this.el.netSoloBtn) this.el.netSoloBtn.classList.toggle('is-active', !this.onlineEnabled);
+    if (this.el.roomControls) this.el.roomControls.hidden = !this.onlineEnabled;
+  }
+
+  syncOnlineHud(status) {
+    if (!this.el.hudOnlineChip || !this.el.hudOnlineText) return;
+    if (!status || !status.online) {
+      this.el.hudOnlineChip.hidden = true;
+      return;
+    }
+    this.el.hudOnlineChip.hidden = false;
+    const roleTag = status.role === 'host' ? 'HOST' : 'LIVE';
+    this.el.hudOnlineText.textContent = `${roleTag} · ${status.playerCount}P · ${status.roomLabel}`;
+    this.el.hudOnlineChip.title = `Online (${status.transport}) — ${status.playerCount} player(s) in ${status.roomLabel}. Click to copy invite link!`;
+  }
+
+  buildShareUrl() {
+    const url = new URL(window.location.href);
+    url.searchParams.set('mode', this.selectedMode || this.engine.mode.id);
+    const code = sanitizeRoomCode(this.el.roomCodeInput?.value || this.net?.roomCode || '');
+    if (code) url.searchParams.set('room', code);
+    else url.searchParams.delete('room');
+    return url.toString();
+  }
+
+  copyInviteLink(btnEl = null) {
+    const shareUrl = this.net?.isOnline() ? this.net.getInviteUrl() : this.buildShareUrl();
+    const done = () => {
+      if (btnEl) {
+        const prev = btnEl.textContent;
+        btnEl.textContent = 'Copied!';
+        setTimeout(() => { btnEl.textContent = prev; }, 1400);
+      }
+      this.pushToast(`Invite link copied! Share it so friends join your arena.`, 'is-online');
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(shareUrl).then(done).catch(() => {
+        this.pushToast(`Share link: ${shareUrl}`, 'is-online');
+      });
+    } else {
+      this.pushToast(`Share link: ${shareUrl}`, 'is-online');
     }
   }
 
@@ -121,6 +214,35 @@ export class GameUI {
       const modeId = btn.dataset.mode;
       if (!GAME_MODES[modeId]) return;
       this.selectMode(modeId);
+    });
+
+    // Online / Solo toggle + Room code helpers
+    this.el.netOnlineBtn?.addEventListener('click', () => this.setOnlineMode(true));
+    this.el.netSoloBtn?.addEventListener('click', () => this.setOnlineMode(false));
+    this.el.roomCodeInput?.addEventListener('input', () => {
+      const clean = sanitizeRoomCode(this.el.roomCodeInput.value);
+      if (this.el.roomCodeInput.value !== clean) this.el.roomCodeInput.value = clean;
+    });
+    this.el.roomCodeInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.startGame();
+      }
+    });
+    this.el.roomGenBtn?.addEventListener('click', () => {
+      if (this.el.roomCodeInput) {
+        this.el.roomCodeInput.value = generateRoomCode();
+        this.setOnlineMode(true);
+      }
+    });
+    this.el.roomCopyBtn?.addEventListener('click', () => {
+      if (this.el.roomCodeInput && !this.el.roomCodeInput.value.trim()) {
+        this.el.roomCodeInput.value = generateRoomCode();
+      }
+      this.copyInviteLink(this.el.roomCopyBtn);
+    });
+    this.el.hudOnlineChip?.addEventListener('click', () => {
+      this.copyInviteLink(null);
     });
 
     // Play / Respawn / Menu
@@ -137,11 +259,22 @@ export class GameUI {
       const startLv = Math.max(1, Math.floor(this.engine.lastDeathLevel / 2));
       this.el.deathOverlay.hidden = true;
       this.el.gameHud.hidden = false;
-      this.engine.spawnPlayer(this.engine.playerNick, startLv);
+      if (this.net?.isGuest()) {
+        this.net.sendAction('respawn', {
+          nick: this.engine.playerNick || this.el.nickInput.value.trim() || 'Player',
+          startLevel: startLv,
+        });
+      } else {
+        this.engine.spawnPlayer(this.engine.playerNick, startLv);
+      }
       this.updateHud();
     });
 
     this.el.menuBtn.addEventListener('click', () => {
+      if (this.net?.isOnline()) {
+        this.net.leave();
+        this.engine.initArena(this.selectedMode, false);
+      }
       this.el.deathOverlay.hidden = true;
       this.el.gameHud.hidden = true;
       this.el.titleOverlay.hidden = false;
@@ -180,6 +313,13 @@ export class GameUI {
     this.el.ignoreUpgradeBtn.addEventListener('click', () => {
       const p = this.engine.player;
       if (!p || !p.alive) return;
+      if (this.net?.isGuest()) {
+        this.net.sendAction('ignoreUpgrade');
+        if (p.classId === 'tank' && p.ignoredTier < 2) {
+          this.pushToast('Lv 15 upgrades skipped — reach Lv 20 as Basic Tank to choose Scavenger or Brawler (Melee)!');
+        }
+        return;
+      }
       const avail = getAvailableUpgrades(p.classId, p.level, p.ignoredTier);
       const firstDef = avail.length ? TANKS[avail[0]] : null;
       const curDef = TANKS[p.classId];
@@ -217,19 +357,33 @@ export class GameUI {
     const rawNick = this.el.nickInput.value.trim();
     const nick = rawNick || 'Player';
     try { localStorage.setItem('liep_nick', rawNick); } catch {}
+    this.engine.playerNick = nick;
 
     this.el.titleOverlay.hidden = true;
     this.el.deathOverlay.hidden = true;
     this.el.gameHud.hidden = false;
     this.el.nickInput.blur();
 
-    if (this.engine.mode.id !== this.selectedMode) {
+    if (this.net?.isOnline()) {
+      this.net.leave(true);
+    }
+
+    if (this.engine.mode.id !== this.selectedMode || this.engine._remoteLeaderboard) {
       this.engine.initArena(this.selectedMode, false);
     }
     this.engine.spawnPlayer(nick, startLevel);
     this.el.hudModePill.textContent = this.engine.mode.label.toUpperCase();
     this.upgradeSig = '';
     this.lastStatSig = '';
+
+    if (this.onlineEnabled && this.net) {
+      const code = sanitizeRoomCode(this.el.roomCodeInput?.value || '');
+      this.net.join(this.selectedMode, code, nick, startLevel);
+      this.syncOnlineHud(this.net.getStatus());
+    } else {
+      this.syncOnlineHud(null);
+    }
+
     this.updateHud();
     if (this.adminPanel) this.adminPanel.syncFromEngine();
 
@@ -326,7 +480,11 @@ export class GameUI {
       plus.addEventListener('click', () => {
         const p = this.engine.player;
         if (p && p.alive) {
-          this.engine.spendStatPoint(p, stat.key);
+          if (this.net?.isGuest()) {
+            this.net.sendAction('spendStat', { statKey: stat.key });
+          } else {
+            this.engine.spendStatPoint(p, stat.key);
+          }
           if (tooltip.activeAnchor === row) {
             tooltip.showStat(row, stat, item.hotkey, p, this.engine);
           }
@@ -379,7 +537,11 @@ export class GameUI {
     sPlus.addEventListener('click', () => {
       const p = this.engine.player;
       if (p && p.alive) {
-        this.engine.spendSpecialPoint(p);
+        if (this.net?.isGuest()) {
+          this.net.sendAction('spendSpecial');
+        } else {
+          this.engine.spendSpecialPoint(p);
+        }
         const spDef = p.specialKey ? SPECIAL_STAT_DEFS[p.specialKey] : null;
         if (spDef && tooltip.activeAnchor === sRow) {
           tooltip.showSpecialStat(sRow, spDef, p, this.engine);
@@ -606,7 +768,11 @@ export class GameUI {
       btn.addEventListener('click', () => {
         tooltip.hide();
         if (this.engine.player && this.engine.player.alive) {
-          this.engine.setTankClass(this.engine.player, id);
+          if (this.net?.isGuest()) {
+            this.net.sendAction('upgradeClass', { classId: id });
+          } else {
+            this.engine.setTankClass(this.engine.player, id);
+          }
           this.pushToast(`Upgraded to ${def.name}!`, def.tier >= 5 ? 'is-apex' : '');
         }
       });
@@ -664,8 +830,10 @@ export class GameUI {
   renderLeaderboard(lb, topScore, player) {
     const frag = document.createDocumentFragment();
     for (const t of lb) {
+      const isMe = !!(player && (t === player || t.id === player.id));
+      const isOtherHuman = !isMe && !!(t.isHuman || t.isRemotePlayer);
       const row = document.createElement('div');
-      row.className = `lb-row${t === player ? ' is-player' : ''}`;
+      row.className = `lb-row${isMe ? ' is-player' : ''}${isOtherHuman ? ' is-human-other' : ''}`;
 
       const fill = document.createElement('div');
       fill.className = 'lb-fill';
@@ -677,7 +845,7 @@ export class GameUI {
 
       const txt = document.createElement('span');
       txt.className = 'lb-text';
-      txt.textContent = `${t.name} - ${formatScore(t.score)}`;
+      txt.textContent = `${isOtherHuman ? '★ ' : ''}${t.name} - ${formatScore(t.score)}`;
 
       row.append(fill, txt);
       frag.appendChild(row);

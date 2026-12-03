@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=17';
-import { TANKS } from './tanks.js?v=17';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=18';
+import { TANKS } from './tanks.js?v=18';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -515,48 +515,23 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.fill();
     ctx.stroke();
   } else if (barrel.shape === 'vacuum') {
-    // Scavenger widened suction vacuum funnel: wide flared scoop mouth + darkened inner throat + intake ribs
-    const neck = len * 0.42;
+    // Classic Diep-clean widened suction funnel (single clean flared trapezoid like normal Diep barrels!)
     ctx.beginPath();
-    ctx.moveTo(0, -hw * 0.56);
-    ctx.lineTo(neck, -hw * 0.62);
-    ctx.lineTo(len, -hw * 1.18);
-    ctx.lineTo(len, hw * 1.18);
-    ctx.lineTo(neck, hw * 0.62);
-    ctx.lineTo(0, hw * 0.56);
+    ctx.moveTo(0, -hw * 0.62);
+    ctx.lineTo(len, -hw * 1.12);
+    ctx.lineTo(len, hw * 1.12);
+    ctx.lineTo(0, hw * 0.62);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Darkened recessed vacuum intake mouth cavity
-    ctx.fillStyle = darkenHex(barrelColor, 0.34);
-    ctx.beginPath();
-    ctx.moveTo(len * 0.72, -hw * 0.80);
-    ctx.lineTo(len * 0.96, -hw * 1.04);
-    ctx.lineTo(len * 0.96, hw * 1.04);
-    ctx.lineTo(len * 0.72, hw * 0.80);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Intake collar band
-    ctx.fillStyle = darkenHex(barrelColor, 0.16);
-    ctx.beginPath();
-    ctx.rect(neck * 0.76, -hw * 0.68, len * 0.16, wid * 0.68);
     ctx.fill();
     ctx.stroke();
   } else if (barrel.shape === 'exhaust') {
-    // Scavenger small rear output chute where digested parts pop out (and burst out on damage!)
+    // Classic Diep-clean wider rear output barrel (fires digested bullets & ejects eaten parts!)
     ctx.beginPath();
-    ctx.moveTo(0, -hw * 1.05);
-    ctx.lineTo(len, -hw * 0.72);
-    ctx.lineTo(len, hw * 0.72);
-    ctx.lineTo(0, hw * 1.05);
+    ctx.moveTo(0, -hw * 0.96);
+    ctx.lineTo(len, -hw * 0.84);
+    ctx.lineTo(len, hw * 0.84);
+    ctx.lineTo(0, hw * 0.96);
     ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Small dark exhaust lip ring
-    ctx.fillStyle = darkenHex(barrelColor, 0.28);
-    ctx.beginPath();
-    ctx.rect(len * 0.76, -hw * 0.82, len * 0.24, wid * 0.82);
     ctx.fill();
     ctx.stroke();
   } else {
@@ -713,53 +688,6 @@ export function drawTankVector(ctx, opts) {
     ctx.stroke();
   }
 
-  // 3B. Scavenger Visible Colored Multi-Part Stomach Chamber right inside the tank hull!
-  if (def.scavenger) {
-    const bellyR = radius * 0.72;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, 0, bellyR, 0, Math.PI * 2);
-    ctx.fillStyle = darkenHex(fillCol, 0.44);
-    ctx.fill();
-
-    // Clip to circular stomach window and stack every eaten item in its exact eaten color!
-    ctx.save();
-    ctx.clip();
-    const list = stomach && stomach.length ? stomach : null;
-    if (list) {
-      const cap = Math.max(1, stomachCap || 12);
-      const diam = bellyR * 2;
-      let curY = bellyR; // fill upward from bottom of belly window
-      for (let i = 0; i < list.length; i++) {
-        const it = list[i];
-        const frac = Math.max(0, it.size / cap);
-        const h = Math.min(curY + bellyR, frac * diam);
-        if (h <= 0.4) continue;
-        ctx.fillStyle = it.color || '#ffe869';
-        ctx.fillRect(-bellyR - 2, curY - h, diam + 4, h);
-        // Subtle crisp divider between stacked colored parts
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
-        ctx.fillRect(-bellyR - 2, curY - h, diam + 4, 1.3);
-        curY -= h;
-        if (curY <= -bellyR) break;
-      }
-    }
-    // Crisp subtle glass highlight arc on upper-left of stomach chamber
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.beginPath();
-    ctx.ellipse(-bellyR * 0.28, -bellyR * 0.34, bellyR * 0.44, bellyR * 0.22, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Outer metallic belly window bezel
-    ctx.strokeStyle = bodyStroke;
-    ctx.lineWidth = Math.max(2.0, lineWidth * 0.78);
-    ctx.beginPath();
-    ctx.arc(0, 0, bellyR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
   // 4. Mounted Auto-Turrets (drawn cleanly on top of tank body!)
   if (def.turrets && def.turrets.length) {
     for (let i = 0; i < def.turrets.length; i++) {
@@ -800,8 +728,8 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Fit radius nicely even for long Railguns, Orbiting Shields, or giant Bosses
-  let maxReach = def.orbitShields ? 2.45 : 1.45;
+  // Fit radius nicely even for long Railguns, Orbiting Shields, Auto 12 Orbiting Hitbox Pods, or giant Bosses
+  let maxReach = def.orbitTurretPods ? 2.85 : def.orbitShields ? 2.45 : 1.45;
   for (const br of def.barrels) {
     maxReach = Math.max(maxReach, br.length + Math.abs(br.offsetX || 0) + 0.15);
   }
@@ -824,6 +752,42 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     ctx.restore();
   }
 
+  if (def.orbitTurretPods) {
+    ctx.save();
+    const orbitR = r * 2.15;
+    const pr = Math.max(4.5, r * 0.46);
+    const lw = Math.max(1.4, w * 0.022);
+    for (let i = 0; i < def.orbitTurretPods; i++) {
+      const a = angle * 0.9 + (i / def.orbitTurretPods) * Math.PI * 2;
+      const px = w * 0.5 + Math.cos(a) * orbitR;
+      const py = h * 0.5 + Math.sin(a) * orbitR;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.fillStyle = col;
+      ctx.strokeStyle = darkenHex(col, 0.30);
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      ctx.arc(0, 0, pr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Mounted cannon turret on orbiting circle
+      ctx.rotate(a);
+      ctx.fillStyle = '#999999';
+      ctx.strokeStyle = '#555555';
+      ctx.lineWidth = Math.max(1.1, lw * 0.75);
+      ctx.beginPath();
+      ctx.rect(0, -pr * 0.34, pr * 1.35, pr * 0.68);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, pr * 0.56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   drawTankVector(ctx, {
     def,
     x: w * 0.5,
@@ -834,8 +798,23 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     color: col,
     barrelColor: '#999999',
     strokeColor: '#555555',
-    lineWidth: Math.max(1.8, w * 0.028),
+    lineWidth: Math.max(1.8, w * 0.032),
   });
+
+  // Mimic preview badge: subtle floating fake XP cannon icon above the stealth Smasher hull!
+  if (def.mimicCannon) {
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5 - r * 0.35);
+    ctx.rotate(angle * 0.45);
+    ctx.fillStyle = '#b4b4b4';
+    ctx.strokeStyle = '#555555';
+    ctx.lineWidth = Math.max(1.4, w * 0.022);
+    ctx.beginPath();
+    ctx.rect(-r * 0.52, -r * 0.24, r * 1.04, r * 0.48);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export class ArenaRenderer {
@@ -1032,18 +1011,15 @@ export class ArenaRenderer {
               ctx.lineTo(-hl, hw * 0.85);
               ctx.lineTo(hl * 0.2, hw);
             } else if (sh.cannonShape === 'vacuum') {
-              const neck = -hl + len * 0.42;
-              ctx.moveTo(-hl, -hw * 0.56);
-              ctx.lineTo(neck, -hw * 0.62);
-              ctx.lineTo(hl, -hw * 1.16);
-              ctx.lineTo(hl, hw * 1.16);
-              ctx.lineTo(neck, hw * 0.62);
-              ctx.lineTo(-hl, hw * 0.56);
+              ctx.moveTo(-hl, -hw * 0.62);
+              ctx.lineTo(hl, -hw * 1.12);
+              ctx.lineTo(hl, hw * 1.12);
+              ctx.lineTo(-hl, hw * 0.62);
             } else if (sh.cannonShape === 'exhaust') {
-              ctx.moveTo(-hl, -hw * 1.05);
-              ctx.lineTo(hl, -hw * 0.72);
-              ctx.lineTo(hl, hw * 0.72);
-              ctx.lineTo(-hl, hw * 1.05);
+              ctx.moveTo(-hl, -hw * 0.96);
+              ctx.lineTo(hl, -hw * 0.84);
+              ctx.lineTo(hl, hw * 0.84);
+              ctx.lineTo(-hl, hw * 0.96);
             } else if (sh.cannonShape === 'splitter') {
               ctx.moveTo(-hl, -hw * 0.88);
               ctx.lineTo(hl, -hw * 1.04);
@@ -1085,16 +1061,7 @@ export class ArenaRenderer {
           ctx.save();
           traceCannon();
           ctx.clip();
-          if (sh.cannonShape === 'vacuum') {
-            ctx.fillStyle = darkenHex(rawMetal, 0.34);
-            ctx.beginPath();
-            ctx.moveTo(-hl + len * 0.72, -hw * 0.80);
-            ctx.lineTo(-hl + len * 0.96, -hw * 1.04);
-            ctx.lineTo(-hl + len * 0.96, hw * 1.04);
-            ctx.lineTo(-hl + len * 0.72, hw * 0.80);
-            ctx.closePath();
-            ctx.fill();
-          } else if (sh.cannonShape === 'splitter') {
+          if (sh.cannonShape === 'splitter') {
             ctx.fillStyle = darkMetal;
             ctx.fillRect(-hl + len * 0.36, -hw, len * 0.22, wid);
           } else if (sh.cannonShape === 'gate') {
@@ -1103,9 +1070,6 @@ export class ArenaRenderer {
             ctx.fillRect(-hl + len * 0.42, hw - wid * 0.28, len * 0.58, wid * 0.28);
             ctx.fillStyle = sh.accent || '#38bdf8';
             ctx.fillRect(-hl + len * 0.54, -hw * 0.34, len * 0.24, wid * 0.34);
-          } else if (sh.cannonShape === 'exhaust') {
-            ctx.fillStyle = darkenHex(rawMetal, 0.28);
-            ctx.fillRect(-hl + len * 0.76, -hw * 0.82, len * 0.24, wid * 0.82);
           } else if (sh.cannonShape !== 'plate') {
             // Subtle darker steel breech collar matching standard Diep cannon metal (no red!)
             ctx.fillStyle = darkMetal;
@@ -1793,6 +1757,28 @@ export class ArenaRenderer {
         ctx.strokeStyle = pStroke;
         ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
+      } else if (p.kind === 'scavHoming') {
+        // Scavenger Pink Crasher Homing Bullet: sleek pink homing triangle-orb pointing along flight vector!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(p.radius * 1.38, 0);
+        ctx.lineTo(-p.radius * 0.95, -p.radius * 0.92);
+        ctx.lineTo(-p.radius * 0.52, 0);
+        ctx.lineTo(-p.radius * 0.95, p.radius * 0.92);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fce7f3';
+        ctx.beginPath();
+        ctx.arc(p.radius * 0.14, 0, p.radius * 0.30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       } else {
         // Classic crisp Diep bullet
         ctx.fillStyle = pCol;
@@ -1832,7 +1818,8 @@ export class ArenaRenderer {
       const def = TANKS[tank.classId] || TANKS.tank;
       const isMe = tank === engine.player;
       const visAlpha = isMe ? Math.max(0.28, tank.stealthAlpha) : tank.stealthAlpha;
-      if (!isMe && visAlpha < 0.03) continue;
+      const hasMimicBait = !!(def.mimicCannon && (tank.mimicAlpha || 0) > 0.03);
+      if (!isMe && visAlpha < 0.03 && !hasMimicBait) continue;
 
       let bodyColor = tank.color;
       if (tank.rainbow) {
@@ -1866,37 +1853,36 @@ export class ArenaRenderer {
         ctx.restore();
       }
 
-      // Scavenger Active Vacuum Suction Cone (animated inward-flowing wind chevrons!)
+      // Scavenger Compact 1/2-Size Vacuum Cone (classic clean Diep look!)
       if (def.scavenger && tank.vacuumActive) {
-        const vacLen = tank.vacuumRange || (215 + (tank.stats?.vacuumRange || 0) * 44);
-        const halfAng = (35 + Math.min(tank.stats?.vacuumRange || 0, 12) * 1.5) * (Math.PI / 180);
+        const vacLen = tank.vacuumRange || (108 + (tank.stats?.vacuumRange || 0) * 22);
+        const halfAng = (34 + Math.min(tank.stats?.vacuumRange || 0, 12) * 1.4) * (Math.PI / 180);
         ctx.save();
         ctx.translate(tank.x, tank.y);
         ctx.rotate(tank.angle);
-        // Translucent Diep-clean suction funnel wedge
         ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
         ctx.lineWidth = 2;
-        ctx.setLineDash([9, 8]);
-        ctx.lineDashOffset = nowSec * 90;
+        ctx.setLineDash([7, 7]);
+        ctx.lineDashOffset = nowSec * 82;
         ctx.beginPath();
-        ctx.moveTo(tank.radius * 1.35, -tank.radius * 0.72);
+        ctx.moveTo(tank.radius * 1.25, -tank.radius * 0.56);
         ctx.arc(0, 0, vacLen, -halfAng, halfAng);
-        ctx.lineTo(tank.radius * 1.35, tank.radius * 0.72);
+        ctx.lineTo(tank.radius * 1.25, tank.radius * 0.56);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // 3 animated inward-streaming airflow chevrons pulling straight toward the widened nozzle!
+        // 2 subtle inward airflow arcs
         ctx.lineCap = 'round';
-        ctx.lineWidth = 2.6;
-        for (let k = 0; k < 3; k++) {
-          const phase = ((nowSec * 1.65 + k / 3) % 1);
-          const dist = vacLen - phase * (vacLen - tank.radius * 1.75);
+        ctx.lineWidth = 2.2;
+        for (let k = 0; k < 2; k++) {
+          const phase = ((nowSec * 1.85 + k * 0.5) % 1);
+          const dist = vacLen - phase * Math.max(12, vacLen - tank.radius * 1.45);
           const fade = Math.sin(phase * Math.PI);
-          const arcSpan = halfAng * 0.68;
-          ctx.strokeStyle = `rgba(224, 242, 254, ${(fade * 0.52).toFixed(2)})`;
+          const arcSpan = halfAng * 0.64;
+          ctx.strokeStyle = `rgba(224, 242, 254, ${(fade * 0.45).toFixed(2)})`;
           ctx.beginPath();
           ctx.arc(0, 0, dist, -arcSpan, arcSpan);
           ctx.stroke();
@@ -1904,24 +1890,128 @@ export class ArenaRenderer {
         ctx.restore();
       }
 
-      drawTankVector(ctx, {
-        def,
-        x: tank.x,
-        y: tank.y,
-        radius: tank.radius,
-        angle: tank.angle,
-        spinAngle: tank.spinAngle,
-        color: bodyColor,
-        barrelColor: tank.barrelColor || theme.barrel,
-        strokeColor: theme.stroke,
-        recoilArr: tank.barrelRecoil,
-        turretAngles: tank.turretAngles,
-        stomach: def.scavenger ? tank.stomach : null,
-        stomachCap: tank.stomachCap || 12,
-        alpha: visAlpha,
-        hitFlash: tank.hitFlash,
-        lineWidth: tank.radius > 42 ? 4 : 3,
-      });
+      // Auto 12 Orbiting Hitbox Circles carrying mounted auto-aiming cannons!
+      if (tank.orbitPods && tank.orbitPods.length) {
+        const podFill = tank.hitFlash > 0 ? lightenHex(bodyColor, 0.55) : bodyColor;
+        const podStroke = darkenHex(bodyColor, 0.30);
+        const podBarrel = tank.barrelColor || theme.barrel;
+        ctx.save();
+        ctx.globalAlpha = visAlpha;
+        for (const pod of tank.orbitPods) {
+          const pr = pod.radius || (tank.radius * 0.48);
+          // Tank-colored orbiting hitbox circle
+          ctx.fillStyle = podFill;
+          ctx.strokeStyle = podStroke;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(pod.x, pod.y, pr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Mounted rotating grey Diep cannon turret on top of the orbiting circle!
+          ctx.save();
+          ctx.translate(pod.x, pod.y);
+          ctx.rotate(pod.turretAngle || 0);
+          const rec = (pod.recoil || 0) * pr * 0.22;
+          ctx.fillStyle = podBarrel;
+          ctx.strokeStyle = theme.stroke;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.rect(-rec, -pr * 0.34, pr * 1.38, pr * 0.68);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, pr * 0.56, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      if (visAlpha >= 0.03) {
+        drawTankVector(ctx, {
+          def,
+          x: tank.x,
+          y: tank.y,
+          radius: tank.radius,
+          angle: tank.angle,
+          spinAngle: tank.spinAngle,
+          color: bodyColor,
+          barrelColor: tank.barrelColor || theme.barrel,
+          strokeColor: theme.stroke,
+          recoilArr: tank.barrelRecoil,
+          turretAngles: tank.turretAngles,
+          alpha: visAlpha,
+          hitFlash: tank.hitFlash,
+          lineWidth: tank.radius > 42 ? 4 : 3,
+        });
+      }
+
+      // Mimic Fake Collectible XP Cannon ("Food Mode"): appears right above cloaked Mimic while standing still, vanishes when moving!
+      if (def.mimicCannon && (tank.mimicAlpha || 0) > 0.03) {
+        const mAlpha = tank.mimicAlpha;
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.8 + tank.id);
+        const sweep = Math.sin(nowSec * 2.1 + tank.id * 1.7);
+        const len = Math.max(32, tank.radius * 1.42);
+        const wid = Math.max(16, tank.radius * 0.66);
+        const hl = len * 0.5;
+        const hw = wid * 0.5;
+        const rawMetal = theme.barrel;
+        const baseMetal = lightenHex(rawMetal, 0.08 + pulse * 0.12);
+        const darkMetal = darkenHex(rawMetal, 0.22);
+        const haloCol = lightenHex(rawMetal, 0.62);
+
+        ctx.save();
+        ctx.translate(tank.x, tank.y - tank.radius * 0.22);
+        ctx.rotate(tank.mimicSpin || 0);
+        ctx.lineJoin = 'round';
+
+        // Exact match to real broken-off XP cannon pickups (neutral silver shimmer, ZERO red!)
+        ctx.globalAlpha = mAlpha * (0.28 + pulse * 0.24);
+        ctx.strokeStyle = haloCol;
+        ctx.lineWidth = 4.6 + pulse * 2.4;
+        ctx.beginPath();
+        ctx.rect(-hl, -hw, len, wid);
+        ctx.stroke();
+
+        ctx.globalAlpha = mAlpha;
+        ctx.fillStyle = baseMetal;
+        ctx.beginPath();
+        ctx.rect(-hl, -hw, len, wid);
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-hl, -hw, len, wid);
+        ctx.clip();
+        ctx.fillStyle = darkMetal;
+        ctx.globalAlpha = mAlpha * 0.52;
+        ctx.fillRect(-hl, -hw * 1.15, Math.max(5, len * 0.20), wid * 2.3);
+        ctx.rotate(-0.45);
+        const bandX = sweep * len * 0.62;
+        const bandW = Math.max(6, wid * 0.58);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+        ctx.globalAlpha = mAlpha * (0.50 + pulse * 0.42);
+        ctx.fillRect(bandX - bandW * 0.5, -len, bandW, len * 2);
+        ctx.restore();
+
+        ctx.globalAlpha = mAlpha;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.rect(-hl, -hw, len, wid);
+        ctx.stroke();
+
+        ctx.globalAlpha = mAlpha * 0.62;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-hl, -hw * 0.42);
+        ctx.lineTo(-hl + Math.min(8, len * 0.18), 0);
+        ctx.lineTo(-hl, hw * 0.42);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Crisp pulsing spawn invulnerability halo (keeps tank body solid!)
       if (tank.invuln > 0) {
@@ -1936,7 +2026,7 @@ export class ArenaRenderer {
         ctx.restore();
       }
 
-      // Name, Boss Tag, Optional Admin Bot AI Tag, Health Bar & Scavenger Colored Stomach Bar
+      // Name, Boss Tag, Online Human Badge, Optional Admin Bot AI Tag, Health Bar & Scavenger Colored Stomach Bar
       if (visAlpha > 0.14) {
         ctx.save();
         ctx.globalAlpha = visAlpha;
@@ -1945,10 +2035,11 @@ export class ArenaRenderer {
           ctx.textAlign = 'center';
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = '#333333';
-          ctx.fillStyle = tank.isBoss ? '#ffe869' : '#ffffff';
+          ctx.fillStyle = tank.isBoss ? '#ffe869' : tank.isRemotePlayer ? '#7dd3fc' : '#ffffff';
           const ny = tank.y - tank.radius - (tank.isBoss ? 14 : 10);
-          ctx.strokeText(tank.name, tank.x, ny);
-          ctx.fillText(tank.name, tank.x, ny);
+          const dispName = tank.isRemotePlayer ? `★ ${tank.name}` : tank.name;
+          ctx.strokeText(dispName, tank.x, ny);
+          ctx.fillText(dispName, tank.x, ny);
 
           if (!tank.isBoss && engine.admin.showBotAi && tank.ai) {
             const tag = `${tank.ai.skill.label.toUpperCase()} · ${tank.ai.mindset.label}`;
@@ -1964,7 +2055,7 @@ export class ArenaRenderer {
         if (showHp) {
           this.drawHealthBar(ctx, tank.x, tank.y + tank.radius + 11, Math.max(38, tank.radius * 1.9), tank.hp / tank.maxHp);
         }
-        // Multi-colored Stomach Storage Bar below Scavenger showing every eaten part shrinking in real time!
+        // Clean Multi-Colored Stomach Storage Bar below Scavenger (first 3 items actively digesting, extras queued!)
         if (def.scavenger && tank.stomach && tank.stomach.length > 0) {
           const bw = Math.max(46, tank.radius * 2.15);
           const bh = 6.5;
@@ -1982,11 +2073,12 @@ export class ArenaRenderer {
             const it = tank.stomach[i];
             const segW = Math.min(bx + bw - curX, (it.size / cap) * bw);
             if (segW <= 0.4) continue;
-            ctx.fillStyle = it.color || '#ffe869';
+            // Queued items beyond the active 3 render slightly darker so you can tell which 3 are digesting right now!
+            ctx.fillStyle = i < 3 ? (it.color || '#ffe869') : darkenHex(it.color || '#ffe869', 0.28);
             ctx.fillRect(curX, by, segW, bh);
             if (i > 0) {
-              ctx.fillStyle = 'rgba(0,0,0,0.45)';
-              ctx.fillRect(curX, by, 1.2, bh);
+              ctx.fillStyle = i === 3 ? '#ffffff' : 'rgba(0,0,0,0.45)';
+              ctx.fillRect(curX, by, i === 3 ? 1.6 : 1.2, bh);
             }
             curX += segW;
           }
@@ -1998,8 +2090,8 @@ export class ArenaRenderer {
     ctx.restore(); // end world camera
 
     // 9. Leader Arrow pointing toward #1 tank (classic Diep.io HUD cue!)
-    const leader = engine.cachedLeader || engine.getLeader();
-    if (leader && leader !== engine.player && engine.player && engine.player.alive) {
+    const leader = engine.getLeader();
+    if (leader && engine.player && engine.player.alive && leader.id !== engine.player.id) {
       const dx = leader.x - engine.player.x;
       const dy = leader.y - engine.player.y;
       const dist = Math.hypot(dx, dy);
@@ -2092,7 +2184,7 @@ export class ArenaRenderer {
         mctx.arc(tank.x * sx, tank.y * sy, 4.5, 0, Math.PI * 2);
         mctx.fill();
         mctx.stroke();
-      } else if (tank === leader && tank !== engine.player) {
+      } else if (leader && tank.id === leader.id && tank !== engine.player) {
         mctx.fillStyle = '#ffe869';
         mctx.strokeStyle = '#333333';
         mctx.lineWidth = 1.2;

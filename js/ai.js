@@ -3,7 +3,32 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=17';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=18';
+
+function assessUnwinnableThreat(tank, other, def, otherDef) {
+  if (!other || !other.alive || other === tank || tank.isBoss) return false;
+  if (tank.team && other.team && tank.team === other.team) return false;
+  if (other.stealthAlpha < 0.22) return false;
+  // Never flee from a nearly-dead enemy you can finish off in 1-2 shots!
+  const otherHpFrac = other.hp / Math.max(1, other.maxHp);
+  if (otherHpFrac < 0.22 && tank.hp > tank.maxHp * 0.45) return false;
+
+  const myHpFrac = tank.hp / Math.max(1, tank.maxHp);
+  const myTier = typeof def.tier === 'number' ? def.tier : 1;
+  const otherTier = typeof otherDef.tier === 'number' ? otherDef.tier : 1;
+
+  // Bosses are unwinnable for under-leveled or hurt bots!
+  if (other.isBoss && (tank.level < 40 || myHpFrac < 0.55)) return true;
+  // Massively higher tier (e.g. Basic Tank vs Auto 5 / Tier 4+ / Apex / Final!)
+  if (otherTier >= myTier + 2 && otherHpFrac > 0.28) return true;
+  // Huge level gap (14+ levels higher) and enemy is healthy
+  if (other.level >= tank.level + 14 && otherHpFrac > 0.32) return true;
+  // Overwhelming HP advantage + higher level
+  if (other.hp > tank.hp * 2.25 && other.level >= tank.level + 7) return true;
+  // Critically injured vs healthy opponent
+  if (myHpFrac < 0.32 && otherHpFrac > 0.55 && other.level >= tank.level - 2) return true;
+  return false;
+}
 
 export const BOT_SKILL_TIERS = {
   none: {
@@ -200,13 +225,13 @@ const PATH_ARCHETYPES = [
     preferSmasher: true,
     preferLv20: true,
     build: ['moveSpd', 'bodyDmg', 'maxHp', 'regen'],
-    steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'dread_ram'], ['shredder', 'behemoth', 'leviathan']],
+    steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'mimic', 'dread_ram'], ['shredder', 'behemoth', 'leviathan']],
   },
   {
     name: 'Auto Turret Cruiser',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'maxHp', 'moveSpd', 'knockback', 'regen'],
-    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank'], ['citadel', 'bullet_nova', 'gatling_titan', 'omni_cannon']],
+    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank'], ['auto_12', 'citadel', 'bullet_nova', 'gatling_titan', 'omni_cannon']],
   },
   {
     name: 'Artificer Arc Tesla',
@@ -550,13 +575,36 @@ export function updateBotAI(tank, engine, dt) {
   ai.thinkTimer = thinkInterval;
   ai._hasDecision = true;
 
-  // 2A. Target Commitment / Tunnel-Vision Lock:
+  // 2A. Check for clearly UNWINNABLE threats nearby — bots smartly run away instead of suiciding!
+  let fleeThreat = null;
+  if (!tank.isBoss) {
+    const fleeRange = Math.min(600, vision * 0.92);
+    let closestThreatD2 = fleeRange * fleeRange;
+    engine.forEachNear('tanks', tank.x, tank.y, fleeRange, (other) => {
+      const otherDef = TANKS[other.classId] || TANKS.tank;
+      if (!assessUnwinnableThreat(tank, other, def, otherDef)) return;
+      const dx = other.x - tank.x;
+      const dy = other.y - tank.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < closestThreatD2) {
+        closestThreatD2 = d2;
+        fleeThreat = other;
+      }
+    });
+    if (fleeThreat) {
+      ai.focusTargetId = null;
+      ai.focusTargetKind = null;
+      ai.focusTimer = 0;
+    }
+  }
+
+  // 2B. Target Commitment / Tunnel-Vision Lock:
   // If this bot is already locked onto a specific enemy tank or polygon, keep attacking IT
   // instead of constantly snapping to whichever random square or tank passes slightly closer!
   let bestEnemy = null;
   let bestPoly = null;
 
-  if (ai.focusTargetId != null && ai.focusTimer > 0 && !lowHp) {
+  if (!fleeThreat && ai.focusTargetId != null && ai.focusTimer > 0 && !lowHp) {
     if (ai.focusTargetKind === 'tank') {
       const locked = engine.tankById.get(ai.focusTargetId);
       let stillValid = !!(
@@ -760,33 +808,65 @@ export function updateBotAI(tank, engine, dt) {
     + (ai.whiffTimer > 0 ? ai.whiffAngle : 0)
     + (ai.flinchTimer > 0 ? ai.flinchAngle : 0);
 
-  if (def.scavenger) {
-    // Scavenger bots vacuum nearby polygons/shards and evade aggressive tanks so they don't lose their stomach!
+  if (fleeThreat) {
+    // Definitely can't win — run away decisively with agile sidestepping & recoil boost!
+    const fx = tank.x - fleeThreat.x;
+    const fy = tank.y - fleeThreat.y;
+    const fd = Math.max(1, Math.hypot(fx, fy));
+    const fnx = fx / fd;
+    const fny = fy / fd;
+    moveX = fnx - fny * 0.28 * ai.strafeDir;
+    moveY = fny + fnx * 0.28 * ai.strafeDir;
+
+    if (def.meleeDash) {
+      // Smashers aim AWAY from the threat and Dash to escape!
+      aimX = tank.x + fnx * 260;
+      aimY = tank.y + fny * 260;
+      fire = fd < 420;
+    } else if (!def.scavenger && def.barrels.length && (def.barrels[0].recoil || 0) >= 0.4) {
+      // Shoot back at pursuer for recoil escape + defensive screen!
+      aimX = fleeThreat.x;
+      aimY = fleeThreat.y;
+      fire = true;
+    } else {
+      aimX = fleeThreat.x;
+      aimY = fleeThreat.y;
+      fire = !def.scavenger && fd < 460;
+    }
+  } else if (def.scavenger) {
+    // Scavenger bots vacuum nearby shapes/shards with compact cone and evade aggressive tanks!
     if (bestEnemy) {
       const edx = bestEnemy.x - tank.x;
       const edy = bestEnemy.y - tank.y;
       const ed = Math.max(1, Math.hypot(edx, edy));
-      if (ed < 380) {
-        moveX = -edx / ed - (edy / ed) * 0.32 * ai.strafeDir;
-        moveY = -edy / ed + (edx / ed) * 0.32 * ai.strafeDir;
+      if (ed < 410) {
+        moveX = -edx / ed - (edy / ed) * 0.34 * ai.strafeDir;
+        moveY = -edy / ed + (edx / ed) * 0.34 * ai.strafeDir;
+        // Point rear cannon toward pursuer so digesting bullets shoot back at them!
+        aimX = tank.x - edx;
+        aimY = tank.y - edy;
+        fire = true;
       }
     }
-    if (bestPoly) {
+    if (bestPoly && (!bestEnemy || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) >= 410)) {
       const pdx = bestPoly.x - tank.x;
       const pdy = bestPoly.y - tank.y;
       const pd = Math.max(1, Math.hypot(pdx, pdy));
       aimX = bestPoly.x;
       aimY = bestPoly.y;
       fire = true;
-      if (!bestEnemy || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) >= 380) {
-        if (pd > 130) {
-          moveX = pdx / pd;
-          moveY = pdy / pd;
-        }
+      if (pd > 78) {
+        moveX = pdx / pd;
+        moveY = pdy / pd;
       }
-    } else {
+    } else if (!bestEnemy) {
       fire = true;
     }
+  } else if (def.mimicCannon && !bestEnemy && Math.random() < 0.015) {
+    // Mimic bots occasionally hold still to disguise as a fake cannon bait!
+    moveX = 0;
+    moveY = 0;
+    fire = false;
   } else if (bestEnemy && !preferGreedyPoly) {
     const dx = bestEnemy.x - tank.x;
     const dy = bestEnemy.y - tank.y;
@@ -895,34 +975,63 @@ export function updateBotAI(tank, engine, dt) {
     }
   }
 
-  // 3B. Scoop up nearby broken XP pieces via spatial grid!
-  if (!tank.isBoss && !lowHp && engine.shards && engine.shards.length) {
-    const enemyClose = bestEnemy && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) < (mindset === 'greedy' ? 210 : 300);
+  // 3B. Actively hunt & collect nearby XP pickups, launched cannons, AND get baited by Mimic fake cannons!
+  if (!tank.isBoss && !lowHp && !fleeThreat) {
+    const enemyClose = bestEnemy && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) < (mindset === 'greedy' ? 190 : 260);
     if (!enemyClose) {
-      const scanR = mindset === 'greedy' ? 460 : mindset === 'farmer' ? 380 : 300;
+      const scanR = mindset === 'greedy' ? 620 : mindset === 'farmer' ? 540 : 460;
       const scanR2 = scanR * scanR;
-      let bestShard = null;
-      let bestShardScore = -1e9;
-      engine.forEachNear('shards', tank.x, tank.y, scanR, (sh) => {
-        if (sh.pickupDelay > 0.12) return;
-        const sdx = sh.x - tank.x;
-        const sdy = sh.y - tank.y;
+      let bestPickup = null;
+      let bestPickupScore = -1e9;
+
+      if (engine.shards && engine.shards.length) {
+        engine.forEachNear('shards', tank.x, tank.y, scanR, (sh) => {
+          if (sh.collected || sh.life <= 0 || sh.pickupDelay > 0.14) return;
+          const sdx = sh.x - tank.x;
+          const sdy = sh.y - tank.y;
+          const sd2 = sdx * sdx + sdy * sdy;
+          if (sd2 > scanR2) return;
+          const sd = Math.sqrt(sd2);
+          const isCannon = sh.kind === 'cannon';
+          const valueMult = isCannon ? 3.1 : 1.0;
+          const sc = sh.xp * (mindset === 'greedy' ? 6.0 : 4.2) * valueMult + (isCannon ? 260 : 45) - sd * 0.72;
+          if (sc > bestPickupScore) {
+            bestPickupScore = sc;
+            bestPickup = { x: sh.x, y: sh.y, xp: sh.xp, isCannon, dist: sd, isMimicBait: false };
+          }
+        });
+      }
+
+      // Bots also spot cloaked Mimic fake cannons ("food mode") and walk straight into the ambush!
+      engine.forEachNear('tanks', tank.x, tank.y, scanR, (other) => {
+        if (!other.alive || other === tank || !(other.mimicAlpha > 0.45)) return;
+        if (tank.team && other.team && tank.team === other.team) return;
+        const sdx = other.x - tank.x;
+        const sdy = other.y - tank.y;
         const sd2 = sdx * sdx + sdy * sdy;
         if (sd2 > scanR2) return;
         const sd = Math.sqrt(sd2);
-        const sc = sh.xp * (mindset === 'greedy' ? 5.5 : 3.4) - sd * 0.85;
-        if (sc > bestShardScore) {
-          bestShardScore = sc;
-          bestShard = sh;
+        const sc = 750 - sd * 0.72;
+        if (sc > bestPickupScore) {
+          bestPickupScore = sc;
+          bestPickup = { x: other.x, y: other.y, xp: 350, isCannon: true, dist: sd, isMimicBait: true };
         }
       });
-      if (bestShard && (bestShard.xp >= 15 || !bestPoly || bestShardScore > -120)) {
-        const sdx = bestShard.x - tank.x;
-        const sdy = bestShard.y - tank.y;
+
+      if (bestPickup && (bestPickup.isCannon || bestPickup.xp >= 6 || !bestPoly || bestPickupScore > -80)) {
+        const sdx = bestPickup.x - tank.x;
+        const sdy = bestPickup.y - tank.y;
         const sd = Math.max(1, Math.hypot(sdx, sdy));
-        const w = bestShard.xp >= 60 ? 0.92 : 0.78;
+        const w = (bestPickup.isCannon || bestPickup.xp >= 50) ? 0.96 : 0.85;
         moveX = moveX * (1 - w) + (sdx / sd) * w;
         moveY = moveY * (1 - w) + (sdy / sd) * w;
+
+        // If a juicy pickup/cannon is at mid-range and no enemy is fighting us, shoot it to pull it closer!
+        if (!bestEnemy && !def.smasher && !def.scavenger && def.barrels.length && sd > 155 && sd < 420 && (bestPickup.isCannon || bestPickup.xp >= 25)) {
+          aimX = bestPickup.x;
+          aimY = bestPickup.y;
+          fire = true;
+        }
       }
     }
   }

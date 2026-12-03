@@ -2405,3 +2405,135 @@ body.theme-dark .minimap-canvas {
 }
 
 
+
+/* ==================== ONLINE MULTIPLAYER BAR & HUD PILL ==================== */
+.online-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(440px, 100%);
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(22, 26, 34, 0.72);
+  border: 2.5px solid #484848;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.16);
+}
+
+.online-toggle {
+  display: inline-flex;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 2px solid #484848;
+  background: rgba(18, 22, 30, 0.9);
+}
+
+.online-seg {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.online-seg:hover {
+  color: #ffffff;
+}
+
+.online-seg.is-active {
+  background: #00b2e1;
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.online-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 6px #4ade80;
+  flex-shrink: 0;
+}
+
+.room-controls {
+  display: flex;
+  flex: 1;
+  min-width: 190px;
+  gap: 5px;
+  align-items: center;
+}
+
+.room-controls[hidden] {
+  display: none;
+}
+
+.room-input {
+  flex: 1;
+  min-width: 0;
+  appearance: none;
+  border: 2px solid #484848;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #1f2430;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 5px 8px;
+  outline: none;
+}
+
+.room-input::placeholder {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  color: #778196;
+}
+
+.room-input:focus {
+  border-color: #00b2e1;
+}
+
+.room-btn {
+  padding: 5px 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.hud-chip--online {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(12, 108, 138, 0.90);
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+.hud-chip--online[hidden] {
+  display: none;
+}
+
+.hud-chip--online:hover {
+  background: rgba(14, 138, 178, 0.96);
+}
+
+.toast-msg.is-online {
+  background: rgba(12, 118, 148, 0.92);
+  border: 2px solid #38bdf8;
+}
+
+.lb-row.is-human-other .lb-text {
+  color: #e0f7ff;
+}

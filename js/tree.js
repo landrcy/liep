@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=17';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=17';
-import { renderTankPreview } from './renderer.js?v=17';
-import { tooltip } from './tooltip.js?v=17';
+import { SPECIAL_STAT_DEFS } from './config.js?v=18';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=18';
+import { renderTankPreview } from './renderer.js?v=18';
+import { tooltip } from './tooltip.js?v=18';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },

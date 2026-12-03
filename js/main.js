@@ -1,12 +1,13 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=17';
-import { TANKS } from './tanks.js?v=17';
-import { GameEngine } from './engine.js?v=17';
-import { ArenaRenderer } from './renderer.js?v=17';
-import { GameUI } from './ui.js?v=17';
-import { AdminPanel } from './admin.js?v=17';
-import { sfx } from './audio.js?v=17';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=18';
+import { TANKS } from './tanks.js?v=18';
+import { GameEngine } from './engine.js?v=18';
+import { ArenaRenderer } from './renderer.js?v=18';
+import { GameUI } from './ui.js?v=18';
+import { AdminPanel } from './admin.js?v=18';
+import { sfx } from './audio.js?v=18';
+import { OnlineSession } from './net.js?v=18';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -15,7 +16,9 @@ const engine = new GameEngine();
 const renderer = new ArenaRenderer(canvas, minimapCanvas);
 const ui = new GameUI(engine, renderer);
 const admin = new AdminPanel(engine, ui);
+const net = new OnlineSession(engine);
 ui.attachAdmin(admin);
+ui.attachNet(net);
 
 let hudDirty = true;
 
@@ -28,6 +31,8 @@ engine.onHudDirty = () => {
 
 // ==================== INPUT HANDLING ====================
 const heldKeys = new Set();
+let mouseLeftDown = false;
+let mouseRightDown = false;
 
 function isTypingTarget(el) {
   if (!el) return false;
@@ -51,6 +56,8 @@ function syncMovementInput() {
   }
   p.input.mx = mx;
   p.input.my = my;
+  if (mouseLeftDown) p.input.fire = true;
+  if (mouseRightDown) p.input.repel = true;
 }
 
 window.addEventListener('keydown', (e) => {
@@ -69,7 +76,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Never intercept game hotkeys while typing in nickname / search inputs!
+  // Never intercept game hotkeys while typing in nickname / room / search inputs!
   if (isTypingTarget(document.activeElement)) return;
 
   // L — Toggle Admin Panel (works anytime, on Title Screen or mid-combat!)
@@ -115,7 +122,10 @@ window.addEventListener('keydown', (e) => {
     const digit = Number(e.code.slice(5));
     if (digit === 0) {
       if (p.specialKey) {
-        if (heldKeys.has('KeyM')) {
+        const wantMax = heldKeys.has('KeyM');
+        if (net.isGuest()) {
+          net.sendAction('spendSpecial', { max: wantMax });
+        } else if (wantMax) {
           engine.statMaxQueue = '__special__';
           while (engine.spendSpecialPoint(p)) {
             if (engine.admin.overclock && p.skillPoints <= 0) break;
@@ -135,7 +145,10 @@ window.addEventListener('keydown', (e) => {
     if (idx >= 0 && idx < activeDefs.length) {
       const statDef = activeDefs[idx];
       const statKey = statDef.key;
-      if (heldKeys.has('KeyM')) {
+      const wantMax = heldKeys.has('KeyM');
+      if (net.isGuest()) {
+        net.sendAction('spendStat', { statKey, max: wantMax });
+      } else if (wantMax) {
         engine.statMaxQueue = statKey;
         while (engine.spendStatPoint(p, statKey)) {
           if (engine.admin.overclock && p.skillPoints <= 0) break;
@@ -153,7 +166,11 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyK') {
     if (engine.mode.id === 'sandbox' || admin.isOpen || admin.openedOnce) {
       const delta = e.shiftKey ? 5 : 1;
-      engine.setPlayerLevel(Math.min(MAX_LEVEL, p.level + delta));
+      if (net.isGuest()) {
+        net.sendAction('sandboxLevel', { delta });
+      } else {
+        engine.setPlayerLevel(Math.min(MAX_LEVEL, p.level + delta));
+      }
       hudDirty = true;
     }
     return;
@@ -161,7 +178,7 @@ window.addEventListener('keydown', (e) => {
 
   // T — Admin / Sandbox Teleport to Cursor
   if (e.code === 'KeyT' && !e.repeat) {
-    if (engine.mode.id === 'sandbox' || admin.isOpen || admin.openedOnce) {
+    if (!net.isGuest() && (engine.mode.id === 'sandbox' || admin.isOpen || admin.openedOnce)) {
       admin.teleportToCursor();
     }
   }
@@ -174,6 +191,8 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('blur', () => {
   heldKeys.clear();
+  mouseLeftDown = false;
+  mouseRightDown = false;
   const p = engine.player;
   if (p) {
     p.input.mx = 0;
@@ -194,6 +213,8 @@ window.addEventListener('mousemove', (e) => {
 
 canvas.addEventListener('mousedown', (e) => {
   sfx.ensure();
+  if (e.button === 0) mouseLeftDown = true;
+  else if (e.button === 2) mouseRightDown = true;
   const p = engine.player;
   if (!p || !p.alive) return;
   if (e.button === 0) {
@@ -204,6 +225,8 @@ canvas.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) mouseLeftDown = false;
+  else if (e.button === 2) mouseRightDown = false;
   const p = engine.player;
   if (!p) return;
   if (e.button === 0) {
@@ -240,7 +263,12 @@ function frame(nowMs) {
   accumulator += rawDt;
   let substeps = 0;
   while (accumulator >= FIXED_DT && substeps < 5) {
-    engine.step(FIXED_DT);
+    if (net.isGuest()) {
+      engine.stepRemoteClient(FIXED_DT);
+    } else {
+      engine.step(FIXED_DT);
+    }
+    net.tick(FIXED_DT);
     accumulator -= FIXED_DT;
     substeps++;
   }
@@ -278,4 +306,4 @@ function frame(nowMs) {
 requestAnimationFrame(frame);
 
 // Expose clean handle for debugging & automated verification
-window.__LIEP__ = { engine, renderer, ui, admin };
+window.__LIEP__ = { engine, renderer, ui, admin, net };

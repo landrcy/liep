@@ -93,9 +93,9 @@ export const STAT_DEFS = [
 ];
 
 export const SCAVENGER_STAT_DEFS = [
-  { key: 'vacuumRange', label: 'Vacuum Range', color: '#38bdf8', perPip: '+44px suction reach', desc: 'Extends vacuum suction cone length, pull force, and long-range shard intake.' },
-  { key: 'eatSpeed',    label: 'Eat Speed',    color: '#4ade80', perPip: '+0.28 digest/s/part', desc: 'Speeds up digestion of every part inside your stomach simultaneously (more parts = faster drain!).' },
-  { key: 'stomachSize', label: 'Stomach Size', color: '#facc15', perPip: '+8 storage space',    desc: 'Expands stomach capacity so you can store more eaten parts and swallow larger arena shapes.' },
+  { key: 'vacuumRange', label: 'Vacuum Range', color: '#38bdf8', perPip: '+22px parts · +64px shards', desc: 'Extends compact front vacuum reach for shapes and wide long-range pull for shards & dropped cannons.' },
+  { key: 'eatSpeed',    label: 'Eat Speed',    color: '#4ade80', perPip: '+0.14 digest/s (max 3)',    desc: 'Speeds up digestion of up to 3 active parts at once (extra parts wait in storage) — finished parts fire typed rear bullets!' },
+  { key: 'stomachSize', label: 'Stomach Size', color: '#facc15', perPip: '+8 storage space',          desc: 'Expands stomach storage capacity so you can hold more queued shapes and swallow larger arena parts.' },
 ];
 
 export const ALL_STAT_DEFS = [...STAT_DEFS, ...SCAVENGER_STAT_DEFS];

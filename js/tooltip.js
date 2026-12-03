@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, COLORS, darkenHex } from './config.js?v=17';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=17';
-import { renderTankPreview } from './renderer.js?v=17';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, COLORS, darkenHex } from './config.js?v=18';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=18';
+import { renderTankPreview } from './renderer.js?v=18';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -269,11 +269,11 @@ class LiepTooltip {
     else if (statDef.key === 'bulletDmg') liveBonus = `Bullet Dmg Base: ${(8 + val * 4.2).toFixed(1)}`;
     else if (statDef.key === 'bulletPen') liveBonus = `Bullet Pen HP: ${(10 + val * 7.5).toFixed(1)}`;
     else if (statDef.key === 'bulletSpd') liveBonus = `Bullet Base Spd: ${440 + val * 52}`;
-    else if (statDef.key === 'vacuumRange') liveBonus = `Suction Reach: ${215 + val * 44}px · Shard Reach: ${Math.round((215 + val * 44) * 1.55)}px`;
-    else if (statDef.key === 'eatSpeed') liveBonus = `Digest Rate: ${(0.55 + val * 0.28).toFixed(2)} space/s per item`;
+    else if (statDef.key === 'vacuumRange') liveBonus = `Part Vacuum: ${108 + val * 22}px · Particle Pull: ${340 + val * 64}px`;
+    else if (statDef.key === 'eatSpeed') liveBonus = `Digest Rate: ${(0.275 + val * 0.14).toFixed(2)} space/s (max 3 eating)`;
     else if (statDef.key === 'stomachSize') {
       const used = (player.stomach || []).reduce((s, it) => s + it.size, 0);
-      liveBonus = `Capacity: ${used.toFixed(1)} / ${player.stomachCap || (12 + val * 8)} space`;
+      liveBonus = `Storage: ${used.toFixed(1)} / ${player.stomachCap || (12 + val * 8)} space (${(player.stomach || []).length} items)`;
     }
 
     const capNote = (def.smasher || def.cap12) ? '12-pip class cap' : '8-pip cap';
@@ -398,11 +398,13 @@ class LiepTooltip {
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
 
     const traits = [];
-    if (def.scavenger) traits.push({ label: 'Vacuum & Colored Stomach', cls: 'is-cyan' });
+    if (def.scavenger) traits.push({ label: 'Vacuum & Rear Typed Shots', cls: 'is-cyan' });
     if (def.smasher || def.cap12) traits.push({ label: '12/12 Stat Cap', cls: 'is-gold' });
     if (def.meleeDash) traits.push({ label: 'Click: Melee Dash', cls: 'is-orange' });
+    if (def.mimicCannon) traits.push({ label: 'Fake Cannon Bait', cls: 'is-gold' });
     if (def.stealth) traits.push({ label: 'Stealth Cloak', cls: 'is-violet' });
     if (def.zoomAbility) traits.push({ label: 'R-Click: Scope Zoom', cls: 'is-cyan' });
+    if (def.orbitTurretPods) traits.push({ label: `${def.orbitTurretPods}× Orbit Hitbox Cannons`, cls: 'is-gold' });
     if (def.necroConvert && NECRO_LABELS[def.necroConvert]) {
       traits.push({ label: `${NECRO_LABELS[def.necroConvert]} (${def.maxDrones || 24})`, cls: 'is-gold' });
     } else if (def.maxDrones) {
