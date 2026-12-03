@@ -50,6 +50,8 @@ export const COLORS = {
   voidBoss: '#292338',
   voidAccent: '#22d3ee',
   necroSquare: '#fcc376',
+  triDrone: '#fc7677',
+  pentaDrone: '#768dfc',
   railGlow: '#38bdf8',
   plasmaGlow: '#facc15',
   vortexGlow: '#a855f7',
@@ -72,6 +74,7 @@ export const UPGRADE_CARD_COLORS = [
   '#ffe873',
   '#7b9dff',
   '#d28cff',
+  '#ffab6b',
 ];
 
 export const STAT_DEFS = [
@@ -137,7 +140,7 @@ export const GAME_MODES = {
   sandbox: {
     id: 'sandbox',
     label: 'Sandbox',
-    desc: 'Open testing grounds — press K to level up, L for the Admin Panel, and experiment with all 109 tanks.',
+    desc: 'Open testing grounds — press K to level up, L for the Admin Panel, and test every Tier 1–6 tank.',
     arenaW: 6400,
     arenaH: 6400,
     botCount: 0,
@@ -161,10 +164,9 @@ export const POLYGON_DEFS = {
   big_crasher:    { sides: 3, radius: 18, hp: 56,   bodyDmg: 14, xp: 45,    color: COLORS.crasher,       spin: 0, isCrasher: true },
 };
 
-// Authentic Diep.io Level 1 -> 45 XP table + smooth extension to Level 60 Apex!
-export const MAX_LEVEL = 60;
+// Level 1 -> 75 XP progression (T2 Lv15, T3 Lv30, T4 Lv45, T5 Apex Lv60, T6 Mythic Lv75!)
+export const MAX_LEVEL = 75;
 export const LEVEL_XP = (() => {
-  // Exact Diep.io curve up to Lv 45 (~23,536 XP), gently paced for brisk fun, then extended to Lv 60 (~58,000 XP)
   const arr = [0, 0]; // index = level (1-based)
   let total = 0;
   for (let lvl = 2; lvl <= MAX_LEVEL; lvl++) {
@@ -175,9 +177,12 @@ export const LEVEL_XP = (() => {
       step = Math.round(140 + (lvl - 15) * 32 + Math.pow(lvl - 15, 1.85) * 2.2);
     } else if (lvl <= 45) {
       step = Math.round(680 + (lvl - 30) * 52 + Math.pow(lvl - 30, 1.72) * 3.1);
-    } else {
+    } else if (lvl <= 60) {
       // Lv 46 -> 60 Apex climb
       step = Math.round(1580 + (lvl - 45) * 90 + Math.pow(lvl - 45, 1.55) * 5.2);
+    } else {
+      // Lv 61 -> 75 Mythic Final Tier climb
+      step = Math.round(3100 + (lvl - 60) * 135 + Math.pow(lvl - 60, 1.45) * 6.5);
     }
     total += step;
     arr.push(total);
@@ -185,16 +190,12 @@ export const LEVEL_XP = (() => {
   return arr;
 })();
 
-// Authentic Diep.io Skill Point Schedule:
-// 1 point every level from 2..28 (27 pts), then at 30, 33, 36, 39, 42, 45 (+6 = 33 pts),
-// and at 48, 51, 54, 57, 60 (+5 = 38 pts at Level 60!)
+// Expanded Skill Point Schedule for 10/10 stat bars (13/13 Melee):
+// +1 pt every level from 2..45 (44 pts at Lv 45), then +1 every 2 levels from 47..75 (59 pts at Lv 75!)
 export function skillPointsForLevel(level) {
   const lv = Math.max(1, Math.min(MAX_LEVEL, level));
-  let pts = Math.max(0, Math.min(28, lv) - 1);
-  if (lv >= 30) {
-    pts += 1 + Math.floor((lv - 30) / 3);
-  }
-  return pts;
+  if (lv <= 45) return lv - 1;
+  return 44 + Math.floor((lv - 45) / 2);
 }
 
 export function levelFromXp(xp) {

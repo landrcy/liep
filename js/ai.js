@@ -117,86 +117,97 @@ export const BOT_MINDSETS = {
   dumb:       { id: 'dumb',       label: 'Dumb' },
 };
 
-// 13 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Smasher + Artificer + Javelin!
+// 15 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Aboveseer + Artificer + Javelin -> Tier 6 Mythic!
 const PATH_ARCHETYPES = [
   {
     name: 'Bullet Storm',
     mindsets: ['farmer', 'aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'], ['hyper_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank']],
+    steps: [['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'], ['hyper_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank'], ['omni_cannon', 'gatling_titan', 'zeus']],
   },
   {
     name: 'Sniper Assassin',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'], ['rail_ranger', 'phantom', 'apex_predator']],
+    steps: [['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'], ['rail_ranger', 'phantom', 'apex_predator'], ['star_piercer']],
   },
   {
     name: 'Drone Master',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'moveSpd', 'reload', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['overlord', 'necromancer', 'manager', 'factory', 'battleship'], ['emperor', 'lich_lord', 'foundry', 'dreadnought']],
+    steps: [['sniper'], ['overseer'], ['overlord', 'necromancer', 'manager', 'factory', 'battleship'], ['emperor', 'lich_lord', 'foundry', 'dreadnought'], ['overmind']],
+  },
+  {
+    name: 'Aboveseer Legion',
+    mindsets: ['aggressive', 'greedy', 'farmer'],
+    build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
+    steps: [['sniper'], ['overseer'], ['aboveseer'], ['ascendant'], ['overmind']],
   },
   {
     name: 'Trapper Fortress',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'regen', 'moveSpd', 'bulletSpd'],
-    steps: [['sniper'], ['trapper'], ['auto_trapper', 'mega_trapper', 'gunner_trapper', 'overtrapper'], ['bastion', 'citadel']],
+    steps: [['sniper'], ['trapper'], ['auto_trapper', 'mega_trapper', 'gunner_trapper', 'overtrapper'], ['fortress', 'aegis'], ['bastion_prime']],
   },
   {
     name: 'Heavy Destroyer',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'minigun']],
+    steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'minigun'], ['world_breaker', 'gatling_titan']],
   },
   {
     name: 'Jet Fighter',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'bodyDmg', 'bulletSpd'],
-    steps: [['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner']],
+    steps: [['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner'], ['comet']],
   },
   {
-    name: 'Smasher Rammer',
-    mindsets: ['aggressive', 'dumb'],
-    preferSmasher: true,
+    name: 'Melee Colossus',
+    mindsets: ['aggressive', 'greedy', 'dumb'],
     build: ['bodyDmg', 'maxHp', 'moveSpd', 'regen'],
-    steps: [[], ['smasher'], ['spike', 'landmine', 'auto_smasher'], ['sawblade', 'juggernaut']],
+    steps: [['brawler'], ['smasher', 'vanguard'], ['colossus', 'mace_knight', 'auto_smasher'], ['juggernaut', 'titan'], ['leviathan']],
+  },
+  {
+    name: 'Melee Assassin',
+    mindsets: ['aggressive', 'greedy'],
+    build: ['moveSpd', 'bodyDmg', 'maxHp', 'regen'],
+    steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'dread_ram'], ['shredder', 'leviathan']],
   },
   {
     name: 'Auto Turret Cruiser',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'maxHp', 'moveSpd', 'regen'],
-    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank']],
+    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank'], ['gatling_titan', 'omni_cannon']],
   },
   {
     name: 'Artificer Arc Tesla',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['artificer'], ['arc_coil'], ['tesla', 'stormbringer'], ['tempest']],
+    steps: [['artificer'], ['arc_coil'], ['tesla', 'stormbringer'], ['tempest'], ['zeus']],
   },
   {
     name: 'Artificer Prism Beam',
     mindsets: ['farmer', 'aggressive'],
     build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['artificer'], ['prism'], ['helios', 'refractor'], ['hyperion']],
+    steps: [['artificer'], ['prism'], ['helios', 'refractor'], ['hyperion'], ['solaris']],
   },
   {
     name: 'Artificer Gravity Well',
     mindsets: ['greedy', 'farmer', 'aggressive'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'moveSpd', 'bulletSpd', 'regen'],
-    steps: [['artificer'], ['graviton'], ['singularity', 'aegis'], ['event_horizon']],
+    steps: [['artificer'], ['graviton'], ['singularity', 'pulsar'], ['event_horizon'], ['black_hole']],
   },
   {
     name: 'Javelin Railgun',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance']],
+    steps: [['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['star_piercer']],
   },
   {
     name: 'Javelin Boomerang & Mortar',
     mindsets: ['farmer', 'aggressive', 'greedy', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm']],
+    steps: [['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['bastion_prime', 'world_breaker']],
   },
 ];
 

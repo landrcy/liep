@@ -382,7 +382,7 @@ export class GameUI {
       for (let i = 0; i < children.length; i++) {
         const filled = i < val;
         children[i].classList.toggle('is-filled', filled);
-        children[i].classList.toggle('is-overclock', filled && i >= 7 && !def.smasher);
+        children[i].classList.toggle('is-overclock', filled && i >= (def.smasher ? 13 : 10));
       }
 
       item.plus.disabled = !canSpendAny || val >= cap;
@@ -415,7 +415,11 @@ export class GameUI {
 
     const firstDef = TANKS[avail[0]];
     const tierNum = firstDef?.tier;
-    this.el.upgradeTitle.textContent = tierNum === 5 ? 'Apex Evolution (Lv 60)' : 'Upgrades';
+    this.el.upgradeTitle.textContent = tierNum === 6
+      ? 'Mythic Final (Lv 75)'
+      : tierNum === 5
+      ? 'Apex Evolution (Lv 60)'
+      : 'Upgrades';
 
     avail.forEach((id, idx) => {
       const def = TANKS[id];
@@ -436,7 +440,12 @@ export class GameUI {
 
       btn.append(cv, nameEl);
 
-      if (def.tier === 5) {
+      if (def.tier === 6) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag upg-tier-tag--mythic';
+        tag.textContent = 'MYTHIC';
+        btn.appendChild(tag);
+      } else if (def.tier === 5) {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag';
         tag.textContent = 'APEX';
@@ -451,7 +460,7 @@ export class GameUI {
       btn.addEventListener('click', () => {
         if (this.engine.player && this.engine.player.alive) {
           this.engine.setTankClass(this.engine.player, id);
-          this.pushToast(`Upgraded to ${def.name}!`, def.tier === 5 ? 'is-apex' : '');
+          this.pushToast(`Upgraded to ${def.name}!`, def.tier >= 5 ? 'is-apex' : '');
         }
       });
 
@@ -548,10 +557,11 @@ export class GameUI {
     const q = (query || '').trim().toLowerCase();
     const groups = [
       { key: 1, title: 'Tier 1 — Starter (Level 1)' },
-      { key: 2, title: 'Tier 2 — Level 15 Branches (Classic + Artificer & Javelin)' },
+      { key: 2, title: 'Tier 2 — Level 15 Branches (Classic + Artificer, Javelin & Melee)' },
       { key: 3, title: 'Tier 3 — Level 30 Specializations' },
-      { key: 4, title: 'Tier 4 — Level 45 Masters' },
+      { key: 4, title: 'Tier 4 — Level 45 Masters (Includes Aboveseer & Melee)' },
       { key: 5, title: 'Tier 5 — Level 60 Apex Evolutions' },
+      { key: 6, title: 'Tier 6 — Level 75 Mythic Final Evolutions' },
       { key: 'special', title: 'Bosses, Dominators & Admin OP' },
     ];
 

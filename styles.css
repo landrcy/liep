@@ -447,8 +447,14 @@ body.theme-dark {
   font-weight: 700;
   padding: 1px 4px;
   border-radius: 3px;
-  background: rgba(20, 24, 34, 0.65);
+  background: rgba(20, 24, 34, 0.70);
   color: #ffe869;
+}
+
+.upg-tier-tag--mythic {
+  background: #6d28d9;
+  color: #fef08a;
+  border: 1px solid #ffe869;
 }
 
 /* Top-Center Kill & Boss Feed */
@@ -604,12 +610,12 @@ body.theme-dark {
   max-width: 100%;
 }
 
-/* Bottom-Left: 8 Classic Diep.io Stat Upgrade Bars */
+/* Bottom-Left: 8 Classic Diep.io Stat Upgrade Bars (10/10 normal, 13/13 Melee, 15/15 Overclock) */
 .stat-panel {
   position: absolute;
   bottom: 14px;
   left: 14px;
-  width: 244px;
+  width: 268px;
   display: flex;
   flex-direction: column;
   gap: 4px;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>liep.io</title>
-  <meta name="description" content="liep.io — Vector tank arena inspired by Diep.io with 109 unique playable classes across Tiers 1–5 (Level 60), 5 game modes, roaming bosses, and an interactive L-key Admin Panel." />
+  <meta name="description" content="liep.io — Vector tank arena inspired by Diep.io with 133 unique playable classes across Tiers 1–6 (Level 75 Mythic), 10/10 stats, Melee & Aboveseer branches, 5 modes, and an interactive L-key Admin Panel." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='30' y='21' width='28' height='22' rx='2' fill='%23999999' stroke='%23555555' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='28' cy='32' r='18' fill='%2300b2e1' stroke='%23555555' stroke-width='4'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,7 +20,7 @@
     <div class="title-card">
       <div class="logo-wrap">
         <h1 class="game-logo">liep.io</h1>
-        <p class="logo-sub">5 TIERS · LEVEL 60 APEX CLASSES · 109 TANKS</p>
+        <p class="logo-sub">6 TIERS · LEVEL 75 MYTHIC CLASSES · 133 TANKS</p>
       </div>
 
       <div class="mode-strip" id="modeStrip" role="radiogroup" aria-label="Game mode">
@@ -31,7 +31,7 @@
         <button type="button" class="mode-btn" data-mode="sandbox" style="--mc:#c892ff">Sandbox</button>
       </div>
 
-      <p class="mode-desc" id="modeDesc">Classic free-for-all arena — fight smart AI rivals &amp; roaming bosses for #1.</p>
+      <p class="mode-desc" id="modeDesc">Massive 3× free-for-all arena — outfarm &amp; outfight smart AI rivals and roaming bosses for #1.</p>
 
       <div class="name-row">
         <input type="text" id="nickInput" class="nick-input" maxlength="18" placeholder="This is the tale of..." autocomplete="off" spellcheck="false" />
@@ -46,11 +46,11 @@
 
       <div class="controls-strip">
         <span><kbd>WASD</kbd> Move</span>
-        <span><kbd>Click</kbd> Fire</span>
+        <span><kbd>Click</kbd> Fire / Dash</span>
         <span><kbd>R-Click</kbd> Repel / Zoom</span>
         <span><kbd>E</kbd> Auto-Fire</span>
         <span><kbd>C</kbd> Auto-Spin</span>
-        <span><kbd>1–8</kbd> Stats</span>
+        <span><kbd>1–8</kbd> Stats (10)</span>
         <span><kbd>Y</kbd> Class Tree</span>
         <span><kbd>L</kbd> Admin Panel</span>
       </div>
@@ -154,10 +154,10 @@
       <header class="tree-header">
         <div>
           <h2 id="treeModalTitle" class="tree-title">liep.io Upgrade Tree</h2>
-          <p class="tree-sub">Tiers 1 → 5 (Levels 1, 15, 30, 45 &amp; 60 Apex) · Click any tank in Admin/Sandbox mode to equip</p>
+          <p class="tree-sub">Tiers 1 → 6 (Levels 1, 15, 30, 45, 60 Apex &amp; 75 Mythic) · Click any tank in Admin/Sandbox mode to equip</p>
         </div>
         <div class="tree-filters">
-          <input type="search" id="treeSearch" class="panel-input" placeholder="Search 109 tanks..." />
+          <input type="search" id="treeSearch" class="panel-input" placeholder="Search 133 tanks..." />
           <button type="button" id="treeCloseBtn" class="panel-close" aria-label="Close">×</button>
         </div>
       </header>
@@ -183,10 +183,10 @@
       <button type="button" class="admin-tab" data-atab="physics">Physics</button>
     </nav>
 
-    <!-- TAB 1: CLASS SWITCHER (ALL 80+ TANKS + BOSSES + ADMIN OP) -->
+    <!-- TAB 1: CLASS SWITCHER (ALL 133 TANKS + BOSSES + ADMIN OP) -->
     <div class="admin-pane is-active" id="adminPane-classes">
       <div class="admin-search-row">
-        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Overlord, Railgun, Arena Closer...)" />
+        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Aboveseer, Leviathan, Black Hole...)" />
         <select id="adminTierFilter" class="panel-select" aria-label="Filter by tier">
           <option value="all">All Tiers</option>
           <option value="1">Tier 1 (Lv 1)</option>
@@ -194,6 +194,7 @@
           <option value="3">Tier 3 (Lv 30)</option>
           <option value="4">Tier 4 (Lv 45)</option>
           <option value="5">Tier 5 Apex (Lv 60)</option>
+          <option value="6">Tier 6 Mythic (Lv 75)</option>
           <option value="special">Boss &amp; Admin OP</option>
         </select>
       </div>
@@ -208,7 +209,7 @@
         <label class="toggle-chip"><input type="checkbox" id="admInfReload" /><span>Hyper Reload</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admNoRecoil" /><span>Zero Recoil</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admInvisible" /><span>Stealth Ghost</span></label>
-        <label class="toggle-chip"><input type="checkbox" id="admOverclock" /><span>Overclock (15/7)</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admOverclock" /><span>Overclock (15/10)</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admRainbow" /><span>Rainbow Tank</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admShowBotAi" /><span>Bot AI Tags</span></label>
       </div>
@@ -216,16 +217,17 @@
       <div class="admin-section-label">Level &amp; Progression</div>
       <div class="admin-slider-row">
         <label for="admLevelSlider">Level: <strong id="admLevelVal">1</strong></label>
-        <input type="range" id="admLevelSlider" min="1" max="60" value="1" />
+        <input type="range" id="admLevelSlider" min="1" max="75" value="1" />
       </div>
       <div class="admin-btn-grid">
         <button type="button" class="adm-btn" data-adm-act="lvl15">Lv 15</button>
         <button type="button" class="adm-btn" data-adm-act="lvl30">Lv 30</button>
         <button type="button" class="adm-btn" data-adm-act="lvl45">Lv 45</button>
         <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl60">Lv 60 Apex</button>
+        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="lvl75">Lv 75 Mythic</button>
         <button type="button" class="adm-btn" data-adm-act="addXp">+50k XP</button>
-        <button type="button" class="adm-btn" data-adm-act="maxStats7">Max Stats (7)</button>
-        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="maxStats15">Overclock All (15)</button>
+        <button type="button" class="adm-btn" data-adm-act="maxStats10">Max Stats (10)</button>
+        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="maxStats15">Overclock (15)</button>
         <button type="button" class="adm-btn" data-adm-act="resetStats">Reset Stats</button>
       </div>
 

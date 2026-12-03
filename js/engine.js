@@ -521,7 +521,10 @@ export class GameEngine {
       tank.skillPoints += Math.max(0, newPts - oldPts);
       this.recalcTankStats(tank, false);
       if (tank === this.player) {
-        if (newLv === 60) {
+        if (newLv === 75) {
+          this.pushToast('LEVEL 75 MYTHIC FINAL TIER UNLOCKED!', 'is-apex');
+          sfx.playLevelUp(true);
+        } else if (newLv === 60) {
           this.pushToast('LEVEL 60 APEX EVOLUTION UNLOCKED!', 'is-apex');
           sfx.playLevelUp(true);
         } else if (newLv === 15 || newLv === 30 || newLv === 45) {
@@ -540,7 +543,7 @@ export class GameEngine {
   getStatCap(tank) {
     if (tank === this.player && this.admin.overclock) return 15;
     const def = TANKS[tank.classId] || TANKS.tank;
-    return def.smasher ? 10 : 7;
+    return def.smasher ? 13 : 10;
   }
 
   spendStatPoint(tank, statKey) {
@@ -563,12 +566,23 @@ export class GameEngine {
     if (!tank || !def) return;
     // Clear existing drones belonging to old class if switching away from drone/minion class
     if ((TANKS[tank.classId]?.maxDrones || 0) !== (def.maxDrones || 0)) {
-      this.projectiles = this.projectiles.filter((p) => !(p.ownerId === tank.id && ['drone', 'necroDrone', 'swarm', 'minion'].includes(p.kind)));
+      this.projectiles = this.projectiles.filter((p) => !(p.ownerId === tank.id && ['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'swarm', 'minion'].includes(p.kind)));
     }
     tank.ignoredTier = 0;
     this.applyTankDef(tank, def, false);
+
+    // Give reviver classes (Necromancer, Aboveseer, Ascendant, Lich Lord, Overmind) a starter squad on upgrade!
+    if (def.necroConvert) {
+      const kind = (def.necroConvert === 'triangle' || def.necroConvert === 'tri_pent') ? 'triDrone' : 'necroDrone';
+      const starterCount = 5;
+      for (let i = 0; i < starterCount; i++) {
+        const a = (i / starterCount) * Math.PI * 2;
+        this.spawnRevivedDrone(tank, kind, tank.x + Math.cos(a) * (tank.radius + 32), tank.y + Math.sin(a) * (tank.radius + 32), a);
+      }
+    }
+
     if (tank === this.player) {
-      sfx.playLevelUp(def.tier === 5 || def.tier === 'special');
+      sfx.playLevelUp(def.tier === 5 || def.tier === 6 || def.tier === 'special');
       if (this.onHudDirty) this.onHudDirty();
     }
   }
@@ -586,14 +600,15 @@ export class GameEngine {
     if (this.onHudDirty) this.onHudDirty();
   }
 
-  maxPlayerStats(cap = 7) {
+  maxPlayerStats(cap = 10) {
     if (!this.player) return;
     const def = TANKS[this.player.classId] || TANKS.tank;
+    const effCap = cap === 10 && def.smasher ? 13 : cap;
     for (const s of STAT_DEFS) {
       if (def.smasher && ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload'].includes(s.key)) {
         this.player.stats[s.key] = 0;
       } else {
-        this.player.stats[s.key] = cap;
+        this.player.stats[s.key] = effCap;
       }
     }
     this.player.skillPoints = 0;
@@ -989,6 +1004,48 @@ export class GameEngine {
     }
   }
 
+  spawnRevivedDrone(ownerTank, kind, x, y, angle = 0) {
+    const def = TANKS[ownerTank.classId] || TANKS.tank;
+    const cap = (def.maxDrones || 24) + ownerTank.stats.reload * 2;
+    const owned = this.projectiles.filter(
+      (p) => p.ownerId === ownerTank.id && ['necroDrone', 'triDrone', 'pentaDrone'].includes(p.kind)
+    ).length;
+    if (owned >= cap) return;
+
+    const isTri = kind === 'triDrone';
+    const isPenta = kind === 'pentaDrone';
+    const radius = isPenta ? 23 : isTri ? 17 : 15;
+    const hpBase = isPenta ? 78 : isTri ? 34 : 26;
+    const hpScale = isPenta ? 22 : isTri ? 14 : 12;
+    const dmgBase = isPenta ? 24 : isTri ? 19 : 14;
+    const dmgScale = isPenta ? 7.5 : isTri ? 6.2 : 5;
+    const col = ownerTank === this.player
+      ? (isPenta ? COLORS.pentaDrone : isTri ? COLORS.triDrone : COLORS.necroSquare)
+      : ownerTank.color;
+
+    this.projectiles.push({
+      id: NEXT_ID++,
+      kind,
+      ownerId: ownerTank.id,
+      ownerName: ownerTank.name,
+      team: ownerTank.team,
+      color: col,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      angle,
+      radius,
+      hp: hpBase + ownerTank.stats.bulletPen * hpScale,
+      maxHp: hpBase + ownerTank.stats.bulletPen * hpScale,
+      dmg: dmgBase + ownerTank.stats.bulletDmg * dmgScale,
+      life: 999,
+      maxLife: 999,
+      alpha: 1,
+      age: 0,
+    });
+  }
+
   // ==================== DAMAGE & DEATH ====================
   damagePolygon(poly, amount, attackerTank) {
     if (poly.hp <= 0) return;
@@ -999,33 +1056,21 @@ export class GameEngine {
       if (attackerTank && attackerTank.alive) {
         this.grantXp(attackerTank, poly.xp);
         if (attackerTank === this.player) sfx.playPop(poly.radius >= 45);
-        // Necromancer / Lich Lord conversion!
+
+        // Shape revival! Necromancer (squares), Aboveseer (triangles/crashers), Ascendant (tri+pent), Lich Lord (sq+tri), Overmind (all!)
         const def = TANKS[attackerTank.classId];
-        if (def && def.necroConvert && (poly.type === 'square' || (def.necroConvert === 'all' && poly.type === 'triangle'))) {
-          const cap = (def.maxDrones || 24) + attackerTank.stats.reload * 2;
-          const owned = this.projectiles.filter((p) => p.ownerId === attackerTank.id && p.kind === 'necroDrone').length;
-          if (owned < cap) {
-            this.projectiles.push({
-              id: NEXT_ID++,
-              kind: 'necroDrone',
-              ownerId: attackerTank.id,
-              ownerName: attackerTank.name,
-              team: attackerTank.team,
-              color: attackerTank === this.player ? COLORS.necroSquare : attackerTank.color,
-              x: poly.x,
-              y: poly.y,
-              vx: 0,
-              vy: 0,
-              angle: poly.angle,
-              radius: 15,
-              hp: 26 + attackerTank.stats.bulletPen * 12,
-              maxHp: 26 + attackerTank.stats.bulletPen * 12,
-              dmg: 14 + attackerTank.stats.bulletDmg * 5,
-              life: 999,
-              maxLife: 999,
-              alpha: 1,
-              age: 0,
-            });
+        const mode = def?.necroConvert;
+        if (mode) {
+          const isSq = poly.type === 'square' || poly.type === 'green_square';
+          const isTri = poly.type === 'triangle' || poly.type === 'green_triangle' || poly.type === 'crasher' || poly.type === 'big_crasher';
+          const isPent = poly.type === 'pentagon' || poly.type === 'green_pentagon';
+
+          if (isSq && (mode === 'square' || mode === 'all' || mode === 'omega')) {
+            this.spawnRevivedDrone(attackerTank, 'necroDrone', poly.x, poly.y, poly.angle);
+          } else if (isTri && (mode === 'triangle' || mode === 'tri_pent' || mode === 'all' || mode === 'omega')) {
+            this.spawnRevivedDrone(attackerTank, 'triDrone', poly.x, poly.y, poly.angle);
+          } else if (isPent && (mode === 'tri_pent' || mode === 'omega')) {
+            this.spawnRevivedDrone(attackerTank, 'pentaDrone', poly.x, poly.y, poly.angle);
           }
         }
       }
@@ -1191,9 +1236,22 @@ export class GameEngine {
         const diff = wrapAngle(targetAng - tank.angle);
         tank.angle = wrapAngle(tank.angle + diff * Math.min(1, dt * 20));
       }
-      tank.spinAngle += (def.body === 'star' ? 2.6 : 1.15) * dt;
+      tank.spinAngle += ((def.body === 'star' || def.body === 'double_star') ? 2.8 : 1.15) * dt;
 
-      // Stealth Cloak (Stalker / Manager / Landmine / Phantom / Admin Ghost)
+      // Active Melee Ram-Dash (Left-Click lunge for Brawler, Smasher, Charger, Battering Ram, Berserker, Mace, Titan, Reaper, Dread Ram, Leviathan, Shredder!)
+      if (tank.dashTimer > 0) tank.dashTimer = Math.max(0, tank.dashTimer - dt);
+      const wantsDash = def.meleeDash && (tank.input.fire || (isMe && this.autoFire));
+      if (wantsDash && !(tank.dashTimer > 0)) {
+        const dashPower = def.meleeDash.power * (1 + tank.stats.moveSpd * 0.045) * (isMe ? this.admin.speedMult : 1);
+        tank.vx += Math.cos(tank.angle) * dashPower;
+        tank.vy += Math.sin(tank.angle) * dashPower;
+        tank.dashTimer = def.meleeDash.cd / (isMe && this.admin.infReload ? 3 : 1);
+        if (def.stealth && !(isMe && this.admin.invisible)) tank.stealthAlpha = 1;
+        this.spawnRingFx(tank.x, tank.y, tank.radius * 0.7, tank.radius * 2.1, tank.color);
+        if (isMe) sfx.playShot('heavy', 0.06);
+      }
+
+      // Stealth Cloak (Stalker / Manager / Landmine / Phantom / Reaper / Shredder / Admin Ghost)
       if (isMe && this.admin.invisible) {
         tank.stealthAlpha = 0.08;
       } else if (def.stealth) {
@@ -1207,39 +1265,77 @@ export class GameEngine {
         tank.stealthAlpha = 1;
       }
 
-      // Orbiting Defense Shields
+      // Orbiting Defense & Melee Wrecking Shields
       if (tank.shields.length) {
-        const orbitR = tank.radius * 1.92;
+        const orbitR = tank.radius * (def.smasher ? 2.05 : 1.92);
+        const orbitSpd = def.smasher ? 2.9 : 2.15;
         for (const sh of tank.shields) {
-          sh.orbitAngle += 2.15 * dt;
+          sh.orbitAngle += orbitSpd * dt;
           sh.x = tank.x + Math.cos(sh.orbitAngle) * orbitR;
           sh.y = tank.y + Math.sin(sh.orbitAngle) * orbitR;
           sh.angle = sh.orbitAngle * 1.6;
         }
+        // Melee orbiting wrecking shields smash shapes & rival tanks on contact!
+        if (def.smasher) {
+          const hitDmg = tank.bodyDmg * 2.4 * dt;
+          for (const sh of tank.shields) {
+            for (const poly of this.polygons) {
+              if (poly.hp <= 0) continue;
+              const dx = poly.x - sh.x;
+              const dy = poly.y - sh.y;
+              const rs = sh.radius + poly.radius;
+              if (dx * dx + dy * dy <= rs * rs) {
+                this.damagePolygon(poly, hitDmg, tank);
+                const d = Math.hypot(dx, dy) || 1;
+                poly.vx += (dx / d) * 160 * dt;
+                poly.vy += (dy / d) * 160 * dt;
+              }
+            }
+            for (const other of this.tanks) {
+              if (!other.alive || other === tank || (tank.team && other.team === tank.team)) continue;
+              const dx = other.x - sh.x;
+              const dy = other.y - sh.y;
+              const rs = sh.radius + other.radius;
+              if (dx * dx + dy * dy <= rs * rs) {
+                this.damageTank(other, hitDmg * 0.9, tank);
+                const d = Math.hypot(dx, dy) || 1;
+                other.vx += (dx / d) * 260 * dt;
+                other.vy += (dy / d) * 260 * dt;
+              }
+            }
+          }
+        }
       }
 
-      // Juggernaut Periodic Radial Shockwave Pulse
+      // Colossus / Juggernaut / Titan / Leviathan Periodic Radial Shockwave Pulse
       if (def.shockwavePulse) {
         tank.pulseTimer += dt;
-        if (tank.pulseTimer >= 2.5) {
+        if (tank.pulseTimer >= (def.tier === 6 ? 1.9 : 2.5)) {
           tank.pulseTimer = 0;
-          const pr = tank.radius * 4.5;
+          const pr = tank.radius * (def.tier === 6 ? 5.2 : 4.5);
           this.spawnRingFx(tank.x, tank.y, tank.radius, pr, tank.color);
           for (const other of this.tanks) {
             if (!other.alive || other === tank || (tank.team && other.team === tank.team)) continue;
             const d = Math.hypot(other.x - tank.x, other.y - tank.y);
             if (d < pr && d > 1) {
-              other.vx += ((other.x - tank.x) / d) * 460;
-              other.vy += ((other.y - tank.y) / d) * 460;
-              this.damageTank(other, 18 + tank.stats.bodyDmg * 4, tank);
+              other.vx += ((other.x - tank.x) / d) * 480;
+              other.vy += ((other.y - tank.y) / d) * 480;
+              this.damageTank(other, 22 + tank.stats.bodyDmg * 4.8, tank);
+            }
+          }
+          for (const poly of this.polygons) {
+            if (poly.hp <= 0) continue;
+            const d = Math.hypot(poly.x - tank.x, poly.y - tank.y);
+            if (d < pr && d > 1) {
+              this.damagePolygon(poly, 24 + tank.stats.bodyDmg * 5, tank);
             }
           }
           for (const p of this.projectiles) {
             if (p.ownerId === tank.id || (tank.team && p.team === tank.team)) continue;
             const d = Math.hypot(p.x - tank.x, p.y - tank.y);
             if (d < pr && d > 1) {
-              p.vx += ((p.x - tank.x) / d) * 340;
-              p.vy += ((p.y - tank.y) / d) * 340;
+              p.vx += ((p.x - tank.x) / d) * 360;
+              p.vy += ((p.y - tank.y) / d) * 360;
             }
           }
         }
@@ -1253,7 +1349,7 @@ export class GameEngine {
         const br = def.barrels[i];
         tank.barrelRecoil[i] = Math.max(0, (tank.barrelRecoil[i] || 0) - dt * 6.5);
         tank.barrelTimers[i] -= dt;
-        const autoSpawnDrone = ['drone', 'necroDrone', 'swarm', 'minion'].includes(br.proj);
+        const autoSpawnDrone = ['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'swarm', 'minion'].includes(br.proj);
         if ((wantsFire || autoSpawnDrone) && tank.barrelTimers[i] <= 0) {
           this.fireBarrel(tank, br, i);
           tank.barrelTimers[i] = Math.max(0.045, basePeriod * br.reload);
@@ -1321,7 +1417,7 @@ export class GameEngine {
       this.resolveCircleWalls(poly);
     }
 
-    // 4. Update Projectiles (Drones, Minions, Traps, Missiles, Vortexes, Boomerangs, Bullets)
+    // 4. Update Projectiles (Drones, Revived Triangles/Pentagons, Minions, Traps, Missiles, Vortexes, Boomerangs, Bullets)
     const ownerMap = new Map(this.tanks.map((t) => [t.id, t]));
     for (const p of this.projectiles) {
       p.age += dt;
@@ -1335,9 +1431,10 @@ export class GameEngine {
 
       const owner = ownerMap.get(p.ownerId);
 
-      if (p.kind === 'drone' || p.kind === 'necroDrone' || p.kind === 'swarm' || p.kind === 'minion') {
+      if (p.kind === 'drone' || p.kind === 'necroDrone' || p.kind === 'triDrone' || p.kind === 'pentaDrone' || p.kind === 'swarm' || p.kind === 'minion') {
         if (!owner || !owner.alive) { p.life = 0; continue; }
-        const maxSpd = (p.kind === 'swarm' ? 420 : 275) + owner.stats.bulletSpd * 34;
+        const baseDroneSpd = p.kind === 'swarm' ? 420 : p.kind === 'triDrone' ? 335 : p.kind === 'pentaDrone' ? 235 : 275;
+        const maxSpd = baseDroneSpd + owner.stats.bulletSpd * 34;
 
         let tx, ty;
         let repelling = false;
@@ -1509,7 +1606,7 @@ export class GameEngine {
 
       // Arena bounds & Maze wall handling
       if (p.x < 0 || p.x > this.arenaW || p.y < 0 || p.y > this.arenaH) {
-        if (['drone', 'necroDrone', 'minion', 'trap'].includes(p.kind)) {
+        if (['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'minion', 'trap'].includes(p.kind)) {
           p.x = clamp(p.x, p.radius, this.arenaW - p.radius);
           p.y = clamp(p.y, p.radius, this.arenaH - p.radius);
         } else {
@@ -1526,7 +1623,7 @@ export class GameEngine {
               if (Math.abs(p.x - cx) > Math.abs(p.y - cy)) p.vx *= -1;
               else p.vy *= -1;
               this.resolveCircleWallSingle(p, w);
-            } else if (['drone', 'necroDrone', 'minion', 'trap'].includes(p.kind)) {
+            } else if (['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'minion', 'trap'].includes(p.kind)) {
               this.resolveCircleWallSingle(p, w);
             } else {
               if (p.kind === 'clusterBomb') this.detonateCluster(p);
@@ -1703,7 +1800,9 @@ export class GameEngine {
           if (p2 === p || p2.hp <= 0 || p2.life <= 0) continue;
           if (p.ownerId === p2.ownerId) {
             // Gentle drone separation for same-owner drones
-            if (['drone', 'necroDrone', 'minion'].includes(p.kind) && p.kind === p2.kind) {
+            const isD1 = ['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'minion'].includes(p.kind);
+            const isD2 = ['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'minion'].includes(p2.kind);
+            if (isD1 && isD2) {
               const dx = p2.x - p.x;
               const dy = p2.y - p.y;
               const rSum = p.radius + p2.radius + 4;

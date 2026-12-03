@@ -187,7 +187,7 @@ export class AdminPanel {
   }
 
   runAction(act) {
-    const needPlayer = ['lvl15', 'lvl30', 'lvl45', 'lvl60', 'addXp', 'maxStats7', 'maxStats15', 'resetStats', 'heal', 'tpCenter', 'tpCursor'];
+    const needPlayer = ['lvl15', 'lvl30', 'lvl45', 'lvl60', 'lvl75', 'addXp', 'maxStats10', 'maxStats15', 'resetStats', 'heal', 'tpCenter', 'tpCursor'];
     if (needPlayer.includes(act)) {
       this.ui.ensurePlayingForAdmin();
     }
@@ -211,14 +211,19 @@ export class AdminPanel {
         this.ui.pushToast('ADMIN: Level 60 Apex Unlocked!', 'is-apex');
         this.syncFromEngine();
         break;
+      case 'lvl75':
+        this.engine.setPlayerLevel(75);
+        this.ui.pushToast('ADMIN: Level 75 MYTHIC Final Tier Unlocked!', 'is-apex');
+        this.syncFromEngine();
+        break;
       case 'addXp':
         this.engine.grantXp(p, 50000);
         this.ui.pushToast('+50,000 XP granted!');
         this.syncFromEngine();
         break;
-      case 'maxStats7':
-        this.engine.maxPlayerStats(7);
-        this.ui.pushToast('All stats maxed to 7!');
+      case 'maxStats10':
+        this.engine.maxPlayerStats(10);
+        this.ui.pushToast('All stats maxed to 10 (13 for Melee)!');
         break;
       case 'maxStats15':
         this.engine.admin.overclock = true;
@@ -322,6 +327,8 @@ export class AdminPanel {
       tierEl.className = 'adm-tank-tier';
       tierEl.textContent = def.tier === 'special'
         ? (def.isBoss ? 'BOSS' : 'OP')
+        : def.tier === 6
+        ? 'T6 MYTHIC'
         : def.tier === 5
         ? 'T5 APEX'
         : `TIER ${def.tier}`;
@@ -331,7 +338,7 @@ export class AdminPanel {
         this.ui.ensurePlayingForAdmin();
         this.engine.setTankClass(this.engine.player, def.id);
         this.highlightCurrentClass(def.id);
-        this.ui.pushToast(`Admin: Equipped ${def.name}`, def.tier === 5 || def.tier === 'special' ? 'is-apex' : '');
+        this.ui.pushToast(`Admin: Equipped ${def.name}`, def.tier >= 5 || def.tier === 'special' ? 'is-apex' : '');
       });
 
       this.classButtons.set(def.id, btn);

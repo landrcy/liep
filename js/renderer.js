@@ -190,7 +190,7 @@ export function drawTankVector(ctx, opts) {
   const fillCol = hitFlash > 0.05 ? '#ff5555' : color;
   const bodyStroke = hitFlash > 0.05 ? '#aa2222' : darkenHex(color, 0.28);
 
-  // 1. Smasher / Spike / Sawblade / Juggernaut outer rotating armor hull (drawn behind body)
+  // 1. Smasher / Melee / Mythic outer rotating armor hulls (drawn behind body)
   if (def.body === 'hexagon') {
     ctx.save();
     ctx.fillStyle = strokeColor;
@@ -201,11 +201,60 @@ export function drawTankVector(ctx, opts) {
       ctx.fill();
     }
     ctx.restore();
+  } else if (def.body === 'hex_heavy') {
+    // Double-layered armored octagonal fortress shell (Colossus, Titan, Leviathan, World Breaker, Bastion Prime)
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.28, 8, spinAngle * 0.45);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.85);
+    drawRegularPoly(ctx, 0, 0, radius * 1.15, 8, -spinAngle * 0.35 + Math.PI / 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   } else if (def.body === 'star') {
     ctx.save();
-    ctx.fillStyle = def.id === 'boss_void_sovereign' ? '#22d3ee' : strokeColor;
+    ctx.fillStyle = strokeColor;
     drawStarPoly(ctx, 0, 0, radius * 1.32, radius * 0.94, 12, spinAngle * (def.id === 'sawblade' ? 2.4 : 1.0));
     ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'double_star') {
+    // Counter-rotating twin razor sawblade hull (Berserker, Reaper, Shredder)
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.38, radius * 0.96, 10, spinAngle * 2.2);
+    ctx.fill();
+    ctx.fillStyle = darkenHex(barrelColor, 0.12);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.75);
+    drawStarPoly(ctx, 0, 0, radius * 1.24, radius * 0.92, 10, -spinAngle * 1.8 + Math.PI / 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'triangle_ram') {
+    // Armored melee spear-prow pointing forward along aim angle (Charger, Battering Ram, Dread Ram)
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.62, 0);
+    ctx.lineTo(-radius * 0.92, -radius * 1.16);
+    ctx.lineTo(-radius * 0.52, 0);
+    ctx.lineTo(-radius * 0.92, radius * 1.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.8);
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.44, 0);
+    ctx.lineTo(radius * 0.35, -radius * 0.74);
+    ctx.lineTo(radius * 0.35, radius * 0.74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   } else if (def.body === 'octagon') {
     ctx.save();
@@ -297,12 +346,29 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Fit radius nicely even for long Railguns or giant Bosses
-  let maxReach = 1.4;
+  // Fit radius nicely even for long Railguns, Orbiting Shields, or giant Bosses
+  let maxReach = def.orbitShields ? 2.45 : 1.45;
   for (const br of def.barrels) {
     maxReach = Math.max(maxReach, br.length + Math.abs(br.offsetX || 0) + 0.15);
   }
   const r = Math.min(w, h) * 0.41 / Math.max(1.35, maxReach * 0.56);
+  const col = colorOverride || def.bodyColor || COLORS.player;
+
+  if (def.orbitShields) {
+    ctx.save();
+    ctx.fillStyle = col;
+    ctx.strokeStyle = darkenHex(col, 0.30);
+    ctx.lineWidth = Math.max(1.4, w * 0.022);
+    const orbitR = r * 1.95;
+    const sr = Math.max(3.5, r * 0.38);
+    for (let i = 0; i < def.orbitShields; i++) {
+      const a = angle * 1.3 + (i / def.orbitShields) * Math.PI * 2;
+      drawRegularPoly(ctx, w * 0.5 + Math.cos(a) * orbitR, h * 0.5 + Math.sin(a) * orbitR, sr, 6, a);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   drawTankVector(ctx, {
     def,
@@ -311,7 +377,7 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     radius: r,
     angle,
     spinAngle: angle * 0.6,
-    color: colorOverride || def.bodyColor || COLORS.player,
+    color: col,
     barrelColor: '#999999',
     strokeColor: '#555555',
     lineWidth: Math.max(1.8, w * 0.028),
@@ -668,6 +734,27 @@ export class ArenaRenderer {
         drawRegularPoly(ctx, p.x, p.y, p.radius * 1.28, 4, p.angle);
         ctx.fill();
         ctx.stroke();
+      } else if (p.kind === 'triDrone') {
+        // Aboveseer / Ascendant revived Triangle drone (sharp Diep triangle + inner chevron badge)
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        drawRegularPoly(ctx, p.x, p.y, p.radius * 1.32, 3, p.angle);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = darkenHex(pCol, 0.22);
+        drawRegularPoly(ctx, p.x, p.y, p.radius * 0.56, 3, p.angle);
+        ctx.fill();
+      } else if (p.kind === 'pentaDrone') {
+        // Ascendant / Overmind revived heavy Pentagon drone
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 3;
+        drawRegularPoly(ctx, p.x, p.y, p.radius * 1.18, 5, p.angle);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = darkenHex(pCol, 0.24);
+        drawRegularPoly(ctx, p.x, p.y, p.radius * 0.52, 5, p.angle);
+        ctx.fill();
       } else if (p.kind === 'minion') {
         ctx.save();
         ctx.translate(p.x, p.y);

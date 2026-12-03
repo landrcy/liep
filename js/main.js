@@ -1,6 +1,6 @@
 // liep.io Entry Point — Main 60fps Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS } from './config.js';
+import { STAT_DEFS, MAX_LEVEL } from './config.js';
 import { GameEngine } from './engine.js';
 import { ArenaRenderer } from './renderer.js';
 import { GameUI } from './ui.js';
@@ -128,10 +128,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // K — Classic Diep Sandbox instant +1 Level (also enabled if Admin Panel opened!)
+  // K — Classic Diep Sandbox instant +1 Level (up to Lv 75 Mythic!)
   if (e.code === 'KeyK') {
     if (engine.mode.id === 'sandbox' || admin.isOpen || admin.openedOnce) {
-      engine.setPlayerLevel(Math.min(60, p.level + 1));
+      engine.setPlayerLevel(Math.min(MAX_LEVEL, p.level + 1));
       hudDirty = true;
     }
     return;
