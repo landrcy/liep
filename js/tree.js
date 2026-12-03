@@ -3,9 +3,9 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=7';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=7';
-import { renderTankPreview } from './renderer.js?v=7';
+import { SPECIAL_STAT_DEFS } from './config.js?v=8';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=8';
+import { renderTankPreview } from './renderer.js?v=8';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -53,11 +53,22 @@ const TIER_META = [
 const MAX_TIER = 7;
 const NODE_W = 112;
 const NODE_H = 82;
-const COL_STEP = 196;
-const PAD_X = 88;
-const PAD_TOP = 54;
-const ROW_STEP = 90;
-const BRANCH_GAP = 42;
+const TIER_STEP_Y = 152;
+const TRUNK_LIFT = 26;
+const PAD_TOP = 64;
+const PAD_BOTTOM = 66;
+const PAD_LEFT = 76;
+const PAD_RIGHT = 76;
+const LEAF_STEP_X = 126;
+const BRANCH_GAP_X = 52;
+const MIN_ZOOM = 0.08;
+const MAX_ZOOM = 1.55;
+
+function tierStageY(tier) {
+  // Bottom-to-top tree: Tier 1 (Tank) sits at the bottom and Tiers 2 -> 7 grow upward!
+  const base = PAD_TOP + NODE_H * 0.5 + (MAX_TIER - tier) * TIER_STEP_Y;
+  return tier === 1 ? base + TRUNK_LIFT : base;
+}
 
 // Concentric ring radii for 360° Radial Tree mode (guaranteed 0 overlaps across all 125+ tanks!)
 const RADIAL_R = [0, 0, 270, 610, 1220, 1520, 1770, 2020];
@@ -72,11 +83,11 @@ export class ClassTreeView {
     this.query = '';
 
     // Pan & Zoom camera transform for the tree stage
-    this.scale = 0.85;
+    this.scale = 0.65;
     this.panX = 0;
     this.panY = 0;
     this.stageW = 1280;
-    this.stageH = 900;
+    this.stageH = 1150;
     this.dragging = false;
     this.dragMoved = false;
     this.dragStartX = 0;
@@ -86,7 +97,7 @@ export class ClassTreeView {
 
     this.nodeMap = new Map(); // id -> { x, y, el, branchRoot }
     this.edgeEls = [];        // { from, to, isPrimary, el }
-    this.rulerItems = [];     // { el, stageX }
+    this.rulerItems = [];     // { el, stageY }
 
     this.el = {
       modal: document.getElementById('treeModal'),
@@ -142,7 +153,7 @@ export class ClassTreeView {
       btn.textContent = tab.label;
       btn.addEventListener('click', () => {
         this.activeBranch = tab.id;
-        // Switching to a specific branch uses clean Linear subtree automatically
+        // Switching to a specific branch uses clean Upward subtree automatically
         if (tab.id !== 'all' && tab.id !== 'special' && this.layoutMode === 'radial') {
           this.layoutMode = 'linear';
         }
@@ -160,7 +171,7 @@ export class ClassTreeView {
       el.className = `tree-ruler-col${tm.tier === 7 ? ' is-mythic' : (tm.tier === 5 || tm.tier === 6) ? ' is-apex' : ''}`;
       el.innerHTML = `<span>${tm.title}</span><small>${tm.sub}</small>`;
       this.el.tierRuler.appendChild(el);
-      return { el, stageX: PAD_X + (tm.tier - 1) * COL_STEP };
+      return { el, stageY: tierStageY(tm.tier) };
     });
   }
 
@@ -188,7 +199,7 @@ export class ClassTreeView {
       }
     });
 
-    // Layout mode toggle: Classic Linear Tree vs 360° Diep Radial Wheel
+    // Layout mode toggle: Upward Branching Tree vs 360° Diep Radial Wheel
     this.el.layoutLinearBtn.addEventListener('click', () => {
       if (this.activeBranch === 'special') this.activeBranch = 'all';
       this.layoutMode = 'linear';
@@ -206,7 +217,7 @@ export class ClassTreeView {
     // Zoom toolbar
     this.el.zoomInBtn.addEventListener('click', () => this.zoomBy(1.24));
     this.el.zoomOutBtn.addEventListener('click', () => this.zoomBy(1 / 1.24));
-    this.el.zoomResetBtn.addEventListener('click', () => this.focusSmart(0.92));
+    this.el.zoomResetBtn.addEventListener('click', () => this.focusSmart(0.85));
     this.el.zoomFitBtn.addEventListener('click', () => this.fitAll());
 
     // Drag to pan inside viewport
@@ -243,15 +254,15 @@ export class ClassTreeView {
       this.fitAll();
     });
 
-    // Mouse-wheel zoom anchored cleanly to pointer position
+    // Mouse-wheel zoom anchored cleanly to pointer position (zooms out to 8% to view full tree!)
     vp.addEventListener('wheel', (e) => {
       if (this.activeBranch === 'special') return;
       e.preventDefault();
       const rect = vp.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
-      const nextScale = Math.max(0.16, Math.min(1.55, this.scale * factor));
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.scale * factor));
       const ratio = nextScale / this.scale;
       this.panX = mx - (mx - this.panX) * ratio;
       this.panY = my - (my - this.panY) * ratio;
@@ -265,7 +276,7 @@ export class ClassTreeView {
     const rect = this.el.viewport.getBoundingClientRect();
     const cx = rect.width * 0.5;
     const cy = rect.height * 0.5;
-    const nextScale = Math.max(0.16, Math.min(1.55, this.scale * factor));
+    const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.scale * factor));
     const ratio = nextScale / this.scale;
     this.panX = cx - (cx - this.panX) * ratio;
     this.panY = cy - (cy - this.panY) * ratio;
@@ -279,11 +290,11 @@ export class ClassTreeView {
 
     const isLinear = !(this.layoutMode === 'radial' && this.activeBranch === 'all');
     this.el.tierRuler.hidden = !isLinear;
-    this.el.tierRuler.classList.toggle('is-compact', this.scale < 0.56);
+    this.el.tierRuler.classList.toggle('is-compact', this.scale < 0.34);
     if (isLinear) {
       for (const item of this.rulerItems) {
-        const vx = this.panX + item.stageX * this.scale;
-        item.el.style.transform = `translate(${vx.toFixed(1)}px, 0) translateX(-50%)`;
+        const vy = this.panY + item.stageY * this.scale;
+        item.el.style.transform = `translate(0, ${vy.toFixed(1)}px) translateY(-50%)`;
       }
     }
   }
@@ -291,14 +302,16 @@ export class ClassTreeView {
   fitAll() {
     const rect = this.el.viewport.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const topPad = (this.layoutMode === 'radial' && this.activeBranch === 'all') ? 20 : 48;
-    const availW = Math.max(120, rect.width - 36);
-    const availH = Math.max(120, rect.height - topPad - 18);
+    const isRadial = this.layoutMode === 'radial' && this.activeBranch === 'all';
+    const leftPad = isRadial ? 18 : 104;
+    const rightPad = 18;
+    const availW = Math.max(120, rect.width - leftPad - rightPad);
+    const availH = Math.max(120, rect.height - 28);
     const sx = availW / this.stageW;
     const sy = availH / this.stageH;
-    this.scale = Math.max(0.16, Math.min(1.02, Math.min(sx, sy)));
-    this.panX = (rect.width - this.stageW * this.scale) * 0.5;
-    this.panY = topPad + Math.max(0, (availH - this.stageH * this.scale) * 0.5);
+    this.scale = Math.max(MIN_ZOOM, Math.min(1.02, Math.min(sx, sy)));
+    this.panX = leftPad + Math.max(0, (availW - this.stageW * this.scale) * 0.5);
+    this.panY = 14 + Math.max(0, (availH - this.stageH * this.scale) * 0.5);
     this.applyTransform();
   }
 
@@ -312,16 +325,24 @@ export class ClassTreeView {
       return;
     }
 
-    // For Full Tree (Linear), fit all 6 tier columns horizontally and center vertically on current tank (or Tank root)!
-    const fitWScale = (rect.width - 42) / this.stageW;
-    this.scale = preferredScale || Math.max(0.55, Math.min(0.92, fitWScale));
+    // For Full Tree (Upward), fit all 7 tiers vertically from Tank (bottom) to Final (top), centered on Tank / current class!
+    const leftPad = 104;
+    const fitHScale = (rect.height - 26) / this.stageH;
+    this.scale = preferredScale || Math.max(0.42, Math.min(0.86, fitHScale));
     const curId = this.engine.player?.classId;
     const targetNode = (curId && this.nodeMap.get(curId)) || this.nodeMap.get('tank');
-    this.panX = (rect.width - this.stageW * this.scale) * 0.5;
+    const centerX = leftPad + (rect.width - leftPad) * 0.5;
     if (targetNode) {
-      this.panY = rect.height * 0.52 - targetNode.y * this.scale;
+      this.panX = centerX - targetNode.x * this.scale;
+      if (preferredScale) {
+        const anchorY = targetNode === this.nodeMap.get('tank') ? rect.height * 0.84 : rect.height * 0.5;
+        this.panY = anchorY - targetNode.y * this.scale;
+      } else {
+        this.panY = (rect.height - this.stageH * this.scale) * 0.5;
+      }
     } else {
-      this.panY = 48;
+      this.panX = centerX - this.stageW * 0.5 * this.scale;
+      this.panY = (rect.height - this.stageH * this.scale) * 0.5;
     }
     this.applyTransform();
   }
@@ -330,9 +351,11 @@ export class ClassTreeView {
     const node = this.nodeMap.get(id);
     if (!node) return;
     const rect = this.el.viewport.getBoundingClientRect();
-    this.scale = Math.max(this.scale, 0.78);
-    this.panX = rect.width * 0.5 - node.x * this.scale;
-    this.panY = rect.height * 0.52 - node.y * this.scale;
+    const isLinear = !(this.layoutMode === 'radial' && this.activeBranch === 'all');
+    const leftPad = isLinear ? 104 : 0;
+    this.scale = Math.max(this.scale, 0.72);
+    this.panX = leftPad + (rect.width - leftPad) * 0.5 - node.x * this.scale;
+    this.panY = rect.height * 0.5 - node.y * this.scale;
     this.applyTransform();
   }
 
@@ -409,78 +432,86 @@ export class ClassTreeView {
     return { visible, branchOf, primaryParent, primaryChildren, edges };
   }
 
-  // ==================== LAYOUT 1: CLASSIC LEFT-TO-RIGHT BRANCHING TREE ====================
+  // ==================== LAYOUT 1: UPWARD BRANCHING TREE (TANK AT BOTTOM -> FINAL AT TOP) ====================
   computeLinearLayout(branchKey) {
     const { branchOf, primaryChildren, edges } = this.buildSpanningGraph(branchKey);
     const pos = new Map(); // id -> { x, y, tier, branchRoot }
-    const branchBands = []; // { rootId, minY, maxY, count }
+    const branchRoots = primaryChildren.get('tank') || [];
 
-    let cursorY = PAD_TOP + NODE_H * 0.5;
+    let cursorX = PAD_LEFT + NODE_W * 0.5;
 
     const place = (id) => {
       const def = TANKS[id];
       const kids = primaryChildren.get(id) || [];
-      const x = PAD_X + (def.tier - 1) * COL_STEP;
+      const y = tierStageY(def.tier);
       if (!kids.length) {
-        const y = cursorY;
-        cursorY += ROW_STEP;
+        const x = cursorX;
+        cursorX += LEAF_STEP_X;
         pos.set(id, { x, y, tier: def.tier, branchRoot: branchOf.get(id) });
-        return y;
+        return x;
       }
-      const ys = [];
+      const xs = [];
       for (let i = 0; i < kids.length; i++) {
-        const startY = cursorY;
-        ys.push(place(kids[i]));
-        if (id === 'tank') {
-          const endY = cursorY - ROW_STEP;
-          branchBands.push({
-            rootId: kids[i],
-            minY: startY - NODE_H * 0.5 - 12,
-            maxY: endY + NODE_H * 0.5 + 12,
-          });
-          if (i < kids.length - 1) cursorY += BRANCH_GAP;
+        xs.push(place(kids[i]));
+        if (id === 'tank' && i < kids.length - 1) {
+          cursorX += BRANCH_GAP_X;
         }
       }
-      const midY = (ys[0] + ys[ys.length - 1]) * 0.5;
-      pos.set(id, { x, y: midY, tier: def.tier, branchRoot: branchOf.get(id) });
-      return midY;
+      const midX = (xs[0] + xs[xs.length - 1]) * 0.5;
+      pos.set(id, { x: midX, y, tier: def.tier, branchRoot: branchOf.get(id) });
+      return midX;
     };
 
     place('tank');
 
-    // Enforce strict per-column non-overlap safety pass
+    // Enforce strict per-tier-row horizontal non-overlap safety pass
     for (let t = 1; t <= MAX_TIER; t++) {
-      const col = Array.from(pos.entries())
+      const row = Array.from(pos.entries())
         .filter(([, p]) => p.tier === t)
-        .sort((a, b) => a[1].y - b[1].y);
-      for (let i = 1; i < col.length; i++) {
-        const prev = col[i - 1][1];
-        const cur = col[i][1];
-        if (cur.y < prev.y + ROW_STEP) {
-          cur.y = prev.y + ROW_STEP;
+        .sort((a, b) => a[1].x - b[1].x);
+      for (let i = 1; i < row.length; i++) {
+        const prev = row[i - 1][1];
+        const cur = row[i][1];
+        const minGap = prev.branchRoot !== cur.branchRoot ? LEAF_STEP_X + 18 : LEAF_STEP_X;
+        if (cur.x < prev.x + minGap) {
+          cur.x = prev.x + minGap;
         }
       }
     }
 
-    // Re-center root 'tank' neatly on its Tier 2 children midpoint
-    const t2Kids = (primaryChildren.get('tank') || []).map((id) => pos.get(id)).filter(Boolean);
+    // Re-center root 'tank' neatly beneath its Tier 2 children midpoint
+    const t2Kids = branchRoots.map((id) => pos.get(id)).filter(Boolean);
     if (t2Kids.length) {
-      pos.get('tank').y = (t2Kids[0].y + t2Kids[t2Kids.length - 1].y) * 0.5;
+      pos.get('tank').x = (t2Kids[0].x + t2Kids[t2Kids.length - 1].x) * 0.5;
     }
 
-    // Count nodes per branch band for clean headers
-    for (const band of branchBands) {
+    // Compute exact bounding X-bands per major branch AFTER non-overlap pass!
+    const branchBands = [];
+    for (const rootId of branchRoots) {
+      let minX = Infinity;
+      let maxX = -Infinity;
       let count = 0;
       for (const p of pos.values()) {
-        if (p.branchRoot === band.rootId) count++;
+        if (p.branchRoot === rootId) {
+          minX = Math.min(minX, p.x);
+          maxX = Math.max(maxX, p.x);
+          count++;
+        }
       }
-      band.count = count;
+      if (count > 0) {
+        branchBands.push({
+          rootId,
+          minX: minX - NODE_W * 0.5 - 14,
+          maxX: maxX + NODE_W * 0.5 + 14,
+          count,
+        });
+      }
     }
 
-    let maxY = 0;
-    for (const p of pos.values()) maxY = Math.max(maxY, p.y);
-    const width = PAD_X * 2 + (MAX_TIER - 1) * COL_STEP;
-    const height = Math.max(460, maxY + NODE_H * 0.5 + 48);
+    let maxX = 0;
+    for (const p of pos.values()) maxX = Math.max(maxX, p.x);
+    const width = Math.max(640, maxX + NODE_W * 0.5 + PAD_RIGHT);
+    const height = tierStageY(1) + NODE_H * 0.5 + PAD_BOTTOM;
 
     return { pos, edges, branchBands, width, height, mode: 'linear' };
   }
@@ -610,25 +641,28 @@ export class ClassTreeView {
 
     const svgNS = 'http://www.w3.org/2000/svg';
 
-    // 1. Background Guides (Vertical Tier Columns + Branch Zones in Linear, Concentric Tier Rings in Radial)
+    // 1. Background Guides (Horizontal Tier Rows + Vertical Branch Zones in Upward Tree, Concentric Rings in Radial)
     if (!isRadial) {
-      // Subtle vertical Tier guide bands (Tier 5/6 gold tint, Tier 7 Final violet tint)
+      // Subtle horizontal Tier guide bands (Tier 1 Tank at bottom -> Tier 7 Final violet crown at top!)
       for (const tm of TIER_META) {
         const guide = document.createElement('div');
         guide.className = `tree-col-guide${tm.tier === 7 ? ' is-mythic' : (tm.tier === 5 || tm.tier === 6) ? ' is-apex' : ''}`;
-        guide.style.left = `${PAD_X + (tm.tier - 1) * COL_STEP}px`;
-        guide.style.height = `${height}px`;
+        guide.style.top = `${tierStageY(tm.tier)}px`;
+        guide.style.width = `${width}px`;
         stage.appendChild(guide);
       }
 
-      // Color-tinted horizontal branch lanes in Full Tree mode so all 7 boughs read cleanly!
+      // Color-tinted vertical branch canopy zones in Full Tree mode so all 7 boughs read cleanly!
       if (this.activeBranch === 'all' && layout.branchBands) {
+        const laneBottom = tierStageY(2) + NODE_H * 0.5 + 18;
+        const laneHeight = Math.max(140, laneBottom - 26);
         for (const band of layout.branchBands) {
           const col = BRANCH_COLORS[band.rootId] || '#94a3b8';
           const lane = document.createElement('div');
           lane.className = 'tree-branch-lane';
-          lane.style.top = `${band.minY}px`;
-          lane.style.height = `${Math.max(96, band.maxY - band.minY)}px`;
+          lane.style.left = `${band.minX}px`;
+          lane.style.width = `${Math.max(128, band.maxX - band.minX)}px`;
+          lane.style.height = `${laneHeight}px`;
           lane.style.setProperty('--bc', col);
           lane.innerHTML = `<span class="tree-branch-tag">${BRANCH_LABELS[band.rootId] || band.rootId} · ${band.count}</span>`;
           stage.appendChild(lane);
@@ -688,14 +722,15 @@ export class ClassTreeView {
         const c2y = cy + Math.sin(a2) * rMid;
         d = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
       } else {
-        const x1 = p1.x + NODE_W * 0.5;
-        const y1 = p1.y;
-        const x2 = p2.x - NODE_W * 0.5;
-        const y2 = p2.y;
-        const span = x2 - x1;
-        const c1x = edge.fromTier === 1 ? x1 + span * 0.36 : x1 + Math.max(48, span * 0.52);
-        const c2x = edge.fromTier === 1 ? x2 - span * 0.58 : x2 - Math.max(48, span * 0.52);
-        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${c1x.toFixed(1)} ${y1.toFixed(1)}, ${c2x.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        // Bottom-to-top upward Bézier curve: parent top-center -> child bottom-center!
+        const x1 = p1.x;
+        const y1 = p1.y - NODE_H * 0.5;
+        const x2 = p2.x;
+        const y2 = p2.y + NODE_H * 0.5;
+        const span = Math.max(24, y1 - y2);
+        const c1y = edge.fromTier === 1 ? y1 - span * 0.42 : y1 - Math.max(44, span * 0.52);
+        const c2y = edge.fromTier === 1 ? y2 + span * 0.54 : y2 + Math.max(44, span * 0.52);
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${c1y.toFixed(1)}, ${x2.toFixed(1)} ${c2y.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
         if (edge.isPrimary) {
           portDots.push({ x: x1, y: y1, col: BRANCH_COLORS[edge.branchRoot] || '#00b2e1' });
           portDots.push({ x: x2, y: y2, col: BRANCH_COLORS[edge.branchRoot] || '#00b2e1' });

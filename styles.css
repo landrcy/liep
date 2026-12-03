@@ -1038,44 +1038,45 @@ body.theme-dark .minimap-canvas {
   cursor: grabbing;
 }
 
-/* Live-synced Top Tier Ruler (always visible while panning vertically!) */
+/* Live-synced Left Tier Ruler (always visible while panning horizontally!) */
 .tree-tier-ruler {
   position: absolute;
   top: 0;
+  bottom: 0;
   left: 0;
-  right: 0;
-  height: 40px;
+  width: 98px;
   z-index: 12;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(16, 20, 29, 0.96) 0%, rgba(16, 20, 29, 0.82) 72%, rgba(16, 20, 29, 0) 100%);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(90deg, rgba(16, 20, 29, 0.96) 0%, rgba(16, 20, 29, 0.86) 76%, rgba(16, 20, 29, 0) 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .tree-ruler-col {
   position: absolute;
-  top: 5px;
-  left: 0;
+  top: 0;
+  left: 8px;
+  width: 82px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  line-height: 1.1;
+  align-items: flex-start;
+  line-height: 1.14;
   white-space: nowrap;
   will-change: transform;
 }
 
 .tree-ruler-col span {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
-  letter-spacing: 0.10em;
+  letter-spacing: 0.08em;
   color: #e4ebf7;
 }
 
 .tree-ruler-col small {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: #7d8ba6;
 }
 
@@ -1090,12 +1091,12 @@ body.theme-dark .minimap-canvas {
 }
 
 .tree-tier-ruler.is-compact .tree-ruler-col span {
-  font-size: 9.5px;
-  letter-spacing: 0.04em;
+  font-size: 9px;
+  letter-spacing: 0.03em;
 }
 
 .tree-tier-ruler.is-compact .tree-ruler-col small {
-  font-size: 8px;
+  font-size: 7.5px;
   letter-spacing: 0.02em;
 }
 
@@ -1107,14 +1108,14 @@ body.theme-dark .minimap-canvas {
   will-change: transform;
 }
 
-/* Subtle vertical tier column guide bands */
+/* Subtle horizontal tier row guide bands (Tier 1 at bottom -> Tier 7 Final at top!) */
 .tree-col-guide {
   position: absolute;
-  top: 0;
-  width: 146px;
-  transform: translateX(-50%);
-  border-left: 1px dashed rgba(255, 255, 255, 0.045);
-  border-right: 1px dashed rgba(255, 255, 255, 0.045);
+  left: 0;
+  height: 108px;
+  transform: translateY(-50%);
+  border-top: 1px dashed rgba(255, 255, 255, 0.045);
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.045);
   pointer-events: none;
   z-index: 0;
 }
@@ -1125,33 +1126,34 @@ body.theme-dark .minimap-canvas {
 }
 
 .tree-col-guide.is-mythic {
-  background: rgba(192, 132, 252, 0.04);
-  border-color: rgba(192, 132, 252, 0.15);
+  background: rgba(192, 132, 252, 0.045);
+  border-color: rgba(192, 132, 252, 0.16);
 }
 
-/* Color-tinted horizontal branch lanes in Full Tree Linear view (starts right of root trunk curves!) */
+/* Color-tinted vertical branch canopy columns in Full Tree Upward view */
 .tree-branch-lane {
   position: absolute;
-  left: 244px;
-  right: 26px;
-  border-radius: 10px;
+  top: 26px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--bc) 4.5%, transparent);
   border: 1px solid color-mix(in srgb, var(--bc) 15%, transparent);
-  border-left: 3.5px solid color-mix(in srgb, var(--bc) 65%, transparent);
+  border-top: 3.5px solid color-mix(in srgb, var(--bc) 68%, transparent);
   pointer-events: none;
   z-index: 0;
 }
 
 .tree-branch-tag {
   position: absolute;
-  top: 6px;
-  left: 12px;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.12em;
-  color: color-mix(in srgb, var(--bc) 88%, #ffffff);
-  opacity: 0.82;
+  color: color-mix(in srgb, var(--bc) 90%, #ffffff);
+  opacity: 0.88;
 }
 
 /* Curved SVG Branch Connectors & Radial Rings */
@@ -1203,18 +1205,18 @@ body.theme-dark .minimap-canvas {
 }
 
 .tree-edge.is-primary {
-  stroke-width: 2.6;
-  opacity: 0.78;
+  stroke-width: 3.1;
+  opacity: 0.82;
 }
 
 .tree-edge.is-bough {
-  stroke-width: 3.3;
-  opacity: 0.86;
+  stroke-width: 4.0;
+  opacity: 0.88;
 }
 
 .tree-edge.is-trunk {
-  stroke-width: 4.5;
-  opacity: 0.92;
+  stroke-width: 5.5;
+  opacity: 0.94;
 }
 
 .tree-stage.is-radial .tree-edge.is-primary {

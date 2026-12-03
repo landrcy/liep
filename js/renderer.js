@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex } from './config.js?v=7';
-import { TANKS } from './tanks.js?v=7';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex } from './config.js?v=8';
+import { TANKS } from './tanks.js?v=8';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
