@@ -799,7 +799,7 @@ export class GameEngine {
       type: 'beam',
       x1: sx, y1: sy, x2: ex, y2: ey,
       width: Math.max(7, width * 1.05),
-      color: barrel.accent || COLORS.plasmaGlow,
+      color: tank.color,
       life: 0.14,
       maxLife: 0.14,
     });
@@ -841,7 +841,7 @@ export class GameEngine {
       ownerName: tank.name,
       team: tank.team,
       color: tank.color,
-      accent: turret.proj === 'teslaArc' ? '#67e8f9' : null,
+      accent: null,
       x: tx + Math.cos(ang) * muzzle,
       y: ty + Math.sin(ang) * muzzle,
       vx: Math.cos(ang) * bSpd,
@@ -897,7 +897,7 @@ export class GameEngine {
         ]);
       }
       pts.push([best.x, best.y]);
-      this.fx.push({ type: 'lightning', pts, life: 0.16, maxLife: 0.16 });
+      this.fx.push({ type: 'lightning', pts, color: proj.color, life: 0.18, maxLife: 0.18 });
 
       if (bestIsTank) this.damageTank(best, jumpDmg, owner);
       else this.damagePolygon(best, jumpDmg, owner);
@@ -912,7 +912,7 @@ export class GameEngine {
     if (proj._detonated) return;
     proj._detonated = true;
     const count = proj.clusterCount || 6;
-    this.spawnRingFx(proj.x, proj.y, proj.radius, proj.radius * 3.8, proj.accent || '#f97316');
+    this.spawnRingFx(proj.x, proj.y, proj.radius, proj.radius * 3.8, proj.color);
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.25;
       const spd = 340 + Math.random() * 140;

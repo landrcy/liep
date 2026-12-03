@@ -94,51 +94,64 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.fill();
     ctx.stroke();
   } else if (barrel.shape === 'launcher') {
-    // Skimmer / Mortar / Boomerang reinforced outer sheath
+    // Authentic Diep-style reinforced launcher sleeve (two-tone grey hardware)
     ctx.beginPath();
     ctx.rect(0, -hw, len, wid);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = barrel.accent || darkenHex(barrelColor, 0.22);
+    ctx.fillStyle = darkenHex(barrelColor, 0.16);
     ctx.beginPath();
-    ctx.rect(len * 0.64, -hw * 0.72, len * 0.28, wid * 0.72);
+    ctx.rect(len * 0.62, -hw * 1.06, len * 0.24, wid * 1.06);
     ctx.fill();
     ctx.stroke();
   } else if (barrel.shape === 'rail') {
-    // Liep.io Electromagnetic Railgun: twin sleek rails + glowing accelerator core
+    // Diep-native twin-rail barrel: sleek recessed grey center channel + outer rails
     ctx.beginPath();
     ctx.rect(0, -hw, len, wid);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = barrel.accent || COLORS.railGlow;
-    ctx.fillRect(len * 0.18, -hw * 0.26, len * 0.76, wid * 0.26);
+    ctx.fillStyle = darkenHex(barrelColor, 0.24);
+    ctx.beginPath();
+    ctx.rect(len * 0.16, -hw * 0.30, len * 0.84, wid * 0.30);
+    ctx.fill();
     ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(1.4, lineWidth * 0.6);
-    ctx.strokeRect(len * 0.18, -hw * 0.26, len * 0.76, wid * 0.26);
+    ctx.lineWidth = Math.max(1.6, lineWidth * 0.7);
+    ctx.stroke();
+    // Subtle muzzle collar notch
+    ctx.fillStyle = barrelColor;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.rect(len * 0.36, -hw * 1.06, len * 0.16, wid * 1.06);
+    ctx.fill();
+    ctx.stroke();
   } else if (barrel.shape === 'beam') {
-    // Liep.io Artificer / Prism / Tesla emitter coil
+    // Diep-native emitter barrel: tapered housing + mechanical grey condenser cap
     ctx.beginPath();
-    ctx.rect(0, -hw * 0.85, len * 0.84, wid * 0.85);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = barrel.accent || COLORS.plasmaGlow;
-    ctx.beginPath();
-    ctx.arc(len * 0.88, 0, hw * 0.56, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-  } else if (barrel.shape === 'vortex') {
-    // Liep.io Graviton / Singularity magnetic emitter ring
-    ctx.beginPath();
-    ctx.moveTo(0, -hw * 0.74);
-    ctx.lineTo(len * 0.86, -hw * 1.02);
-    ctx.lineTo(len * 0.86, hw * 1.02);
-    ctx.lineTo(0, hw * 0.74);
+    ctx.moveTo(0, -hw * 0.92);
+    ctx.lineTo(len * 0.86, -hw * 0.68);
+    ctx.lineTo(len * 0.86, hw * 0.68);
+    ctx.lineTo(0, hw * 0.92);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = barrel.accent || COLORS.vortexGlow;
+    ctx.fillStyle = darkenHex(barrelColor, 0.18);
     ctx.beginPath();
-    ctx.ellipse(len * 0.90, 0, hw * 0.28, hw * 0.78, 0, 0, Math.PI * 2);
+    ctx.arc(len * 0.88, 0, hw * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'vortex') {
+    // Diep-native gravity dish: flared trapezoid + stepped darker grey focusing collar
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.68);
+    ctx.lineTo(len * 0.88, -hw * 1.08);
+    ctx.lineTo(len * 0.88, hw * 1.08);
+    ctx.lineTo(0, hw * 0.68);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = darkenHex(barrelColor, 0.22);
+    ctx.beginPath();
+    ctx.rect(len * 0.72, -hw * 0.96, len * 0.18, wid * 0.96);
     ctx.fill();
     ctx.stroke();
   } else {
@@ -439,43 +452,61 @@ export class ArenaRenderer {
     // 6. Visual Beam & Lightning FX (under/over projectiles)
     for (const fx of engine.fx) {
       if (fx.type === 'beam') {
+        const a = Math.max(0, fx.life / fx.maxLife);
+        const col = fx.color || COLORS.player;
+        const stroke = darkenHex(col, 0.30);
         ctx.save();
-        ctx.globalAlpha = Math.max(0, fx.life / fx.maxLife);
+        ctx.globalAlpha = a * 0.9;
         ctx.lineCap = 'round';
-        ctx.strokeStyle = fx.color;
-        ctx.lineWidth = fx.width * 1.65;
-        ctx.globalAlpha *= 0.32;
+        // Crisp Diep-style outer stroke capsule
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = fx.width + 5;
         ctx.beginPath(); ctx.moveTo(fx.x1, fx.y1); ctx.lineTo(fx.x2, fx.y2); ctx.stroke();
-        ctx.globalAlpha = Math.max(0, fx.life / fx.maxLife) * 0.92;
+        // Flat solid owner-colored beam fill
+        ctx.strokeStyle = col;
         ctx.lineWidth = fx.width;
         ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = fx.width * 0.42;
+        // Subtle flat highlight core
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+        ctx.lineWidth = Math.max(2, fx.width * 0.32);
         ctx.stroke();
+        // Clean flat Diep circular impact cap
+        ctx.fillStyle = col;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(fx.x2, fx.y2, fx.width * 0.65, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
       } else if (fx.type === 'lightning') {
+        const col = fx.color || COLORS.player;
+        const stroke = darkenHex(col, 0.32);
         ctx.save();
         ctx.globalAlpha = Math.max(0, fx.life / fx.maxLife);
-        ctx.strokeStyle = '#67e8f9';
-        ctx.lineWidth = 3.5;
         ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
         ctx.beginPath();
         for (let i = 0; i < fx.pts.length; i++) {
           const [px, py] = fx.pts[i];
           if (i === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
+        // Crisp Diep darkened outline + solid owner-color bolt + subtle bright spine
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 6.5;
         ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = 1.1;
         ctx.stroke();
         ctx.restore();
       } else if (fx.type === 'ring') {
         const u = 1 - fx.life / fx.maxLife;
+        const col = fx.color || COLORS.player;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, (1 - u) * 0.72);
-        ctx.strokeStyle = fx.color || '#ffffff';
-        ctx.lineWidth = 3.5 * (1 - u * 0.6);
+        ctx.globalAlpha = Math.max(0, (1 - u) * 0.65);
+        ctx.strokeStyle = darkenHex(col, 0.22);
+        ctx.lineWidth = 3.2 * (1 - u * 0.55);
         ctx.beginPath();
         ctx.arc(fx.x, fx.y, fx.r0 + (fx.r1 - fx.r0) * u, 0, Math.PI * 2);
         ctx.stroke();
@@ -494,62 +525,127 @@ export class ArenaRenderer {
       ctx.lineJoin = 'round';
 
       if (p.kind === 'vortexOrb') {
-        // Swirling gravity distortion aura
-        const pullR = p.radius * 5.2;
-        const grad = ctx.createRadialGradient(p.x, p.y, p.radius * 0.4, p.x, p.y, pullR);
-        grad.addColorStop(0, 'rgba(168, 85, 247, 0.35)');
-        grad.addColorStop(0.6, 'rgba(168, 85, 247, 0.10)');
-        grad.addColorStop(1, 'rgba(168, 85, 247, 0)');
-        ctx.fillStyle = grad;
+        // Pure Diep-native Gravity Well: flat translucent pull zone + rotating dashed ring + Smasher-style hex collar
+        const pullR = p.radius * 4.4;
+        ctx.save();
+        ctx.fillStyle = pCol;
+        ctx.globalAlpha = (p.alpha ?? 1) * 0.08;
         ctx.beginPath(); ctx.arc(p.x, p.y, pullR, 0, Math.PI * 2); ctx.fill();
 
-        // Swirling spiral rings
-        ctx.strokeStyle = 'rgba(216, 180, 254, 0.65)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius * 1.75, nowSec * 5, nowSec * 5 + Math.PI * 1.3);
-        ctx.stroke();
+        // Rotating dashed pull boundary ring
+        ctx.globalAlpha = (p.alpha ?? 1) * 0.34;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([10, 9]);
+        ctx.beginPath(); ctx.arc(p.x, p.y, pullR, nowSec * 1.4, nowSec * 1.4 + Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
 
-        // Event horizon core
-        ctx.fillStyle = '#1d1230';
-        ctx.strokeStyle = '#c084fc';
-        ctx.lineWidth = 3;
+        // Three spinning inward-pull vector arcs around orb
+        ctx.globalAlpha = (p.alpha ?? 1) * 0.42;
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 3; k++) {
+          const a0 = -nowSec * 3.8 + (k * Math.PI * 2) / 3;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius * 1.65, a0, a0 + 0.85);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Spinning Smasher-style dark grey hexagonal outer housing
+        ctx.fillStyle = theme.stroke;
+        drawRegularPoly(ctx, p.x, p.y, p.radius * 1.24, 6, -nowSec * 3.2);
+        ctx.fill();
+
+        // Solid owner-colored body + darkened core eye
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.6;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = darkenHex(pCol, 0.36);
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 0.46, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       } else if (p.kind === 'railSlug') {
-        // Long glowing kinetic tracer streak + sharp core dart
+        // Pure Diep-native High-Velocity Rail Dart: flat geometric afterimages + grey stabilizer tail + owner-colored spearhead
         const a = Math.atan2(p.vy, p.vx);
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(a);
-        const grad = ctx.createLinearGradient(-p.radius * 7.5, 0, p.radius * 1.4, 0);
-        grad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-        grad.addColorStop(1, p.accent || '#38bdf8');
-        ctx.fillStyle = grad;
-        ctx.fillRect(-p.radius * 7.5, -p.radius * 0.72, p.radius * 8.6, p.radius * 1.44);
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = pStroke;
-        ctx.lineWidth = 2;
+
+        // Two crisp flat speed-echo chevrons (no blurry neon gradient!)
+        for (let g = 1; g <= 2; g++) {
+          ctx.save();
+          ctx.globalAlpha = (p.alpha ?? 1) * (g === 1 ? 0.28 : 0.12);
+          const ox = -p.radius * (g * 2.1);
+          const sc = 1 - g * 0.14;
+          ctx.fillStyle = pCol;
+          ctx.strokeStyle = pStroke;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ox + p.radius * 1.5 * sc, 0);
+          ctx.lineTo(ox - p.radius * 1.1 * sc, -p.radius * 0.62 * sc);
+          ctx.lineTo(ox - p.radius * 0.7 * sc, 0);
+          ctx.lineTo(ox - p.radius * 1.1 * sc, p.radius * 0.62 * sc);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Classic Diep #999999 grey metallic fin collar (like Rocketeer/Skimmer)
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(p.radius * 1.8, 0);
-        ctx.lineTo(-p.radius * 0.9, -p.radius * 0.72);
-        ctx.lineTo(-p.radius * 0.9, p.radius * 0.72);
+        ctx.rect(-p.radius * 1.45, -p.radius * 0.48, p.radius * 0.85, p.radius * 0.96);
+        ctx.fill();
+        ctx.stroke();
+
+        // Sleek owner-colored pointed slug body with crisp darkened outline
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(p.radius * 1.95, 0);
+        ctx.lineTo(p.radius * 0.35, -p.radius * 0.72);
+        ctx.lineTo(-p.radius * 0.95, -p.radius * 0.72);
+        ctx.lineTo(-p.radius * 0.95, p.radius * 0.72);
+        ctx.lineTo(p.radius * 0.35, p.radius * 0.72);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'boomerang') {
+        // Pure Diep-native Spinning 3-Blade Shuriken / Trapper-Cousin Boomerang in owner color + grey center hub
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        ctx.fillStyle = p.accent || pCol;
+        ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
         ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 1.25, -Math.PI * 0.35, Math.PI * 0.65);
-        ctx.arc(0, 0, p.radius * 0.55, Math.PI * 0.65, -Math.PI * 0.35, true);
+        for (let i = 0; i < 3; i++) {
+          const a0 = (i / 3) * Math.PI * 2;
+          const aTip = a0 + 0.34;
+          const aIn = a0 + Math.PI / 3;
+          const tipX = Math.cos(aTip) * p.radius * 1.42;
+          const tipY = Math.sin(aTip) * p.radius * 1.42;
+          const midX = Math.cos(a0) * p.radius * 1.15;
+          const midY = Math.sin(a0) * p.radius * 1.15;
+          const inX = Math.cos(aIn) * p.radius * 0.52;
+          const inY = Math.sin(aIn) * p.radius * 0.52;
+          if (i === 0) ctx.moveTo(midX, midY);
+          else ctx.lineTo(midX, midY);
+          ctx.lineTo(tipX, tipY);
+          ctx.lineTo(inX, inY);
+        }
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+        // Mechanical grey center hub rivet
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius * 0.38, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'trap') {
         ctx.save();
@@ -586,19 +682,49 @@ export class ArenaRenderer {
         ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'clusterBomb') {
+        // Pure Diep-native Cluster Warhead: 4 stubby #999999 grey barrels around an owner-colored shell (just like Skimmer/Minion!)
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
+        for (let k = 0; k < 4; k++) {
+          ctx.save();
+          ctx.rotate((k * Math.PI) / 2);
+          ctx.beginPath();
+          ctx.rect(p.radius * 0.45, -p.radius * 0.28, p.radius * 0.85, p.radius * 0.56);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
-        drawRegularPoly(ctx, p.x, p.y, p.radius * 1.12, 8, p.angle);
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Inner core cap (subtly pulses slightly darker right before bursting!)
+        const fusePulse = p.life < 0.42 && Math.sin(nowSec * 36) > 0;
+        ctx.fillStyle = fusePulse ? darkenHex(pCol, 0.30) : theme.barrel;
+        ctx.strokeStyle = fusePulse ? pStroke : theme.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius * 0.40, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'teslaArc') {
+        // Pure Diep-native Charged Arc Orb: owner-colored 4-point spiky capacitor star + grey core node
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle + nowSec * 6.5);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        drawStarPoly(ctx, 0, 0, p.radius * 1.32, p.radius * 0.74, 4, 0);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#ffe869';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 0.42, 0, Math.PI * 2); ctx.fill();
-      } else if (p.kind === 'teslaArc') {
-        ctx.fillStyle = '#67e8f9';
-        ctx.strokeStyle = '#0e7490';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 1.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 0.48, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
       } else if (p.kind === 'missile') {
         ctx.save();
         ctx.translate(p.x, p.y);
