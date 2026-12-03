@@ -6,18 +6,22 @@ import {
   COLORS, TEAM_COLORS, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=13';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=13';
-import { initBotBrain, updateBotAI } from './ai.js?v=13';
-import { sfx } from './audio.js?v=13';
+} from './config.js?v=14';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=14';
+import { initBotBrain, updateBotAI } from './ai.js?v=14';
+import { sfx } from './audio.js?v=14';
 
 let NEXT_ID = 1;
 
 const SMASHER_BLOCKED_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback']);
 const ALL_DRONE_KINDS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion']);
 const REVIVED_DRONE_KINDS = new Set(['necroDrone', 'triDrone', 'pentaDrone', 'octaDrone']);
+const NON_SLOWING_PROJS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion', 'trap', 'vortexOrb']);
 const ADMIN_OP_CLASSES = new Set(['admin_hypernova', 'admin_omega_rail', 'arena_closer']);
 const MAX_SHARDS = 340;
+const MAX_PARTICLES = 140;
+const MAX_FX = 130;
+const COARSE_CELL = 480;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -44,6 +48,17 @@ export class GameEngine {
     this.walls = [];
     this.teamBases = [];
     this.toasts = [];
+
+    // Zero-GC reusable spatial indexes & per-step lookup caches (massive FPS boost!)
+    this._coarseGrid = new Map();
+    this._coarseActive = [];
+    this._colGrid = new Map();
+    this._colActive = [];
+    this._checkedPairs = new Set();
+    this.tankById = new Map();
+    this.polyById = new Map();
+    this._droneCounts = new Map();
+    this.cachedLeader = null;
 
     this.player = null;
     this.playing = false;
@@ -94,6 +109,96 @@ export class GameEngine {
     this.initArena('ffa', false);
   }
 
+  isNearCamera(x, y, pad = 380) {
+    const z = Math.max(0.28, this.camera.zoom || 1);
+    const hw = ((typeof window !== 'undefined' ? window.innerWidth : 1366) / (2 * z)) + pad;
+    const hh = ((typeof window !== 'undefined' ? window.innerHeight : 840) / (2 * z)) + pad;
+    return Math.abs(x - this.camera.x) <= hw && Math.abs(y - this.camera.y) <= hh;
+  }
+
+  rebuildCoarseGrid() {
+    for (let i = 0; i < this._coarseActive.length; i++) {
+      const b = this._coarseActive[i];
+      b.tanks.length = 0;
+      b.polys.length = 0;
+      b.projs.length = 0;
+      b.shards.length = 0;
+      b._active = false;
+    }
+    this._coarseActive.length = 0;
+    this.tankById.clear();
+    this.polyById.clear();
+    this._droneCounts.clear();
+
+    const add = (obj, kind) => {
+      const gx = Math.floor(obj.x / COARSE_CELL);
+      const gy = Math.floor(obj.y / COARSE_CELL);
+      const key = (gx + 256) * 2048 + (gy + 256);
+      let b = this._coarseGrid.get(key);
+      if (!b) {
+        b = { tanks: [], polys: [], projs: [], shards: [], _active: false };
+        this._coarseGrid.set(key, b);
+      }
+      if (!b._active) {
+        b._active = true;
+        this._coarseActive.push(b);
+      }
+      b[kind].push(obj);
+    };
+
+    let leader = null;
+    let leaderScore = -1;
+    for (let i = 0; i < this.tanks.length; i++) {
+      const t = this.tanks[i];
+      if (!t.alive) continue;
+      this.tankById.set(t.id, t);
+      add(t, 'tanks');
+      if (!t.isBoss && t.score > leaderScore) {
+        leaderScore = t.score;
+        leader = t;
+      }
+    }
+    this.cachedLeader = leader;
+
+    for (let i = 0; i < this.polygons.length; i++) {
+      const poly = this.polygons[i];
+      if (poly.hp <= 0) continue;
+      this.polyById.set(poly.id, poly);
+      add(poly, 'polys');
+    }
+    for (let i = 0; i < this.shards.length; i++) {
+      const sh = this.shards[i];
+      if (sh.collected || sh.life <= 0) continue;
+      add(sh, 'shards');
+    }
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const p = this.projectiles[i];
+      if (p.hp <= 0 || p.life <= 0) continue;
+      add(p, 'projs');
+      if (ALL_DRONE_KINDS.has(p.kind)) {
+        this._droneCounts.set(p.ownerId, (this._droneCounts.get(p.ownerId) || 0) + 1);
+      }
+    }
+  }
+
+  forEachNear(kind, x, y, radius, fn) {
+    const x0 = Math.floor((x - radius) / COARSE_CELL);
+    const x1 = Math.floor((x + radius) / COARSE_CELL);
+    const y0 = Math.floor((y - radius) / COARSE_CELL);
+    const y1 = Math.floor((y + radius) / COARSE_CELL);
+    for (let gx = x0; gx <= x1; gx++) {
+      const row = (gx + 256) * 2048;
+      for (let gy = y0; gy <= y1; gy++) {
+        const b = this._coarseGrid.get(row + (gy + 256));
+        if (!b || !b._active) continue;
+        const arr = b[kind];
+        for (let i = 0; i < arr.length; i++) {
+          if (fn(arr[i]) === false) return;
+        }
+      }
+    }
+  }
+
   pushToast(text, style = '') {
     if (this.onToast) this.onToast(text, style);
   }
@@ -112,6 +217,7 @@ export class GameEngine {
     this.fx = [];
     this.walls = [];
     this.teamBases = [];
+    this.cachedLeader = null;
     this.player = null;
     this.bossTimer = this.mode.bossInterval * 0.65;
     this.rareShapeTimer = 16 + Math.random() * 14;
@@ -161,6 +267,7 @@ export class GameEngine {
     if (spawnPlayerNow) {
       this.spawnPlayer(this.playerNick, 1);
     }
+    this.rebuildCoarseGrid();
   }
 
   buildTeamBases() {
@@ -472,8 +579,8 @@ export class GameEngine {
     const spDash = this.getSpecialLevel(tank, 'dashPower');
     const specialHpMult = Math.pow(0.96, spThrust) * Math.pow(0.965, spDash);
     tank.radius = 22 * lvScale * def.sizeMult * sizeMod;
-    tank.maxHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 32) * def.hpMult * specialHpMult;
-    tank.bodyDmg = (14 + tank.stats.bodyDmg * 3.8) * def.bodyDmgMult;
+    tank.maxHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 48) * def.hpMult * specialHpMult;
+    tank.bodyDmg = (14 + tank.stats.bodyDmg * 5.8) * def.bodyDmgMult;
 
     if (refillHp) {
       tank.hp = tank.maxHp;
@@ -969,15 +1076,16 @@ export class GameEngine {
     const def = TANKS[tank.classId] || TANKS.tank;
     const isMe = tank === this.player;
 
-    // Drone cap check (with Swarm Capacity / Soul Capacity special stat bonus!)
+    // Drone cap check (O(1) cached per-step count + Swarm Capacity / Soul Capacity special stat bonus!)
     const isDroneType = ALL_DRONE_KINDS.has(barrel.proj);
     if (isDroneType) {
       const cap = (def.maxDrones || 8)
         + (barrel.proj === 'necroDrone' ? tank.stats.reload * 2 : 0)
         + this.getSpecialLevel(tank, 'droneCap') * 2
         + this.getSpecialLevel(tank, 'necroCap') * 4;
-      const owned = this.projectiles.filter((p) => p.ownerId === tank.id && ALL_DRONE_KINDS.has(p.kind)).length;
+      const owned = this._droneCounts.get(tank.id) || 0;
       if (owned >= cap) return;
+      this._droneCounts.set(tank.id, owned + 1);
     }
 
     // Class-specific Special Stat modifiers
@@ -1056,8 +1164,8 @@ export class GameEngine {
       penHp *= 1 + spTrap * 0.18;
     }
 
-    // Bullet Knockback stat (0..8 / 12) + Heavy Caliber synergy
-    const kbMult = (1 + (tank.stats.knockback || 0) * 0.28) * (1 + spShell * 0.18);
+    // Bullet Knockback stat (0..8 / 12, +42%/pip!) + Heavy Caliber synergy
+    const kbMult = (1 + (tank.stats.knockback || 0) * 0.42) * (1 + spShell * 0.18);
     const kbPower = clamp(barrel.size || 1, 0.5, 2.8) * kbMult
       * (barrel.proj === 'railSlug' ? 1.45 : barrel.proj === 'vortexOrb' ? 0.25 : 1.0);
 
@@ -1160,19 +1268,22 @@ export class GameEngine {
       }
     };
 
-    for (const poly of this.polygons) {
+    const midX = sx + dx * endDist * 0.5;
+    const midY = sy + dy * endDist * 0.5;
+    const scanR = endDist * 0.55 + 110;
+    this.forEachNear('polys', midX, midY, scanR, (poly) => {
       if (poly.hp > 0) checkCircle('poly', poly, poly.radius);
-    }
-    for (const other of this.tanks) {
-      if (!other.alive || other === tank) continue;
-      if (tank.team && other.team && tank.team === other.team) continue;
+    });
+    this.forEachNear('tanks', midX, midY, scanR, (other) => {
+      if (!other.alive || other === tank) return;
+      if (tank.team && other.team && tank.team === other.team) return;
       checkCircle('tank', other, other.radius);
-    }
-    for (const ep of this.projectiles) {
-      if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === tank.id || ep.kind === 'vortexOrb') continue;
-      if (tank.team && ep.team && tank.team === ep.team) continue;
+    });
+    this.forEachNear('projs', midX, midY, scanR, (ep) => {
+      if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === tank.id || ep.kind === 'vortexOrb') return;
+      if (tank.team && ep.team && tank.team === ep.team) return;
       checkCircle('proj', ep, ep.radius);
-    }
+    });
 
     candidates.sort((a, b) => a.entryD - b.entryD);
 
@@ -1183,28 +1294,26 @@ export class GameEngine {
 
     for (let i = 0; i < hitCount; i++) {
       const c = candidates[i];
-      // Slight damage falloff on subsequent pierced targets
       const falloff = i === 0 ? 1.0 : Math.max(0.55, 1.0 - i * 0.1);
       const dealt = beamDmg * falloff;
 
       if (c.kind === 'poly') {
         this.damagePolygon(c.obj, dealt, tank);
-        const kb = 34 * kbPower * clamp(28 / Math.max(16, c.obj.radius), 0.35, 1.2);
+        const kb = 40 * kbPower * clamp(28 / Math.max(16, c.obj.radius), 0.35, 1.2);
         c.obj.vx += dx * kb;
         c.obj.vy += dy * kb;
       } else if (c.kind === 'tank') {
         this.damageTank(c.obj, dealt * 0.78, tank);
-        const kb = 42 * kbPower * clamp(26 / Math.max(20, c.obj.radius), 0.38, 1.15) * (c.obj.isBoss ? 0.45 : 1);
+        const kb = 50 * kbPower * clamp(26 / Math.max(20, c.obj.radius), 0.38, 1.15) * (c.obj.isBoss ? 0.45 : 1);
         c.obj.vx += dx * kb;
         c.obj.vy += dy * kb;
       } else if (c.kind === 'proj') {
         c.obj.hp -= dealt * 1.1;
-        c.obj.vx += dx * 48 * kbPower;
-        c.obj.vy += dy * 48 * kbPower;
+        c.obj.vx += dx * 56 * kbPower;
+        c.obj.vy += dy * 56 * kbPower;
         if (c.obj.kind === 'clusterBomb' && c.obj.hp <= 0) this.detonateCluster(c.obj);
       }
 
-      // Visually stop the beam at the final target it is allowed to hit!
       if (i === maxTargets - 1) {
         visualEndDist = Math.min(endDist, c.hitDist);
       }
@@ -1212,14 +1321,16 @@ export class GameEngine {
 
     const ex = sx + dx * visualEndDist;
     const ey = sy + dy * visualEndDist;
-    this.fx.push({
-      type: 'beam',
-      x1: sx, y1: sy, x2: ex, y2: ey,
-      width: Math.max(6, width * 0.96),
-      color: tank.color,
-      life: 0.13,
-      maxLife: 0.13,
-    });
+    if (this.fx.length < MAX_FX && (this.isNearCamera(sx, sy, 520) || this.isNearCamera(ex, ey, 520))) {
+      this.fx.push({
+        type: 'beam',
+        x1: sx, y1: sy, x2: ex, y2: ey,
+        width: Math.max(6, width * 0.96),
+        color: tank.color,
+        life: 0.13,
+        maxLife: 0.13,
+      });
+    }
     if (candidates.length >= maxTargets) {
       this.spawnRingFx(ex, ey, 3, Math.max(10, width * 1.15), tank.color);
     }
@@ -1238,7 +1349,7 @@ export class GameEngine {
     const bSpd = (430 + tank.stats.bulletSpd * 48) * turret.spd;
     const dmg = (8 + tank.stats.bulletDmg * 4.0) * turret.dmg;
     const penHp = (10 + tank.stats.bulletPen * 7.0) * turret.pen;
-    const kbPower = 0.78 * (1 + (tank.stats.knockback || 0) * 0.25);
+    const kbPower = 0.78 * (1 + (tank.stats.knockback || 0) * 0.38);
 
     this.projectiles.push({
       id: NEXT_ID++,
@@ -1268,11 +1379,12 @@ export class GameEngine {
   }
 
   triggerChainLightning(proj, hitX, hitY, firstTargetId) {
-    const owner = this.tanks.find((t) => t.id === proj.ownerId);
+    const owner = this.tankById.get(proj.ownerId) || this.tanks.find((t) => t.id === proj.ownerId);
     const visited = new Set([firstTargetId, proj.id]);
     let curX = hitX;
     let curY = hitY;
-    let jumpDmg = proj.dmg * 0.74;
+    // Lightning arcs deal 25% of your shot's damage!
+    let jumpDmg = proj.dmg * 0.25;
     const maxRange = proj.chainRange || 115;
 
     for (let hop = 0; hop < (proj.chainCount || 2); hop++) {
@@ -1280,61 +1392,63 @@ export class GameEngine {
       let bestScore = maxRange;
       let bestKind = null;
 
-      // 1. Enemy tanks (slight priority weight so bullet-hits arc straight into the enemy shooter!)
-      for (const other of this.tanks) {
-        if (!other.alive || other.id === proj.ownerId || visited.has(other.id)) continue;
-        if (proj.team && other.team && proj.team === other.team) continue;
+      // 1. Enemy tanks (spatial lookup — fast!)
+      this.forEachNear('tanks', curX, curY, maxRange, (other) => {
+        if (!other.alive || other.id === proj.ownerId || visited.has(other.id)) return;
+        if (proj.team && other.team && proj.team === other.team) return;
         const d = Math.hypot(other.x - curX, other.y - curY);
         if (d <= maxRange && d * 0.85 < bestScore) {
           bestScore = d * 0.85;
           best = other;
           bestKind = 'tank';
         }
-      }
+      });
 
-      // 2. Enemy projectiles (bullets, drones, traps, missiles!) — electric chains across enemy bullet streams!
-      for (const ep of this.projectiles) {
-        if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === proj.ownerId || visited.has(ep.id)) continue;
-        if (ep.kind === 'vortexOrb') continue;
-        if (proj.team && ep.team && proj.team === ep.team) continue;
+      // 2. Enemy projectiles (bullets, drones, traps, missiles!)
+      this.forEachNear('projs', curX, curY, maxRange, (ep) => {
+        if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === proj.ownerId || visited.has(ep.id)) return;
+        if (ep.kind === 'vortexOrb') return;
+        if (proj.team && ep.team && proj.team === ep.team) return;
         const d = Math.hypot(ep.x - curX, ep.y - curY);
         if (d <= maxRange && d * 0.95 < bestScore) {
           bestScore = d * 0.95;
           best = ep;
           bestKind = 'proj';
         }
-      }
+      });
 
       // 3. Polygons (fallback if no enemy tank or enemy bullet is closer)
-      for (const poly of this.polygons) {
-        if (poly.hp <= 0 || visited.has(poly.id)) continue;
+      this.forEachNear('polys', curX, curY, maxRange, (poly) => {
+        if (poly.hp <= 0 || visited.has(poly.id)) return;
         const d = Math.hypot(poly.x - curX, poly.y - curY);
         if (d <= maxRange && d * 1.15 < bestScore) {
           bestScore = d * 1.15;
           best = poly;
           bestKind = 'poly';
         }
-      }
+      });
 
       if (!best) break;
       visited.add(best.id);
 
-      // Build crisp jagged lightning polyline
-      const pts = [[curX, curY]];
-      for (let s = 1; s < 5; s++) {
-        const u = s / 5;
-        pts.push([
-          curX + (best.x - curX) * u + (Math.random() - 0.5) * 16,
-          curY + (best.y - curY) * u + (Math.random() - 0.5) * 16,
-        ]);
+      // Build crisp jagged lightning polyline only if near camera
+      if (this.fx.length < MAX_FX && (this.isNearCamera(curX, curY, 380) || this.isNearCamera(best.x, best.y, 380))) {
+        const pts = [[curX, curY]];
+        for (let s = 1; s < 5; s++) {
+          const u = s / 5;
+          pts.push([
+            curX + (best.x - curX) * u + (Math.random() - 0.5) * 16,
+            curY + (best.y - curY) * u + (Math.random() - 0.5) * 16,
+          ]);
+        }
+        pts.push([best.x, best.y]);
+        this.fx.push({ type: 'lightning', pts, color: proj.color, life: 0.2, maxLife: 0.2 });
       }
-      pts.push([best.x, best.y]);
-      this.fx.push({ type: 'lightning', pts, color: proj.color, life: 0.2, maxLife: 0.2 });
 
       if (bestKind === 'tank') {
-        this.damageTank(best, jumpDmg * 0.78, owner);
+        this.damageTank(best, jumpDmg, owner);
       } else if (bestKind === 'proj') {
-        best.hp -= jumpDmg * 1.25;
+        best.hp -= jumpDmg;
         if (best.kind === 'clusterBomb' && best.hp <= 0) this.detonateCluster(best);
         this.spawnRingFx(best.x, best.y, 3, Math.max(10, best.radius * 1.5), COLORS.teslaGlow);
       } else {
@@ -1343,7 +1457,7 @@ export class GameEngine {
 
       curX = best.x;
       curY = best.y;
-      jumpDmg *= 0.82;
+      jumpDmg *= 0.85;
     }
   }
 
@@ -1382,19 +1496,15 @@ export class GameEngine {
   }
 
   spawnRingFx(x, y, r0, r1, color) {
+    if (this.fx.length >= MAX_FX || !this.isNearCamera(x, y, 300)) return;
     this.fx.push({ type: 'ring', x, y, r0, r1, color, life: 0.28, maxLife: 0.28 });
   }
 
   spawnBulletParticles(proj) {
     if (!proj || proj._caught) return;
-    // Skip off-screen bullet bursts on the giant 3x map to stay locked at 60 FPS
-    const dx = proj.x - this.camera.x;
-    const dy = proj.y - this.camera.y;
-    if (dx * dx + dy * dy > 1550 * 1550) return;
-    if (this.particles.length >= 280) return;
+    if (this.particles.length >= MAX_PARTICLES || !this.isNearCamera(proj.x, proj.y, 260)) return;
 
-    // Subtle 3–7 tiny Diep-colored dots that pop softly & fade out fast!
-    const count = 3 + Math.floor(Math.random() * 5);
+    const count = 3 + Math.floor(Math.random() * 4);
     const baseR = clamp(proj.radius * 0.28, 2.1, 4.4);
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
@@ -1417,10 +1527,9 @@ export class GameEngine {
     const def = TANKS[ownerTank.classId] || TANKS.tank;
     const spNecro = this.getSpecialLevel(ownerTank, 'necroCap');
     const cap = (def.maxDrones || 24) + ownerTank.stats.reload * 2 + spNecro * 4;
-    const owned = this.projectiles.filter(
-      (p) => p.ownerId === ownerTank.id && REVIVED_DRONE_KINDS.has(p.kind)
-    ).length;
+    const owned = this._droneCounts.get(ownerTank.id) || 0;
     if (owned >= cap) return;
+    this._droneCounts.set(ownerTank.id, owned + 1);
 
     const isTri = kind === 'triDrone';
     const isPenta = kind === 'pentaDrone';
@@ -1451,7 +1560,7 @@ export class GameEngine {
       hp: (hpBase + ownerTank.stats.bulletPen * hpScale) * hpMult,
       maxHp: (hpBase + ownerTank.stats.bulletPen * hpScale) * hpMult,
       dmg: dmgBase + ownerTank.stats.bulletDmg * dmgScale,
-      kbPower: (isOcta ? 1.45 : isPenta ? 1.2 : 0.9) * (1 + (ownerTank.stats.knockback || 0) * 0.22),
+      kbPower: (isOcta ? 1.45 : isPenta ? 1.2 : 0.9) * (1 + (ownerTank.stats.knockback || 0) * 0.32),
       life: 999,
       maxLife: 999,
       alpha: 1,
@@ -1769,6 +1878,9 @@ export class GameEngine {
       }
     }
 
+    // 1B. Rebuild zero-GC coarse spatial grid & O(1) lookup maps once per step (massive FPS boost!)
+    this.rebuildCoarseGrid();
+
     // 2. Update Tanks (movement, aim, stealth, shields, firing, auto-turrets, regen, base safety)
     const dragK = 9.05; // exact continuous rate of 0.86/frame at 60Hz (-60 * ln(0.86))
     const dragDecay = Math.exp(-dragK * dt);
@@ -1872,7 +1984,7 @@ export class GameEngine {
         tank.stealthAlpha = 1;
       }
 
-      // Orbiting Defense & Melee Wrecking Shields
+      // Orbiting Defense & Melee Wrecking Shields (spatial-grid accelerated!)
       if (tank.shields.length) {
         const orbitR = tank.radius * (def.smasher ? 2.05 : 1.92);
         const orbitSpd = def.smasher ? 2.9 : 2.15;
@@ -1882,13 +1994,12 @@ export class GameEngine {
           sh.y = tank.y + Math.sin(sh.orbitAngle) * orbitR;
           sh.angle = sh.orbitAngle * 1.6;
         }
-        // Melee orbiting wrecking shields smash shapes & chip rival tanks on contact!
         if (def.smasher) {
           const polyHitDmg = tank.bodyDmg * 2.2 * dt;
           const tankHitDmg = tank.bodyDmg * 0.95 * dt;
           for (const sh of tank.shields) {
-            for (const poly of this.polygons) {
-              if (poly.hp <= 0) continue;
+            this.forEachNear('polys', sh.x, sh.y, sh.radius + 98, (poly) => {
+              if (poly.hp <= 0) return;
               const dx = poly.x - sh.x;
               const dy = poly.y - sh.y;
               const rs = sh.radius + poly.radius;
@@ -1898,9 +2009,9 @@ export class GameEngine {
                 poly.vx += (dx / d) * 160 * dt;
                 poly.vy += (dy / d) * 160 * dt;
               }
-            }
-            for (const other of this.tanks) {
-              if (!other.alive || other === tank || (tank.team && other.team === tank.team)) continue;
+            });
+            this.forEachNear('tanks', sh.x, sh.y, sh.radius + 95, (other) => {
+              if (!other.alive || other === tank || (tank.team && other.team === tank.team)) return;
               const dx = other.x - sh.x;
               const dy = other.y - sh.y;
               const rs = sh.radius + other.radius;
@@ -1910,12 +2021,12 @@ export class GameEngine {
                 other.vx += (dx / d) * 240 * dt;
                 other.vy += (dy / d) * 240 * dt;
               }
-            }
+            });
           }
         }
       }
 
-      // Colossus / Juggernaut / Titan / Leviathan / Behemoth Periodic Radial Shockwave Pulse
+      // Colossus / Juggernaut / Titan / Leviathan / Behemoth Periodic Radial Shockwave Pulse (spatial-grid accelerated!)
       if (def.shockwavePulse) {
         tank.pulseTimer += dt;
         const isFinal = typeof def.tier === 'number' && def.tier >= 6;
@@ -1923,30 +2034,30 @@ export class GameEngine {
           tank.pulseTimer = 0;
           const pr = tank.radius * (isFinal ? 5.0 : 4.4);
           this.spawnRingFx(tank.x, tank.y, tank.radius, pr, tank.color);
-          for (const other of this.tanks) {
-            if (!other.alive || other === tank || (tank.team && other.team === tank.team)) continue;
+          this.forEachNear('tanks', tank.x, tank.y, pr, (other) => {
+            if (!other.alive || other === tank || (tank.team && other.team === tank.team)) return;
             const d = Math.hypot(other.x - tank.x, other.y - tank.y);
             if (d < pr && d > 1) {
               other.vx += ((other.x - tank.x) / d) * 440;
               other.vy += ((other.y - tank.y) / d) * 440;
-              this.damageTank(other, 16 + tank.stats.bodyDmg * 2.6, tank);
+              this.damageTank(other, 16 + tank.stats.bodyDmg * 3.6, tank);
             }
-          }
-          for (const poly of this.polygons) {
-            if (poly.hp <= 0) continue;
+          });
+          this.forEachNear('polys', tank.x, tank.y, pr, (poly) => {
+            if (poly.hp <= 0) return;
             const d = Math.hypot(poly.x - tank.x, poly.y - tank.y);
             if (d < pr && d > 1) {
-              this.damagePolygon(poly, 24 + tank.stats.bodyDmg * 4.6, tank);
+              this.damagePolygon(poly, 24 + tank.stats.bodyDmg * 6.2, tank);
             }
-          }
-          for (const p of this.projectiles) {
-            if (p.ownerId === tank.id || (tank.team && p.team === tank.team)) continue;
+          });
+          this.forEachNear('projs', tank.x, tank.y, pr, (p) => {
+            if (p.ownerId === tank.id || (tank.team && p.team === tank.team)) return;
             const d = Math.hypot(p.x - tank.x, p.y - tank.y);
             if (d < pr && d > 1) {
               p.vx += ((p.x - tank.x) / d) * 340;
               p.vy += ((p.y - tank.y) / d) * 340;
             }
-          }
+          });
         }
       }
 
@@ -2129,7 +2240,7 @@ export class GameEngine {
     }
 
     // 4. Update Projectiles (Drones, Revived Triangles/Pentagons/Octagons, Minions, Traps, Missiles, Vortexes, Boomerangs, Bullets)
-    const ownerMap = new Map(this.tanks.map((t) => [t.id, t]));
+    const ownerMap = this.tankById;
     const trapDrag = Math.pow(0.88, dt * 60);
     const vortexDrag = Math.pow(0.975, dt * 60);
     const clusterDrag = Math.pow(0.985, dt * 60);
@@ -2259,11 +2370,11 @@ export class GameEngine {
       } else if (p.kind === 'vortexOrb') {
         p.vx *= vortexDrag;
         p.vy *= vortexDrag;
-        // Real gravitational radial pull on nearby polygons and enemy tanks!
+        // Real gravitational radial pull on nearby polygons, broken shards & enemy tanks (spatial-grid accelerated!)
         const pullR = p.radius * 5.2 * (p.vortexRadiusMult || 1);
         const pullR2 = pullR * pullR;
         const strength = 420 * (p.vortexPull || 1);
-        for (const poly of this.polygons) {
+        this.forEachNear('polys', p.x, p.y, pullR, (poly) => {
           const dx = p.x - poly.x;
           const dy = p.y - poly.y;
           const d2 = dx * dx + dy * dy;
@@ -2273,8 +2384,8 @@ export class GameEngine {
             poly.vx += (dx / d) * f;
             poly.vy += (dy / d) * f;
           }
-        }
-        for (const sh of this.shards) {
+        });
+        this.forEachNear('shards', p.x, p.y, pullR, (sh) => {
           const dx = p.x - sh.x;
           const dy = p.y - sh.y;
           const d2 = dx * dx + dy * dy;
@@ -2284,9 +2395,9 @@ export class GameEngine {
             sh.vx += (dx / d) * f;
             sh.vy += (dy / d) * f;
           }
-        }
-        for (const other of this.tanks) {
-          if (!other.alive || other.id === p.ownerId || (p.team && other.team === p.team)) continue;
+        });
+        this.forEachNear('tanks', p.x, p.y, pullR, (other) => {
+          if (!other.alive || other.id === p.ownerId || (p.team && other.team === p.team)) return;
           const dx = p.x - other.x;
           const dy = p.y - other.y;
           const d2 = dx * dx + dy * dy;
@@ -2296,7 +2407,7 @@ export class GameEngine {
             other.vx += (dx / d) * f;
             other.vy += (dy / d) * f;
           }
-        }
+        });
         if (p.life <= 0) {
           this.spawnRingFx(p.x, p.y, p.radius, pullR * 0.65, p.color);
         }
@@ -2421,17 +2532,35 @@ export class GameEngine {
   handleCollisions(dt, ownerMap) {
     const dtScale = dt * 60;
     const cellSize = 180;
-    const grid = new Map();
+    const grid = this._colGrid;
+    const active = this._colActive;
+    for (let i = 0; i < active.length; i++) {
+      const b = active[i];
+      b.tanks.length = 0;
+      b.polys.length = 0;
+      b.projs.length = 0;
+      b._active = false;
+    }
+    active.length = 0;
+
     const put = (obj, kind) => {
       const x0 = Math.floor((obj.x - obj.radius) / cellSize);
       const x1 = Math.floor((obj.x + obj.radius) / cellSize);
       const y0 = Math.floor((obj.y - obj.radius) / cellSize);
       const y1 = Math.floor((obj.y + obj.radius) / cellSize);
       for (let gx = x0; gx <= x1; gx++) {
+        const row = (gx + 500) * 10000;
         for (let gy = y0; gy <= y1; gy++) {
-          const key = (gx + 500) * 10000 + (gy + 500);
+          const key = row + (gy + 500);
           let bucket = grid.get(key);
-          if (!bucket) { bucket = { tanks: [], polys: [], projs: [] }; grid.set(key, bucket); }
+          if (!bucket) {
+            bucket = { tanks: [], polys: [], projs: [], _active: false };
+            grid.set(key, bucket);
+          }
+          if (!bucket._active) {
+            bucket._active = true;
+            active.push(bucket);
+          }
           bucket[kind].push(obj);
         }
       }
@@ -2441,10 +2570,23 @@ export class GameEngine {
     for (const poly of this.polygons) if (poly.hp > 0) put(poly, 'polys');
     for (const p of this.projectiles) if (p.life > 0 && p.hp > 0) put(p, 'projs');
 
-    const checkedPairs = new Set();
+    const checkedPairs = this._checkedPairs;
+    checkedPairs.clear();
     const pairKey = (a, b) => (a.id < b.id ? a.id * 1000000 + b.id : b.id * 1000000 + a.id);
 
-    for (const bucket of grid.values()) {
+    // Real momentum loss when a bullet pierces/breaks through a block or another bullet and keeps flying!
+    const slowPiercingProj = (proj, factor) => {
+      if (proj.hp <= 0 || NON_SLOWING_PROJS.has(proj.kind)) return;
+      const spd = Math.hypot(proj.vx, proj.vy);
+      if (spd <= 75) return;
+      const nextSpd = Math.max(75, spd * factor);
+      const sc = nextSpd / spd;
+      proj.vx *= sc;
+      proj.vy *= sc;
+    };
+
+    for (let bi = 0; bi < active.length; bi++) {
+      const bucket = active[bi];
       // A. Projectile vs Polygon
       for (const p of bucket.projs) {
         if (p.hp <= 0 || p.life <= 0) continue;
@@ -2475,9 +2617,23 @@ export class GameEngine {
             const dirX = bSpd > 40 ? (dx / d) * 0.45 + (p.vx / bSpd) * 0.55 : dx / d;
             const dirY = bSpd > 40 ? (dy / d) * 0.45 + (p.vy / bSpd) * 0.55 : dy / d;
             const dirLen = Math.hypot(dirX, dirY) || 1;
-            const kb = 78 * (p.kbPower || 1) * clamp(28 / Math.max(16, poly.radius), 0.32, 1.45);
+            const kb = 92 * (p.kbPower || 1) * clamp(28 / Math.max(16, poly.radius), 0.32, 1.45);
             poly.vx += (dirX / dirLen) * kb;
             poly.vy += (dirY / dirLen) * kb;
+
+            // Slow down surviving bullet that broke or pierced through the block!
+            if (p.hp > 0 && !NON_SLOWING_PROJS.has(p.kind)) {
+              if (poly.hp <= 0) {
+                let slow = clamp(0.84 - (poly.radius / 160) * 0.22, 0.56, 0.82);
+                if (p.kind === 'railSlug') slow = Math.min(0.90, slow + 0.08);
+                slowPiercingProj(p, slow);
+              } else if (p.hitCooldowns) {
+                const slow = clamp(0.86 - (poly.radius / 180) * 0.18, 0.62, 0.86);
+                slowPiercingProj(p, slow);
+              } else {
+                slowPiercingProj(p, 0.92);
+              }
+            }
 
             if (p.kind === 'teslaArc') {
               this.triggerChainLightning(p, poly.x, poly.y, poly.id);
@@ -2501,7 +2657,7 @@ export class GameEngine {
               const sdy = p.y - sh.y;
               const sr = p.radius + sh.radius;
               if (sdx * sdx + sdy * sdy <= sr * sr) {
-                p.hp -= 18 + t.stats.bodyDmg * 4;
+                p.hp -= 18 + t.stats.bodyDmg * 4.6;
                 if (p.hp > 0) {
                   const sd = Math.hypot(sdx, sdy) || 1;
                   p.vx = (sdx / sd) * Math.hypot(p.vx, p.vy) * 0.7;
@@ -2541,7 +2697,7 @@ export class GameEngine {
             const dirY = bSpd > 40 ? (dy / d) * 0.4 + (p.vy / bSpd) * 0.6 : dy / d;
             const dirLen = Math.hypot(dirX, dirY) || 1;
             const massResist = clamp(26 / Math.max(20, t.radius), 0.38, 1.25) * (t.isBoss ? 0.45 : 1);
-            const kb = 92 * (p.kbPower || 1) * massResist;
+            const kb = 108 * (p.kbPower || 1) * massResist;
             t.vx += (dirX / dirLen) * kb;
             t.vy += (dirY / dirLen) * kb;
 
@@ -2554,7 +2710,7 @@ export class GameEngine {
           }
         }
 
-        // C. Projectile vs Opposing Projectile (Bullet clashing, knockback & Electric Bullet-Chaining!)
+        // C. Projectile vs Opposing Projectile (Bullet clashing, knockback, piercing slowdown & Electric Bullet-Chaining!)
         for (const p2 of bucket.projs) {
           if (p2 === p || p2.hp <= 0 || p2.life <= 0) continue;
           if (p.ownerId === p2.ownerId) {
@@ -2594,10 +2750,30 @@ export class GameEngine {
             const d = Math.hypot(dx, dy) || 1;
             const nx = dx / d;
             const ny = dy / d;
-            p2.vx += nx * 52 * (p.kbPower || 1);
-            p2.vy += ny * 52 * (p.kbPower || 1);
-            p.vx -= nx * 52 * (p2.kbPower || 1);
-            p.vy -= ny * 52 * (p2.kbPower || 1);
+            p2.vx += nx * 64 * (p.kbPower || 1);
+            p2.vy += ny * 64 * (p.kbPower || 1);
+            p.vx -= nx * 64 * (p2.kbPower || 1);
+            p.vy -= ny * 64 * (p2.kbPower || 1);
+
+            // Surviving piercing bullet loses velocity after smashing through an opposing bullet!
+            if (p.hp > 0 && !NON_SLOWING_PROJS.has(p.kind)) {
+              if (p2.hp <= 0) {
+                let slow = clamp(0.84 - (p2.radius / Math.max(12, p.radius)) * 0.14, 0.58, 0.84);
+                if (p.kind === 'railSlug') slow = Math.min(0.90, slow + 0.06);
+                slowPiercingProj(p, slow);
+              } else {
+                slowPiercingProj(p, 0.91);
+              }
+            }
+            if (p2.hp > 0 && !NON_SLOWING_PROJS.has(p2.kind)) {
+              if (p.hp <= 0) {
+                let slow = clamp(0.84 - (p.radius / Math.max(12, p2.radius)) * 0.14, 0.58, 0.84);
+                if (p2.kind === 'railSlug') slow = Math.min(0.90, slow + 0.06);
+                slowPiercingProj(p2, slow);
+              } else {
+                slowPiercingProj(p2, 0.91);
+              }
+            }
 
             // Electric Arc hitting an enemy bullet chains lightning across their other bullets & straight to them!
             if (p.kind === 'teslaArc') {
@@ -2724,21 +2900,25 @@ export class GameEngine {
 
   findNearestTarget(tank, range) {
     let best = null;
-    let bestD = range;
-    for (const other of this.tanks) {
-      if (!other.alive || other === tank || other.stealthAlpha < 0.22) continue;
-      if (tank.team && other.team && tank.team === other.team) continue;
+    let bestD2 = range * range;
+    this.forEachNear('tanks', tank.x, tank.y, range, (other) => {
+      if (!other.alive || other === tank || other.stealthAlpha < 0.22) return;
+      if (tank.team && other.team && tank.team === other.team) return;
       // Boss turrets spare low-level (< Lv 20) tanks unless provoked!
-      if (tank.isBoss && other.level < 20 && other.id !== tank.lastAttackerId) continue;
-      const d = Math.hypot(other.x - tank.x, other.y - tank.y);
-      if (d < bestD) { bestD = d; best = other; }
-    }
+      if (tank.isBoss && other.level < 20 && other.id !== tank.lastAttackerId) return;
+      const dx = other.x - tank.x;
+      const dy = other.y - tank.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) { bestD2 = d2; best = other; }
+    });
     if (best || tank.isBoss) return best;
-    for (const poly of this.polygons) {
-      if (poly.hp <= 0) continue;
-      const d = Math.hypot(poly.x - tank.x, poly.y - tank.y);
-      if (d < bestD) { bestD = d; best = poly; }
-    }
+    this.forEachNear('polys', tank.x, tank.y, range, (poly) => {
+      if (poly.hp <= 0) return;
+      const dx = poly.x - tank.x;
+      const dy = poly.y - tank.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) { bestD2 = d2; best = poly; }
+    });
     return best;
   }
 
@@ -2817,6 +2997,7 @@ export class GameEngine {
   }
 
   getLeader() {
+    if (this.cachedLeader && this.cachedLeader.alive) return this.cachedLeader;
     const lb = this.getLeaderboard();
     return lb.length ? lb[0] : null;
   }

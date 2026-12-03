@@ -81,14 +81,14 @@ export const UPGRADE_CARD_COLORS = [
 
 export const STAT_DEFS = [
   { key: 'regen',     label: 'Health Regen',       color: '#eeb690', perPip: '+1.4% max HP/s', desc: 'Regenerates hull HP faster once you avoid damage for 2.5s (Hyper-Regen activates at 16s).' },
-  { key: 'maxHp',     label: 'Max Health',         color: '#ec6cf0', perPip: '+32 base HP',    desc: 'Increases maximum hull health so you survive heavier clashes, rams, and barrages.' },
-  { key: 'bodyDmg',   label: 'Body Damage',        color: '#9a6cf0', perPip: '+3.8 body dmg',  desc: 'Boosts ram impact power, armor collision strength, orbiting shield hits & shockwave slams.' },
+  { key: 'maxHp',     label: 'Max Health',         color: '#ec6cf0', perPip: '+48 base HP',    desc: 'Increases maximum hull health so you survive heavier clashes, rams, and barrages.' },
+  { key: 'bodyDmg',   label: 'Body Damage',        color: '#9a6cf0', perPip: '+5.8 body dmg',  desc: 'Boosts ram impact power, armor collision strength, orbiting shield hits & shockwave slams.' },
   { key: 'bulletSpd', label: 'Bullet Speed',       color: '#6c96f0', perPip: '+52 proj spd',   desc: 'Increases projectile travel speed, extends beam length, and accelerates controlled drones.' },
   { key: 'bulletPen', label: 'Bullet Penetration', color: '#f0d96c', perPip: '+7.5 proj HP',   desc: 'Raises bullet, trap, and drone durability so shots punch through enemy fire and shapes.' },
   { key: 'bulletDmg', label: 'Bullet Damage',      color: '#f06c6c', perPip: '+4.2 base dmg',  desc: 'Increases impact damage dealt by bullets, rail slugs, beams, chain lightning & drones.' },
   { key: 'reload',    label: 'Reload',             color: '#98f06c', perPip: '+9.3% fire rate', desc: 'Speeds up weapon fire rate, drone respawn speed, and Necromancer revived drone cap.' },
   { key: 'moveSpd',   label: 'Movement Speed',     color: '#6cf0ec', perPip: '+21 move spd',   desc: 'Boosts tank movement speed, dodging agility, and Melee Dash lunge distance.' },
-  { key: 'knockback', label: 'Bullet Knockback',   color: '#ff9c5a', perPip: '+28% push force', desc: 'Amplifies physics knockback dealt to enemy tanks, polygons, and colliding bullets.' },
+  { key: 'knockback', label: 'Bullet Knockback',   color: '#ff9c5a', perPip: '+42% push force', desc: 'Amplifies physics knockback dealt to enemy tanks, polygons, and colliding bullets.' },
 ];
 
 // Path-specific Special Stat upgrades (max 5 pips, costs 2 skill points per pip; auto-swaps & refunds on path change!)
@@ -316,20 +316,40 @@ export const BOT_NAMES = [
   'SquareMuncher', 'OrbitShield', 'LancerPrime',
 ];
 
+const _darkenCache = new Map();
+const _lightenCache = new Map();
+
 export function darkenHex(hex, amount = 0.25) {
+  const q = Math.round(amount * 50);
+  const key = `${hex}|${q}`;
+  const hit = _darkenCache.get(key);
+  if (hit !== undefined) return hit;
   const c = (hex || '#888888').replace('#', '');
   if (c.length !== 6) return '#555555';
-  const r = Math.max(0, Math.round(parseInt(c.slice(0, 2), 16) * (1 - amount)));
-  const g = Math.max(0, Math.round(parseInt(c.slice(2, 4), 16) * (1 - amount)));
-  const b = Math.max(0, Math.round(parseInt(c.slice(4, 6), 16) * (1 - amount)));
-  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+  const a = q / 50;
+  const r = Math.max(0, Math.round(parseInt(c.slice(0, 2), 16) * (1 - a)));
+  const g = Math.max(0, Math.round(parseInt(c.slice(2, 4), 16) * (1 - a)));
+  const b = Math.max(0, Math.round(parseInt(c.slice(4, 6), 16) * (1 - a)));
+  const out = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+  if (_darkenCache.size < 1500) _darkenCache.set(key, out);
+  return out;
 }
 
 export function lightenHex(hex, amount = 0.25) {
+  const q = Math.round(amount * 50);
+  const key = `${hex}|${q}`;
+  const hit = _lightenCache.get(key);
+  if (hit !== undefined) return hit;
   const c = (hex || '#888888').replace('#', '');
   if (c.length !== 6) return '#ffffff';
-  const r = Math.min(255, Math.round(parseInt(c.slice(0, 2), 16) + (255 - parseInt(c.slice(0, 2), 16)) * amount));
-  const g = Math.min(255, Math.round(parseInt(c.slice(2, 4), 16) + (255 - parseInt(c.slice(2, 4), 16)) * amount));
-  const b = Math.min(255, Math.round(parseInt(c.slice(4, 6), 16) + (255 - parseInt(c.slice(4, 6), 16)) * amount));
-  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+  const a = q / 50;
+  const r0 = parseInt(c.slice(0, 2), 16);
+  const g0 = parseInt(c.slice(2, 4), 16);
+  const b0 = parseInt(c.slice(4, 6), 16);
+  const r = Math.min(255, Math.round(r0 + (255 - r0) * a));
+  const g = Math.min(255, Math.round(g0 + (255 - g0) * a));
+  const b = Math.min(255, Math.round(b0 + (255 - b0) * a));
+  const out = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+  if (_lightenCache.size < 1500) _lightenCache.set(key, out);
+  return out;
 }

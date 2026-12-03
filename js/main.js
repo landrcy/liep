@@ -1,11 +1,11 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL } from './config.js?v=13';
-import { GameEngine } from './engine.js?v=13';
-import { ArenaRenderer } from './renderer.js?v=13';
-import { GameUI } from './ui.js?v=13';
-import { AdminPanel } from './admin.js?v=13';
-import { sfx } from './audio.js?v=13';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL } from './config.js?v=14';
+import { GameEngine } from './engine.js?v=14';
+import { ArenaRenderer } from './renderer.js?v=14';
+import { GameUI } from './ui.js?v=14';
+import { AdminPanel } from './admin.js?v=14';
+import { sfx } from './audio.js?v=14';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -220,6 +220,7 @@ const FIXED_DT = 1 / 60;
 let accumulator = 0;
 let lastTime = performance.now();
 let lastHudTime = 0;
+let lastPreviewTime = 0;
 let fpsFrames = 0;
 let fpsLastSample = performance.now();
 
@@ -245,8 +246,11 @@ function frame(nowMs) {
 
   renderer.render(engine, nowSec);
 
-  // Smooth rotating miniature vector icons in upgrade cards
-  ui.animateUpgradePreviews(nowSec);
+  // Smooth rotating miniature vector icons in upgrade cards (throttled to ~24fps to save 2D canvas draw calls!)
+  if (nowMs - lastPreviewTime >= 42) {
+    ui.animateUpgradePreviews(nowSec);
+    lastPreviewTime = nowMs;
+  }
 
   // Throttled HUD refresh (~10Hz) + instant refresh on stat/upgrade events
   if (hudDirty || nowMs - lastHudTime > 100) {

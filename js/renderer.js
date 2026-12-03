@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=13';
-import { TANKS } from './tanks.js?v=13';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=14';
+import { TANKS } from './tanks.js?v=14';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -705,14 +705,15 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
 export class ArenaRenderer {
   constructor(canvas, minimapCanvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.miniCanvas = minimapCanvas;
     this.miniCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
     this.themeName = 'classic';
+    this.lastMiniTime = -1;
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const w = window.innerWidth;
     const h = window.innerHeight;
     if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
@@ -808,40 +809,45 @@ export class ArenaRenderer {
     }
 
     // 5. Polygons (Squares, Triangles, Pentagons, Hexagons, Alpha Pentagons, Crashers, Shinies, Rare 3D & Ultra-Rare 4D Shapes!)
+    ctx.lineJoin = 'round';
     for (const poly of engine.polygons) {
       if (poly.x < minX || poly.x > maxX || poly.y < minY || poly.y > maxY) continue;
-      ctx.save();
-      ctx.globalAlpha = poly.alpha ?? 1;
       const fill = poly.hitFlash > 0 ? '#ff6464' : poly.color;
 
       if (poly.dim === 4) {
+        ctx.save();
         draw4DTesseract(ctx, poly, poly.color);
+        ctx.restore();
       } else if (poly.dim === 3) {
+        ctx.save();
         draw3DPolygon(ctx, poly, poly.color);
+        ctx.restore();
       } else {
+        // Fast flat vector halo for Shiny Green shapes (avoids expensive Canvas2D shadowBlur pass!)
+        if (poly.shiny) {
+          const haloPulse = 0.5 + 0.5 * Math.sin(nowSec * 5 + poly.id);
+          ctx.save();
+          ctx.globalAlpha = 0.24 + haloPulse * 0.16;
+          ctx.fillStyle = '#89ff69';
+          drawRegularPoly(ctx, poly.x, poly.y, poly.radius + 6 + haloPulse * 3, poly.sides, poly.angle);
+          ctx.fill();
+          ctx.restore();
+        }
         ctx.fillStyle = fill;
         ctx.strokeStyle = darkenHex(fill, 0.28);
         ctx.lineWidth = poly.radius > 60 ? 4.5 : 3;
-        ctx.lineJoin = 'round';
-
-        if (poly.shiny) {
-          ctx.shadowColor = '#89ff69';
-          ctx.shadowBlur = 14 + Math.sin(nowSec * 5 + poly.id) * 5;
-        }
         drawRegularPoly(ctx, poly.x, poly.y, poly.radius, poly.sides, poly.angle);
         ctx.fill();
         ctx.stroke();
-        ctx.shadowBlur = 0;
       }
 
       if (poly.hp < poly.maxHp && poly.hp > 0) {
         const barOff = poly.dim >= 3 ? poly.radius + 18 : poly.radius + 9;
         this.drawHealthBar(ctx, poly.x, poly.y + barOff, Math.max(28, poly.radius * 1.45), poly.hp / poly.maxHp);
       }
-      ctx.restore();
     }
 
-    // 5B. Broken XP Shards (jagged poorly broken-off chunks with slightly animated lighter-color highlight!)
+    // 5B. Broken XP Shards (Path2D-cached jagged poorly broken-off chunks with slightly animated lighter-color highlight!)
     if (engine.shards && engine.shards.length) {
       for (const sh of engine.shards) {
         if (sh.x < minX || sh.x > maxX || sh.y < minY || sh.y > maxY) continue;
@@ -854,22 +860,25 @@ export class ArenaRenderer {
         }
         if (alpha <= 0.02) continue;
 
+        // Build and cache Path2D once per shard for blazing-fast rendering!
+        let path = sh._path;
+        if (!path && typeof Path2D !== 'undefined') {
+          path = new Path2D();
+          for (let i = 0; i < sh.verts.length; i++) {
+            const v = sh.verts[i];
+            if (i === 0) path.moveTo(v.x, v.y);
+            else path.lineTo(v.x, v.y);
+          }
+          path.closePath();
+          sh._path = path;
+        }
+
         const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.8 + sh.phase);
         const sweep = Math.sin(nowSec * 2.1 + sh.phase * 1.7);
         const baseFill = lightenHex(sh.color, 0.20 + pulse * 0.14);
         const haloCol = sh.dim === 4 ? '#d8b4fe' : lightenHex(sh.color, 0.64);
         const rimCol = sh.dim === 4 ? '#bae6fd' : lightenHex(sh.color, 0.80);
         const strokeCol = darkenHex(sh.color, 0.30);
-
-        const traceShard = () => {
-          ctx.beginPath();
-          for (let i = 0; i < sh.verts.length; i++) {
-            const v = sh.verts[i];
-            if (i === 0) ctx.moveTo(v.x, v.y);
-            else ctx.lineTo(v.x, v.y);
-          }
-          ctx.closePath();
-        };
 
         ctx.save();
         ctx.translate(sh.x, sh.y);
@@ -880,44 +889,35 @@ export class ArenaRenderer {
         ctx.strokeStyle = haloCol;
         ctx.lineWidth = 4.6 + pulse * 3.2;
         ctx.lineJoin = 'round';
-        traceShard();
-        ctx.stroke();
+        ctx.stroke(path);
 
         // 2. Lighter highlighted broken shard fill
         ctx.globalAlpha = alpha;
         ctx.fillStyle = baseFill;
-        traceShard();
-        ctx.fill();
+        ctx.fill(path);
 
         // 3. Clipped animated lighter sheen sweep + inner broken-edge highlight glint
         ctx.save();
-        traceShard();
-        ctx.clip();
-
-        ctx.save();
+        ctx.clip(path);
         ctx.rotate(-0.55);
         const bandX = sweep * sh.radius * 1.18;
         const bandW = Math.max(5, sh.radius * 0.66);
         ctx.fillStyle = sh.dim === 4 ? 'rgba(224, 242, 254, 0.42)' : 'rgba(255, 255, 255, 0.34)';
         ctx.globalAlpha = alpha * (0.55 + pulse * 0.45);
         ctx.fillRect(bandX - bandW * 0.5, -sh.radius * 2.2, bandW, sh.radius * 4.4);
-        ctx.restore();
-
-        // Subtle lighter highlight rim along fractured interior edge
+        ctx.rotate(0.55);
         ctx.strokeStyle = rimCol;
-        ctx.lineWidth = 3.0;
-        ctx.globalAlpha = alpha * (0.32 + pulse * 0.26);
-        traceShard();
-        ctx.stroke();
+        ctx.lineWidth = 2.8;
+        ctx.globalAlpha = alpha * (0.30 + pulse * 0.24);
+        ctx.stroke(path);
         ctx.restore();
 
-        // 4. Crisp Diep jagged broken-edge outline (bevel/miter keeps chipped teeth sharp!)
+        // 4. Crisp Diep jagged broken-edge outline (bevel keeps chipped teeth sharp!)
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = strokeCol;
         ctx.lineWidth = sh.radius > 16 ? 2.6 : 2.1;
         ctx.lineJoin = 'bevel';
-        traceShard();
-        ctx.stroke();
+        ctx.stroke(path);
 
         // 5. Internal jagged crack hairline so it clearly looks poorly broken off!
         if (sh.crack && sh.crack.length >= 2) {
@@ -925,7 +925,6 @@ export class ArenaRenderer {
           ctx.strokeStyle = strokeCol;
           ctx.lineWidth = 1.45;
           ctx.lineCap = 'round';
-          ctx.lineJoin = 'miter';
           ctx.beginPath();
           for (let i = 0; i < sh.crack.length; i++) {
             const [cx, cy] = sh.crack[i];
@@ -1398,7 +1397,7 @@ export class ArenaRenderer {
     ctx.restore(); // end world camera
 
     // 9. Leader Arrow pointing toward #1 tank (classic Diep.io HUD cue!)
-    const leader = engine.getLeader();
+    const leader = engine.cachedLeader || engine.getLeader();
     if (leader && leader !== engine.player && engine.player && engine.player.alive) {
       const dx = leader.x - engine.player.x;
       const dy = leader.y - engine.player.y;
@@ -1428,8 +1427,9 @@ export class ArenaRenderer {
 
     ctx.restore(); // end DPR
 
-    // 10. Live Minimap
-    if (this.miniCtx) {
+    // 10. Live Minimap (throttled to ~12Hz for lower canvas overhead!)
+    if (this.miniCtx && (this.lastMiniTime < 0 || nowSec - this.lastMiniTime >= 0.08)) {
+      this.lastMiniTime = nowSec;
       this.renderMinimap(engine);
     }
   }

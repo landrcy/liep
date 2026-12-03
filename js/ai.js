@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=13';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=14';
 
 export const BOT_SKILL_TIERS = {
   none: {
@@ -508,6 +508,25 @@ export function updateBotAI(tank, engine, dt) {
   const lowHp = !tank.isBoss && mindset !== 'dumb' && tank.hp < tank.maxHp * retreatThresh;
   const provokedId = (engine.simTime - tank.lastDamageAt < 5.0) ? tank.lastAttackerId : null;
 
+  // Staggered ~15Hz full spatial decision refresh (spreads 36 bots across frames for ~4x lower AI CPU with identical 60Hz feel!)
+  if (ai.thinkTimer === undefined) ai.thinkTimer = Math.random() * 0.065;
+  ai.thinkTimer -= dt;
+  const distCam = Math.max(Math.abs(tank.x - engine.camera.x), Math.abs(tank.y - engine.camera.y));
+  const thinkInterval = distCam > 1500 ? 0.11 : 0.065;
+  if (ai.thinkTimer > 0 && ai._hasDecision) {
+    // Keep aiming smoothly at current locked target every 60Hz tick between decision refreshes
+    if (ai.focusTargetKind === 'tank' && ai.focusTargetId != null) {
+      const locked = engine.tankById.get(ai.focusTargetId);
+      if (locked && locked.alive) {
+        tank.input.aimX = locked.x;
+        tank.input.aimY = locked.y;
+      }
+    }
+    return;
+  }
+  ai.thinkTimer = thinkInterval;
+  ai._hasDecision = true;
+
   // 2A. Target Commitment / Tunnel-Vision Lock:
   // If this bot is already locked onto a specific enemy tank or polygon, keep attacking IT
   // instead of constantly snapping to whichever random square or tank passes slightly closer!
@@ -516,7 +535,7 @@ export function updateBotAI(tank, engine, dt) {
 
   if (ai.focusTargetId != null && ai.focusTimer > 0 && !lowHp) {
     if (ai.focusTargetKind === 'tank') {
-      const locked = engine.tanks.find((t) => t.id === ai.focusTargetId);
+      const locked = engine.tankById.get(ai.focusTargetId);
       let stillValid = !!(
         locked && locked.alive && locked !== tank && locked.stealthAlpha >= 0.22
         && !(tank.team && locked.team && tank.team === locked.team)
@@ -529,7 +548,7 @@ export function updateBotAI(tank, engine, dt) {
       }
       // Only break an active tank duel if a DIFFERENT attacker ambushes us up close (< 220px)!
       if (stillValid && provokedId && provokedId !== locked.id) {
-        const prov = engine.tanks.find((t) => t.id === provokedId);
+        const prov = engine.tankById.get(provokedId);
         if (prov && prov.alive && Math.hypot(prov.x - tank.x, prov.y - tank.y) < 220) {
           stillValid = false;
         }
@@ -545,7 +564,7 @@ export function updateBotAI(tank, engine, dt) {
         ai.focusTimer = 0;
       }
     } else if (ai.focusTargetKind === 'poly' && !tank.isBoss) {
-      const locked = engine.polygons.find((p) => p.id === ai.focusTargetId);
+      const locked = engine.polyById.get(ai.focusTargetId);
       let stillValid = !!(locked && locked.hp > 0 && Math.hypot(locked.x - tank.x, locked.y - tank.y) <= polyScanRange * 1.42);
       // Break polygon tunnel-vision only if directly shot by a rival or if an enemy walks right into danger range!
       if (stillValid && provokedId != null) {
@@ -554,16 +573,16 @@ export function updateBotAI(tank, engine, dt) {
       if (stillValid) {
         const threatR = mindset === 'aggressive' ? 245 : 190;
         const threatR2 = threatR * threatR;
-        for (const other of engine.tanks) {
-          if (!other.alive || other === tank || other.stealthAlpha < 0.22) continue;
-          if (tank.team && other.team && tank.team === other.team) continue;
+        engine.forEachNear('tanks', tank.x, tank.y, threatR, (other) => {
+          if (!other.alive || other === tank || other.stealthAlpha < 0.22) return;
+          if (tank.team && other.team && tank.team === other.team) return;
           const dx = other.x - tank.x;
           const dy = other.y - tank.y;
           if (dx * dx + dy * dy < threatR2) {
             stillValid = false;
-            break;
+            return false;
           }
-        }
+        });
       }
       if (stillValid) {
         bestPoly = locked;
@@ -585,31 +604,31 @@ export function updateBotAI(tank, engine, dt) {
   if (!bestEnemy && !bestPoly) {
     const enemyCands = [];
 
-    for (const other of engine.tanks) {
-      if (!other.alive || other === tank) continue;
-      if (tank.team && other.team && tank.team === other.team) continue;
-      if (other.stealthAlpha < 0.22) continue;
+    engine.forEachNear('tanks', tank.x, tank.y, vision, (other) => {
+      if (!other.alive || other === tank) return;
+      if (tank.team && other.team && tank.team === other.team) return;
+      if (other.stealthAlpha < 0.22) return;
       // Bosses spare players under Level 20 unless directly provoked!
-      if (tank.isBoss && !other.isBoss && other.level < 20 && provokedId !== other.id) continue;
+      if (tank.isBoss && !other.isBoss && other.level < 20 && provokedId !== other.id) return;
       // When boss is outside its Nest territory, only retaliate against active provokers
-      if (bossOutOfTerritory && provokedId !== other.id) continue;
+      if (bossOutOfTerritory && provokedId !== other.id) return;
 
       const dx = other.x - tank.x;
       const dy = other.y - tank.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 > vision2) continue;
-      if (engine.isInsideEnemyBase(other.x, other.y, tank.team)) continue;
+      if (d2 > vision2) return;
+      if (engine.isInsideEnemyBase(other.x, other.y, tank.team)) return;
 
       const dist = Math.sqrt(d2);
       const isProvoker = provokedId === other.id;
 
       // Farmers avoid picking fights with much stronger foes while low level unless provoked!
       if (!tank.isBoss && mindset === 'farmer' && !isProvoker) {
-        if (tank.level < 22 && dist > 300) continue;
-        if (other.level > tank.level + 8 && other.hp > other.maxHp * 0.45 && dist > 260) continue;
+        if (tank.level < 22 && dist > 300) return;
+        if (other.level > tank.level + 8 && other.hp > other.maxHp * 0.45 && dist > 260) return;
       }
       // Dumb bots randomly get distracted by polygons instead of fighting
-      if (!tank.isBoss && mindset === 'dumb' && ai.distractTimer > 0 && !isProvoker) continue;
+      if (!tank.isBoss && mindset === 'dumb' && ai.distractTimer > 0 && !isProvoker) return;
 
       let score = (vision - dist * 0.72);
       if (isProvoker) score += 260;
@@ -624,7 +643,7 @@ export function updateBotAI(tank, engine, dt) {
       }
 
       enemyCands.push({ tank: other, score });
-    }
+    });
 
     if (enemyCands.length) {
       enemyCands.sort((a, b) => b.score - a.score);
@@ -633,7 +652,7 @@ export function updateBotAI(tank, engine, dt) {
       bestEnemy = pickSecond ? enemyCands[1].tank : enemyCands[0].tank;
     }
 
-    // 3. Scan for polygons (including rare 3D & 4D shapes!) to break & level up!
+    // 3. Scan nearby polygons via spatial grid (including rare 3D & 4D shapes!) to break & level up!
     const needPoly = !tank.isBoss && (!bestEnemy
       || (mindset === 'farmer' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 310)
       || (mindset === 'greedy' && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) > 330)
@@ -642,14 +661,15 @@ export function updateBotAI(tank, engine, dt) {
 
     if (needPoly) {
       const polyCands = [];
-      for (const poly of engine.polygons) {
+      engine.forEachNear('polys', tank.x, tank.y, polyScanRange, (poly) => {
+        if (poly.hp <= 0) return;
         const dx = poly.x - tank.x;
         const dy = poly.y - tank.y;
         const d2 = dx * dx + dy * dy;
-        if (d2 > polyScan2) continue;
+        if (d2 > polyScan2) return;
 
-        if ((poly.type === 'alpha_pentagon' || poly.dim >= 3) && tank.level < (mindset === 'greedy' ? 12 : 22) && mindset !== 'dumb') continue;
-        if ((poly.type === 'hexagon' || poly.type === 'octagon') && tank.level < (mindset === 'greedy' ? 8 : 14) && mindset !== 'dumb') continue;
+        if ((poly.type === 'alpha_pentagon' || poly.dim >= 3) && tank.level < (mindset === 'greedy' ? 12 : 22) && mindset !== 'dumb') return;
+        if ((poly.type === 'hexagon' || poly.type === 'octagon') && tank.level < (mindset === 'greedy' ? 8 : 14) && mindset !== 'dumb') return;
 
         const dist = Math.sqrt(d2);
         let value = poly.xp;
@@ -668,7 +688,7 @@ export function updateBotAI(tank, engine, dt) {
         }
 
         polyCands.push({ poly, score });
-      }
+      });
 
       if (polyCands.length) {
         polyCands.sort((a, b) => b.score - a.score);
@@ -690,7 +710,7 @@ export function updateBotAI(tank, engine, dt) {
         ai.focusTimer = 3.2 + Math.random() * 4.2;
       }
     } else if (bestPoly) {
-      if (Math.random() < ai.commitBias || bestPoly.hp < bestPoly.maxHp * 0.90 || bestPoly.xp >= 130) {
+      if (Math.random() < ai.commitBias || bestPoly.hp < bestPoly.maxHp * 0.90 || bestPoly.xp >= 100) {
         ai.focusTargetId = bestPoly.id;
         ai.focusTargetKind = 'poly';
         ai.focusTimer = 2.8 + Math.random() * 3.8;
@@ -747,7 +767,7 @@ export function updateBotAI(tank, engine, dt) {
         repel = true;
       } else if (def.maxDrones >= 6 && dist < 440 && ai.repelBurstTimer > 0) {
         repel = true;
-      } else if (def.maxDrones >= 6 && dist < 320 && Math.random() < (1 - Math.exp(-0.48 * dt))) {
+      } else if (def.maxDrones >= 6 && dist < 320 && Math.random() < (1 - Math.exp(-0.48 * thinkInterval))) {
         ai.repelBurstTimer = 0.45;
       }
     }
@@ -825,7 +845,7 @@ export function updateBotAI(tank, engine, dt) {
     }
   }
 
-  // 3B. Scoop up nearby broken XP pieces dropped from shattered blocks!
+  // 3B. Scoop up nearby broken XP pieces via spatial grid!
   if (!tank.isBoss && !lowHp && engine.shards && engine.shards.length) {
     const enemyClose = bestEnemy && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) < (mindset === 'greedy' ? 210 : 300);
     if (!enemyClose) {
@@ -833,24 +853,23 @@ export function updateBotAI(tank, engine, dt) {
       const scanR2 = scanR * scanR;
       let bestShard = null;
       let bestShardScore = -1e9;
-      for (const sh of engine.shards) {
-        if (sh.pickupDelay > 0.12) continue;
+      engine.forEachNear('shards', tank.x, tank.y, scanR, (sh) => {
+        if (sh.pickupDelay > 0.12) return;
         const sdx = sh.x - tank.x;
         const sdy = sh.y - tank.y;
         const sd2 = sdx * sdx + sdy * sdy;
-        if (sd2 > scanR2) continue;
+        if (sd2 > scanR2) return;
         const sd = Math.sqrt(sd2);
         const sc = sh.xp * (mindset === 'greedy' ? 5.5 : 3.4) - sd * 0.85;
         if (sc > bestShardScore) {
           bestShardScore = sc;
           bestShard = sh;
         }
-      }
+      });
       if (bestShard && (bestShard.xp >= 15 || !bestPoly || bestShardScore > -120)) {
         const sdx = bestShard.x - tank.x;
         const sdy = bestShard.y - tank.y;
         const sd = Math.max(1, Math.hypot(sdx, sdy));
-        // Blend strongly toward broken XP pieces while keeping guns firing at target!
         const w = bestShard.xp >= 60 ? 0.92 : 0.78;
         moveX = moveX * (1 - w) + (sdx / sd) * w;
         moveY = moveY * (1 - w) + (sdy / sd) * w;
@@ -886,31 +905,28 @@ export function updateBotAI(tank, engine, dt) {
   if (tank.y < edgePad) moveY += 1.5;
   if (tank.y > engine.arenaH - edgePad) moveY -= 1.5;
 
-  // 5. Incoming projectile dodging scaled by Smart Level (with realistic human fumble chance!)
+  // 5. Incoming projectile dodging via spatial grid (scaled by Smart Level + realistic human fumble chance!)
   if (sk.dodgeRadius > 0) {
     const dodgeR2 = sk.dodgeRadius * sk.dodgeRadius;
+    const maxDodges = sk.id === 'god' ? 3 : sk.id === 'expert' ? 2 : 1;
     let dodged = 0;
-    for (const p of engine.projectiles) {
-      if (p.ownerId === tank.id) continue;
-      if (tank.team && p.team && tank.team === p.team) continue;
-      if (!sk.dodgeSmall && p.radius < 15 && p.kind !== 'railSlug' && p.kind !== 'vortexOrb') continue;
+    engine.forEachNear('projs', tank.x, tank.y, sk.dodgeRadius, (p) => {
+      if (p.ownerId === tank.id) return;
+      if (tank.team && p.team && tank.team === p.team) return;
+      if (!sk.dodgeSmall && p.radius < 15 && p.kind !== 'railSlug' && p.kind !== 'vortexOrb') return;
 
       const dx = tank.x - p.x;
       const dy = tank.y - p.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 > dodgeR2 || d2 < 1) continue;
+      if (d2 > dodgeR2 || d2 < 1) return;
 
       const pSpd = Math.hypot(p.vx, p.vy) || 1;
       const approaching = (dx * p.vx + dy * p.vy) > 0;
-      if (!approaching && p.kind !== 'vortexOrb') continue;
+      if (!approaching && p.kind !== 'vortexOrb') return;
 
-      // Deterministic-per-projectile human dodge read (so bots occasionally misjudge or freeze on a bullet!)
       const hash = ((p.id * 2654435761) ^ (tank.id * 2246822519)) >>> 0;
       const roll = (hash % 1000) / 1000;
-      if (roll < (sk.dodgeFumbleChance || 0) * 0.55) {
-        // Reacted late / didn't notice this shot in time
-        continue;
-      }
+      if (roll < (sk.dodgeFumbleChance || 0) * 0.55) return;
 
       if (p.kind === 'vortexOrb') {
         const d = Math.sqrt(d2);
@@ -920,15 +936,14 @@ export function updateBotAI(tank, engine, dt) {
         const px = -p.vy / pSpd;
         const py = p.vx / pSpd;
         let side = (dx * px + dy * py) >= 0 ? 1 : -1;
-        // Small chance on low/medium bots to accidentally strafe the WRONG direction into a bullet!
         if (roll < (sk.dodgeFumbleChance || 0) && (sk.id === 'low' || sk.id === 'medium')) {
           side *= -1;
         }
         moveX += px * side * sk.dodgeStrength;
         moveY += py * side * sk.dodgeStrength;
       }
-      if (++dodged >= (sk.id === 'god' ? 3 : sk.id === 'expert' ? 2 : 1)) break;
-    }
+      if (++dodged >= maxDodges) return false;
+    });
   }
 
   // 6. Avoid getting stuck on Maze walls

@@ -3,12 +3,12 @@
 import {
   GAME_MODES, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_COST,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=13';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=13';
-import { renderTankPreview } from './renderer.js?v=13';
-import { sfx } from './audio.js?v=13';
-import { ClassTreeView } from './tree.js?v=13';
-import { tooltip } from './tooltip.js?v=13';
+} from './config.js?v=14';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=14';
+import { renderTankPreview } from './renderer.js?v=14';
+import { sfx } from './audio.js?v=14';
+import { ClassTreeView } from './tree.js?v=14';
+import { tooltip } from './tooltip.js?v=14';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);

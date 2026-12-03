@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, COLORS, darkenHex } from './config.js?v=13';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=13';
-import { renderTankPreview } from './renderer.js?v=13';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, COLORS, darkenHex } from './config.js?v=14';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=14';
+import { renderTankPreview } from './renderer.js?v=14';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -263,7 +263,7 @@ class LiepTooltip {
     if (statDef.key === 'maxHp') liveBonus = `Current Max HP: ${Math.round(player.maxHp)}`;
     else if (statDef.key === 'bodyDmg') liveBonus = `Current Body Dmg: ${Math.round(player.bodyDmg)}`;
     else if (statDef.key === 'regen') liveBonus = `Regen Rate: ${(0.8 + val * 1.4).toFixed(1)}% HP/s (after 2.5s)`;
-    else if (statDef.key === 'knockback') liveBonus = `Knockback Force: ${Math.round((1 + val * 0.28) * 100)}%`;
+    else if (statDef.key === 'knockback') liveBonus = `Knockback Force: ${Math.round((1 + val * 0.42) * 100)}%`;
     else if (statDef.key === 'reload') liveBonus = `Reload Mult: ${(1 / Math.pow(0.915, val)).toFixed(2)}×`;
     else if (statDef.key === 'moveSpd') liveBonus = `Move Bonus: +${val * 21} base spd`;
     else if (statDef.key === 'bulletDmg') liveBonus = `Bullet Dmg Base: ${(8 + val * 4.2).toFixed(1)}`;
