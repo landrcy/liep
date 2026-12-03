@@ -236,23 +236,23 @@ export const GAME_MODES = {
 };
 
 export const POLYGON_DEFS = {
-  square:         { sides: 4, radius: 17, hp: 22,   bodyDmg: 8,  xp: 12,    color: COLORS.square,        spin: 0.35 },
-  triangle:       { sides: 3, radius: 20, hp: 52,   bodyDmg: 10, xp: 30,    color: COLORS.triangle,      spin: 0.45 },
-  pentagon:       { sides: 5, radius: 30, hp: 175,  bodyDmg: 14, xp: 145,   color: COLORS.pentagon,      spin: 0.25 },
-  hexagon:        { sides: 6, radius: 46, hp: 740,  bodyDmg: 18, xp: 620,   color: COLORS.hexagon,       spin: 0.16 },
-  octagon:        { sides: 8, radius: 56, hp: 1450, bodyDmg: 20, xp: 1250,  color: COLORS.octagon,       spin: 0.12 },
-  alpha_pentagon: { sides: 5, radius: 92, hp: 4300, bodyDmg: 24, xp: 3200,  color: COLORS.alphaPentagon, spin: 0.08 },
-  green_square:   { sides: 4, radius: 19, hp: 215,  bodyDmg: 10, xp: 1200,  color: COLORS.shinyGreen,    spin: 0.65, shiny: true },
-  green_triangle: { sides: 3, radius: 22, hp: 460,  bodyDmg: 12, xp: 2600,  color: COLORS.shinyGreen,    spin: 0.70, shiny: true },
-  green_pentagon: { sides: 5, radius: 34, hp: 1700, bodyDmg: 16, xp: 12000, color: COLORS.shinyGreen,    spin: 0.55, shiny: true },
-  crasher:        { sides: 3, radius: 13, hp: 36,   bodyDmg: 11, xp: 20,    color: COLORS.crasher,       spin: 0, isCrasher: true },
-  big_crasher:    { sides: 3, radius: 18, hp: 85,   bodyDmg: 14, xp: 45,    color: COLORS.crasher,       spin: 0, isCrasher: true },
+  square:         { sides: 4, radius: 17, hp: 22,   bodyDmg: 8,  xp: 9,     color: COLORS.square,        spin: 0.35 },
+  triangle:       { sides: 3, radius: 20, hp: 52,   bodyDmg: 10, xp: 22,    color: COLORS.triangle,      spin: 0.45 },
+  pentagon:       { sides: 5, radius: 30, hp: 175,  bodyDmg: 14, xp: 105,   color: COLORS.pentagon,      spin: 0.25 },
+  hexagon:        { sides: 6, radius: 46, hp: 740,  bodyDmg: 18, xp: 450,   color: COLORS.hexagon,       spin: 0.16 },
+  octagon:        { sides: 8, radius: 56, hp: 1450, bodyDmg: 20, xp: 920,   color: COLORS.octagon,       spin: 0.12 },
+  alpha_pentagon: { sides: 5, radius: 92, hp: 4300, bodyDmg: 24, xp: 2400,  color: COLORS.alphaPentagon, spin: 0.08 },
+  green_square:   { sides: 4, radius: 19, hp: 215,  bodyDmg: 10, xp: 900,   color: COLORS.shinyGreen,    spin: 0.65, shiny: true },
+  green_triangle: { sides: 3, radius: 22, hp: 460,  bodyDmg: 12, xp: 1950,  color: COLORS.shinyGreen,    spin: 0.70, shiny: true },
+  green_pentagon: { sides: 5, radius: 34, hp: 1700, bodyDmg: 16, xp: 8800,  color: COLORS.shinyGreen,    spin: 0.55, shiny: true },
+  crasher:        { sides: 3, radius: 13, hp: 36,   bodyDmg: 11, xp: 15,    color: COLORS.crasher,       spin: 0, isCrasher: true },
+  big_crasher:    { sides: 3, radius: 18, hp: 85,   bodyDmg: 14, xp: 34,    color: COLORS.crasher,       spin: 0, isCrasher: true },
   // Super-rare bigger, darker 3D shapes spawning in the center Pentagon Nest!
-  cube3d:         { sides: 4, radius: 58, hp: 2500, bodyDmg: 22, xp: 5500,  color: '#b89624', spin: 0.42, dim: 3, mesh: 'cube',      label: '3D Square' },
-  tetra3d:        { sides: 3, radius: 64, hp: 3400, bodyDmg: 24, xp: 8500,  color: '#a83236', spin: 0.48, dim: 3, mesh: 'pyramid',   label: '3D Triangle' },
-  octa3d:         { sides: 8, radius: 80, hp: 5800, bodyDmg: 28, xp: 16500, color: '#3f4ca8', spin: 0.28, dim: 3, mesh: 'octaprism', label: '3D Octagon' },
+  cube3d:         { sides: 4, radius: 58, hp: 2500, bodyDmg: 22, xp: 4200,  color: '#b89624', spin: 0.42, dim: 3, mesh: 'cube',      label: '3D Square' },
+  tetra3d:        { sides: 3, radius: 64, hp: 3400, bodyDmg: 24, xp: 6400,  color: '#a83236', spin: 0.48, dim: 3, mesh: 'pyramid',   label: '3D Triangle' },
+  octa3d:         { sides: 8, radius: 80, hp: 5800, bodyDmg: 28, xp: 12500, color: '#3f4ca8', spin: 0.28, dim: 3, mesh: 'octaprism', label: '3D Octagon' },
   // Ultra-rare 4D Hypercube spawning in the center!
-  tesseract4d:    { sides: 4, radius: 86, hp: 9500, bodyDmg: 32, xp: 45000, color: '#582aa3', spin: 0.36, dim: 4, mesh: 'tesseract', label: '4D Tesseract' },
+  tesseract4d:    { sides: 4, radius: 86, hp: 9500, bodyDmg: 32, xp: 34000, color: '#582aa3', spin: 0.36, dim: 4, mesh: 'tesseract', label: '4D Tesseract' },
 };
 
 // Level 1 -> 125 XP progression (T2 Lv15, T3 Lv30, T4 Lv45, T5 Apex Lv60, T6 Lv90, FINAL Lv125!)
@@ -322,5 +322,14 @@ export function darkenHex(hex, amount = 0.25) {
   const r = Math.max(0, Math.round(parseInt(c.slice(0, 2), 16) * (1 - amount)));
   const g = Math.max(0, Math.round(parseInt(c.slice(2, 4), 16) * (1 - amount)));
   const b = Math.max(0, Math.round(parseInt(c.slice(4, 6), 16) * (1 - amount)));
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+export function lightenHex(hex, amount = 0.25) {
+  const c = (hex || '#888888').replace('#', '');
+  if (c.length !== 6) return '#ffffff';
+  const r = Math.min(255, Math.round(parseInt(c.slice(0, 2), 16) + (255 - parseInt(c.slice(0, 2), 16)) * amount));
+  const g = Math.min(255, Math.round(parseInt(c.slice(2, 4), 16) + (255 - parseInt(c.slice(2, 4), 16)) * amount));
+  const b = Math.min(255, Math.round(parseInt(c.slice(4, 6), 16) + (255 - parseInt(c.slice(4, 6), 16)) * amount));
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }

@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex } from './config.js?v=12';
-import { TANKS } from './tanks.js?v=12';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=13';
+import { TANKS } from './tanks.js?v=13';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -839,6 +839,104 @@ export class ArenaRenderer {
         this.drawHealthBar(ctx, poly.x, poly.y + barOff, Math.max(28, poly.radius * 1.45), poly.hp / poly.maxHp);
       }
       ctx.restore();
+    }
+
+    // 5B. Broken XP Shards (jagged poorly broken-off chunks with slightly animated lighter-color highlight!)
+    if (engine.shards && engine.shards.length) {
+      for (const sh of engine.shards) {
+        if (sh.x < minX || sh.x > maxX || sh.y < minY || sh.y > maxY) continue;
+        if (!sh.verts || sh.verts.length < 3) continue;
+
+        let alpha = 1;
+        if (sh.life < 3.5) {
+          const fade = Math.max(0, Math.min(1, sh.life / 3.5));
+          alpha = sh.life < 1.8 ? fade * (0.55 + 0.45 * Math.sin(nowSec * 16 + sh.id)) : fade;
+        }
+        if (alpha <= 0.02) continue;
+
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.8 + sh.phase);
+        const sweep = Math.sin(nowSec * 2.1 + sh.phase * 1.7);
+        const baseFill = lightenHex(sh.color, 0.20 + pulse * 0.14);
+        const haloCol = sh.dim === 4 ? '#d8b4fe' : lightenHex(sh.color, 0.64);
+        const rimCol = sh.dim === 4 ? '#bae6fd' : lightenHex(sh.color, 0.80);
+        const strokeCol = darkenHex(sh.color, 0.30);
+
+        const traceShard = () => {
+          ctx.beginPath();
+          for (let i = 0; i < sh.verts.length; i++) {
+            const v = sh.verts[i];
+            if (i === 0) ctx.moveTo(v.x, v.y);
+            else ctx.lineTo(v.x, v.y);
+          }
+          ctx.closePath();
+        };
+
+        ctx.save();
+        ctx.translate(sh.x, sh.y);
+        ctx.rotate(sh.angle);
+
+        // 1. Gently breathing lighter-color highlight halo around the broken piece
+        ctx.globalAlpha = alpha * (0.28 + pulse * 0.26);
+        ctx.strokeStyle = haloCol;
+        ctx.lineWidth = 4.6 + pulse * 3.2;
+        ctx.lineJoin = 'round';
+        traceShard();
+        ctx.stroke();
+
+        // 2. Lighter highlighted broken shard fill
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = baseFill;
+        traceShard();
+        ctx.fill();
+
+        // 3. Clipped animated lighter sheen sweep + inner broken-edge highlight glint
+        ctx.save();
+        traceShard();
+        ctx.clip();
+
+        ctx.save();
+        ctx.rotate(-0.55);
+        const bandX = sweep * sh.radius * 1.18;
+        const bandW = Math.max(5, sh.radius * 0.66);
+        ctx.fillStyle = sh.dim === 4 ? 'rgba(224, 242, 254, 0.42)' : 'rgba(255, 255, 255, 0.34)';
+        ctx.globalAlpha = alpha * (0.55 + pulse * 0.45);
+        ctx.fillRect(bandX - bandW * 0.5, -sh.radius * 2.2, bandW, sh.radius * 4.4);
+        ctx.restore();
+
+        // Subtle lighter highlight rim along fractured interior edge
+        ctx.strokeStyle = rimCol;
+        ctx.lineWidth = 3.0;
+        ctx.globalAlpha = alpha * (0.32 + pulse * 0.26);
+        traceShard();
+        ctx.stroke();
+        ctx.restore();
+
+        // 4. Crisp Diep jagged broken-edge outline (bevel/miter keeps chipped teeth sharp!)
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = sh.radius > 16 ? 2.6 : 2.1;
+        ctx.lineJoin = 'bevel';
+        traceShard();
+        ctx.stroke();
+
+        // 5. Internal jagged crack hairline so it clearly looks poorly broken off!
+        if (sh.crack && sh.crack.length >= 2) {
+          ctx.globalAlpha = alpha * 0.52;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.45;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'miter';
+          ctx.beginPath();
+          for (let i = 0; i < sh.crack.length; i++) {
+            const [cx, cy] = sh.crack[i];
+            if (i === 0) ctx.moveTo(cx, cy);
+            else ctx.lineTo(cx, cy);
+          }
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
     }
 
     // 6. Visual Beam & Lightning FX (under/over projectiles)

@@ -6,6 +6,7 @@ class SoundEngine {
     this.ctx = null;
     this.lastShotAt = 0;
     this.lastPopAt = 0;
+    this.lastPickupAt = 0;
   }
 
   ensure() {
@@ -88,6 +89,27 @@ class SoundEngine {
     gain.connect(ctx.destination);
     osc.start(t);
     osc.stop(t + 0.22);
+  }
+
+  playPickup(big = false) {
+    const nowMs = performance.now();
+    if (!big && nowMs - this.lastPickupAt < 42) return;
+    this.lastPickupAt = nowMs;
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    const base = big ? 620 : 540 + Math.random() * 170;
+    osc.frequency.setValueAtTime(base, t);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.42, t + (big ? 0.11 : 0.065));
+    gain.gain.setValueAtTime(big ? 0.095 : 0.052, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + (big ? 0.12 : 0.075));
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.13);
   }
 
   playLevelUp(apex = false) {

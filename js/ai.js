@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=12';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=13';
 
 export const BOT_SKILL_TIERS = {
   none: {
@@ -822,6 +822,39 @@ export function updateBotAI(tank, engine, dt) {
         moveY = moveY * 0.55 + (cy / cd) * 0.45;
       }
       fire = def.id === 'octo_tank' || def.id === 'dodeca_tank' || def.id === 'bullet_nova' || (mindset === 'dumb' && Math.random() < 0.4);
+    }
+  }
+
+  // 3B. Scoop up nearby broken XP pieces dropped from shattered blocks!
+  if (!tank.isBoss && !lowHp && engine.shards && engine.shards.length) {
+    const enemyClose = bestEnemy && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) < (mindset === 'greedy' ? 210 : 300);
+    if (!enemyClose) {
+      const scanR = mindset === 'greedy' ? 460 : mindset === 'farmer' ? 380 : 300;
+      const scanR2 = scanR * scanR;
+      let bestShard = null;
+      let bestShardScore = -1e9;
+      for (const sh of engine.shards) {
+        if (sh.pickupDelay > 0.12) continue;
+        const sdx = sh.x - tank.x;
+        const sdy = sh.y - tank.y;
+        const sd2 = sdx * sdx + sdy * sdy;
+        if (sd2 > scanR2) continue;
+        const sd = Math.sqrt(sd2);
+        const sc = sh.xp * (mindset === 'greedy' ? 5.5 : 3.4) - sd * 0.85;
+        if (sc > bestShardScore) {
+          bestShardScore = sc;
+          bestShard = sh;
+        }
+      }
+      if (bestShard && (bestShard.xp >= 15 || !bestPoly || bestShardScore > -120)) {
+        const sdx = bestShard.x - tank.x;
+        const sdy = bestShard.y - tank.y;
+        const sd = Math.max(1, Math.hypot(sdx, sdy));
+        // Blend strongly toward broken XP pieces while keeping guns firing at target!
+        const w = bestShard.xp >= 60 ? 0.92 : 0.78;
+        moveX = moveX * (1 - w) + (sdx / sd) * w;
+        moveY = moveY * (1 - w) + (sdy / sd) * w;
+      }
     }
   }
 

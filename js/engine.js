@@ -5,11 +5,11 @@
 import {
   COLORS, TEAM_COLORS, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
-  skillPointsForLevel, levelFromXp,
-} from './config.js?v=12';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=12';
-import { initBotBrain, updateBotAI } from './ai.js?v=12';
-import { sfx } from './audio.js?v=12';
+  skillPointsForLevel, levelFromXp, lightenHex,
+} from './config.js?v=13';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=13';
+import { initBotBrain, updateBotAI } from './ai.js?v=13';
+import { sfx } from './audio.js?v=13';
 
 let NEXT_ID = 1;
 
@@ -17,6 +17,7 @@ const SMASHER_BLOCKED_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'r
 const ALL_DRONE_KINDS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion']);
 const REVIVED_DRONE_KINDS = new Set(['necroDrone', 'triDrone', 'pentaDrone', 'octaDrone']);
 const ADMIN_OP_CLASSES = new Set(['admin_hypernova', 'admin_omega_rail', 'arena_closer']);
+const MAX_SHARDS = 340;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -36,6 +37,7 @@ export class GameEngine {
 
     this.tanks = [];
     this.polygons = [];
+    this.shards = [];
     this.projectiles = [];
     this.particles = [];
     this.fx = [];
@@ -104,6 +106,7 @@ export class GameEngine {
 
     this.tanks = [];
     this.polygons = [];
+    this.shards = [];
     this.projectiles = [];
     this.particles = [];
     this.fx = [];
@@ -1456,6 +1459,125 @@ export class GameEngine {
     });
   }
 
+  spawnBrokenShards(poly) {
+    const count = 3 + Math.floor(Math.random() * 4); // Strictly 3 to 6 random broken pieces!
+    const totalXp = Math.max(count, Math.round(poly.xp || 1));
+
+    // Random uneven size weights so some pieces are chunky slabs and others are rough splinters
+    const weights = [];
+    let wSum = 0;
+    for (let i = 0; i < count; i++) {
+      const w = 0.62 + Math.random() * 0.95;
+      weights.push(w);
+      wSum += w;
+    }
+
+    // Split poly.xp proportionally across the 3-6 pieces (exact sum === totalXp, min 1 XP per piece!)
+    const xpParts = [];
+    let assigned = 0;
+    for (let i = 0; i < count; i++) {
+      if (i === count - 1) {
+        xpParts.push(Math.max(1, totalXp - assigned));
+      } else {
+        const share = Math.max(1, Math.round((weights[i] / wSum) * totalXp));
+        const maxAllowed = Math.max(1, totalXp - assigned - (count - 1 - i));
+        const val = Math.min(share, maxAllowed);
+        xpParts.push(val);
+        assigned += val;
+      }
+    }
+
+    const baseAng0 = (poly.angle || 0) + Math.random() * Math.PI * 2;
+    const isBig = poly.radius >= 42 || poly.shiny || (poly.dim && poly.dim >= 3);
+    const life = isBig ? 36 : 22;
+
+    for (let i = 0; i < count; i++) {
+      const frac = weights[i] / (wSum / count); // ~0.65..1.45
+      const r = clamp(poly.radius * (0.31 + frac * 0.14), 7.5, 29);
+
+      // Build an irregular, jagged, poorly broken-off polygon silhouette (5-8 asymmetric vertices + chipped notches!)
+      const nVerts = 5 + Math.floor(Math.random() * 4);
+      const steps = [];
+      let sSum = 0;
+      for (let k = 0; k < nVerts; k++) {
+        const st = 0.45 + Math.random() * 1.15;
+        steps.push(st);
+        sSum += st;
+      }
+
+      const stretchX = 1.12 + Math.random() * 0.56;
+      const stretchY = 0.56 + Math.random() * 0.38;
+      const chipIdxA = Math.floor(Math.random() * nVerts);
+      const chipIdxB = (chipIdxA + 2) % nVerts;
+      const sharpIdx = (chipIdxA + 1) % nVerts;
+
+      const verts = [];
+      let accA = 0;
+      let notchPt = null;
+      for (let k = 0; k < nVerts; k++) {
+        const ang = (accA / sSum) * Math.PI * 2;
+        accA += steps[k];
+        let radMult;
+        if (k === chipIdxA) {
+          radMult = 0.36 + Math.random() * 0.24; // deep jagged broken bite/notch!
+        } else if (k === chipIdxB && nVerts >= 6) {
+          radMult = 0.48 + Math.random() * 0.24; // secondary chipped edge
+        } else if (k === sharpIdx) {
+          radMult = 1.14 + Math.random() * 0.30; // sharp jagged splinter point!
+        } else {
+          radMult = 0.78 + Math.random() * 0.44;
+        }
+        const vx = Math.cos(ang) * r * radMult * stretchX;
+        const vy = Math.sin(ang) * r * radMult * stretchY;
+        verts.push({ x: vx, y: vy });
+        if (k === chipIdxA) notchPt = [vx, vy];
+      }
+
+      // Internal jagged fracture crack line radiating from the chipped notch
+      const crack = notchPt
+        ? [
+            notchPt,
+            [notchPt[0] * 0.35 + (Math.random() - 0.5) * r * 0.28, notchPt[1] * 0.35 + (Math.random() - 0.5) * r * 0.28],
+            [-notchPt[0] * 0.18 + (Math.random() - 0.5) * r * 0.32, -notchPt[1] * 0.18 + (Math.random() - 0.5) * r * 0.32],
+          ]
+        : null;
+
+      const dirA = baseAng0 + (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.72;
+      const spawnDist = poly.radius * (0.24 + Math.random() * 0.42);
+      const burstSpd = (90 + Math.random() * 145) * (poly.radius >= 50 ? 1.25 : 1.0);
+      const col = poly.dim === 4 && i % 2 === 0 ? '#7c3aed' : poly.color;
+
+      this.shards.push({
+        id: NEXT_ID++,
+        x: clamp(poly.x + Math.cos(dirA) * spawnDist, r + 8, this.arenaW - r - 8),
+        y: clamp(poly.y + Math.sin(dirA) * spawnDist, r + 8, this.arenaH - r - 8),
+        vx: Math.cos(dirA) * burstSpd + (poly.vx || 0) * 0.35,
+        vy: Math.sin(dirA) * burstSpd + (poly.vy || 0) * 0.35,
+        angle: Math.random() * Math.PI * 2,
+        vAngle: (Math.random() < 0.5 ? -1 : 1) * (2.6 + Math.random() * 5.2),
+        radius: r,
+        xp: xpParts[i],
+        color: col,
+        shiny: !!poly.shiny,
+        dim: poly.dim || 2,
+        verts,
+        crack,
+        phase: Math.random() * Math.PI * 2,
+        pickupDelay: 0.22,
+        life,
+        maxLife: life,
+        collected: false,
+      });
+    }
+
+    // Keep shard count bounded for silky 60fps (evict oldest low-XP slivers first!)
+    while (this.shards.length > MAX_SHARDS) {
+      let dropIdx = this.shards.findIndex((s) => s.xp <= 30);
+      if (dropIdx < 0) dropIdx = 0;
+      this.shards.splice(dropIdx, 1);
+    }
+  }
+
   // ==================== DAMAGE & DEATH ====================
   damagePolygon(poly, amount, attackerTank) {
     if (poly.hp <= 0) return;
@@ -1463,6 +1585,9 @@ export class GameEngine {
     poly.hitFlash = 0.08;
     if (poly.hp <= 0) {
       this.spawnRingFx(poly.x, poly.y, poly.radius * 0.7, poly.radius * (poly.dim >= 3 ? 2.6 : 1.9), poly.color);
+      // Split broken block into 3–6 jagged collectible XP pieces!
+      this.spawnBrokenShards(poly);
+
       // Celebratory micro-shard burst when shattering a rare 3D or 4D shape!
       if (poly.dim >= 3) {
         const count = poly.dim === 4 ? 22 : 14;
@@ -1483,13 +1608,12 @@ export class GameEngine {
         }
       }
       if (attackerTank && attackerTank.alive) {
-        this.grantXp(attackerTank, poly.xp);
         if (attackerTank === this.player) {
           sfx.playPop(poly.radius >= 45);
           if (poly.dim === 4) {
-            this.pushToast(`YOU SHATTERED A 4D TESSERACT! (+${poly.xp.toLocaleString()} XP)`, 'is-apex');
+            this.pushToast(`YOU SHATTERED A 4D TESSERACT! Grab the pieces (+${poly.xp.toLocaleString()} XP)!`, 'is-apex');
           } else if (poly.dim === 3) {
-            this.pushToast(`Shattered a rare ${poly.label}! (+${poly.xp.toLocaleString()} XP)`, 'is-apex');
+            this.pushToast(`Shattered a rare ${poly.label}! Grab the pieces (+${poly.xp.toLocaleString()} XP)!`, 'is-apex');
           }
         }
 
@@ -1922,6 +2046,88 @@ export class GameEngine {
       this.resolveCircleWalls(poly);
     }
 
+    // 3B. Update Broken XP Shards (jagged fractured pieces that tanks pick up for XP!)
+    if (this.shards.length) {
+      const shardDrag = Math.pow(0.92, dt * 60);
+      const shardSpinDrag = Math.pow(0.955, dt * 60);
+      let anyRemoved = false;
+
+      for (const sh of this.shards) {
+        sh.life -= dt;
+        if (sh.life <= 0) {
+          sh.collected = true;
+          anyRemoved = true;
+          continue;
+        }
+        if (sh.pickupDelay > 0) sh.pickupDelay = Math.max(0, sh.pickupDelay - dt);
+
+        // Magnetic pickup pull & collection by nearby alive non-boss tanks
+        let pulled = false;
+        if (sh.pickupDelay <= 0) {
+          let nearestTank = null;
+          let nearestDist = Infinity;
+          let nearestPullR = 0;
+
+          for (const t of this.tanks) {
+            if (!t.alive || t.isBoss) continue;
+            const pullR = t.radius * 2.35 + sh.radius + 54;
+            const dx = t.x - sh.x;
+            const dy = t.y - sh.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 <= pullR * pullR) {
+              const d = Math.sqrt(d2);
+              if (d < nearestDist) {
+                nearestDist = d;
+                nearestTank = t;
+                nearestPullR = pullR;
+              }
+            }
+          }
+
+          if (nearestTank) {
+            const collectR = nearestTank.radius + sh.radius + 8;
+            if (nearestDist <= collectR) {
+              this.grantXp(nearestTank, sh.xp);
+              this.spawnRingFx(sh.x, sh.y, sh.radius * 0.4, sh.radius * 1.9, lightenHex(sh.color, 0.48));
+              if (nearestTank === this.player) {
+                sfx.playPickup(sh.xp >= 150);
+              }
+              sh.collected = true;
+              anyRemoved = true;
+              continue;
+            }
+            // Smooth responsive magnetic scoop pull into the tank!
+            const d = Math.max(1, nearestDist);
+            const pullStrength = 760 + (1 - d / nearestPullR) * 1480;
+            sh.vx += ((nearestTank.x - sh.x) / d) * pullStrength * dt;
+            sh.vy += ((nearestTank.y - sh.y) / d) * pullStrength * dt;
+            pulled = true;
+          }
+        }
+
+        if (!pulled) {
+          sh.vx *= shardDrag;
+          sh.vy *= shardDrag;
+        } else {
+          const spd = Math.hypot(sh.vx, sh.vy);
+          if (spd > 680) {
+            sh.vx = (sh.vx / spd) * 680;
+            sh.vy = (sh.vy / spd) * 680;
+          }
+        }
+        sh.vAngle *= shardSpinDrag;
+        // Subtle idle drift-wobble spin so broken pieces feel gently alive on the floor
+        sh.angle += (sh.vAngle + Math.sin(this.simTime * 1.6 + sh.phase) * 0.14) * dt;
+        sh.x = clamp(sh.x + sh.vx * dt, sh.radius + 6, this.arenaW - sh.radius - 6);
+        sh.y = clamp(sh.y + sh.vy * dt, sh.radius + 6, this.arenaH - sh.radius - 6);
+        this.resolveCircleWalls(sh);
+      }
+
+      if (anyRemoved) {
+        this.shards = this.shards.filter((s) => !s.collected && s.life > 0);
+      }
+    }
+
     // 4. Update Projectiles (Drones, Revived Triangles/Pentagons/Octagons, Minions, Traps, Missiles, Vortexes, Boomerangs, Bullets)
     const ownerMap = new Map(this.tanks.map((t) => [t.id, t]));
     const trapDrag = Math.pow(0.88, dt * 60);
@@ -2066,6 +2272,17 @@ export class GameEngine {
             const f = (1 - d / pullR) * strength * dt;
             poly.vx += (dx / d) * f;
             poly.vy += (dy / d) * f;
+          }
+        }
+        for (const sh of this.shards) {
+          const dx = p.x - sh.x;
+          const dy = p.y - sh.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < pullR2 && d2 > 36) {
+            const d = Math.sqrt(d2);
+            const f = (1 - d / pullR) * strength * 1.15 * dt;
+            sh.vx += (dx / d) * f;
+            sh.vy += (dy / d) * f;
           }
         }
         for (const other of this.tanks) {
