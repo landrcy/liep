@@ -27,6 +27,7 @@ export class AdminPanel {
       invisible: document.getElementById('admInvisible'),
       overclock: document.getElementById('admOverclock'),
       rainbow: document.getElementById('admRainbow'),
+      showBotAi: document.getElementById('admShowBotAi'),
 
       levelSlider: document.getElementById('admLevelSlider'),
       levelVal: document.getElementById('admLevelVal'),
@@ -117,6 +118,10 @@ export class AdminPanel {
     this.el.rainbow.addEventListener('change', () => {
       this.engine.admin.rainbow = this.el.rainbow.checked;
       if (this.engine.player) this.engine.player.rainbow = this.engine.admin.rainbow;
+    });
+    this.el.showBotAi.addEventListener('change', () => {
+      this.engine.admin.showBotAi = this.el.showBotAi.checked;
+      this.ui.pushToast(`Bot AI Tags: ${this.engine.admin.showBotAi ? 'VISIBLE' : 'HIDDEN'}`);
     });
 
     // Level slider
@@ -352,6 +357,7 @@ export class AdminPanel {
     this.el.invisible.checked = a.invisible;
     this.el.overclock.checked = a.overclock;
     this.el.rainbow.checked = a.rainbow;
+    this.el.showBotAi.checked = a.showBotAi;
 
     const lv = p ? p.level : 1;
     this.el.levelSlider.value = String(lv);

@@ -374,7 +374,7 @@ export class ArenaRenderer {
     ctx.fillRect(0, 0, engine.arenaW, engine.arenaH);
 
     // Subtle Pentagon Nest central tint
-    const nestR = Math.min(engine.arenaW, engine.arenaH) * 0.16;
+    const nestR = Math.min(engine.arenaW, engine.arenaH) * 0.12;
     ctx.fillStyle = theme.nestTint;
     ctx.beginPath();
     ctx.arc(engine.arenaW * 0.5, engine.arenaH * 0.5, nestR, 0, Math.PI * 2);
@@ -750,6 +750,25 @@ export class ArenaRenderer {
       ctx.restore();
     }
 
+    // 7.5 Subtle Quick-Fading Destroyed-Bullet Micro-Particles (3–7 tiny Diep dots)
+    if (engine.particles && engine.particles.length) {
+      ctx.save();
+      ctx.lineWidth = 1.4;
+      for (const pt of engine.particles) {
+        if (pt.x < minX || pt.x > maxX || pt.y < minY || pt.y > maxY) continue;
+        const t = Math.max(0, pt.life / pt.maxLife);
+        const r = pt.radius * (0.45 + 0.55 * t);
+        ctx.globalAlpha = t * 0.78;
+        ctx.fillStyle = pt.color;
+        ctx.strokeStyle = darkenHex(pt.color, 0.28);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // 8. Tanks & Orbiting Defense Shields
     for (const tank of engine.tanks) {
       if (!tank.alive) continue;
@@ -822,7 +841,7 @@ export class ArenaRenderer {
         ctx.restore();
       }
 
-      // Name, Boss Tag & Health Bar
+      // Name, Boss Tag, Optional Admin Bot AI Tag & Health Bar
       if (visAlpha > 0.14) {
         ctx.save();
         ctx.globalAlpha = visAlpha;
@@ -835,6 +854,16 @@ export class ArenaRenderer {
           const ny = tank.y - tank.radius - (tank.isBoss ? 14 : 10);
           ctx.strokeText(tank.name, tank.x, ny);
           ctx.fillText(tank.name, tank.x, ny);
+
+          if (!tank.isBoss && engine.admin.showBotAi && tank.ai) {
+            const tag = `${tank.ai.skill.label.toUpperCase()} · ${tank.ai.mindset.label}`;
+            ctx.font = '700 10px "JetBrains Mono", monospace';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#222222';
+            ctx.fillStyle = tank.ai.skill.color || '#ffffff';
+            ctx.strokeText(tag, tank.x, ny - 15);
+            ctx.fillText(tag, tank.x, ny - 15);
+          }
         }
         if (tank.hp < tank.maxHp || tank.isBoss) {
           this.drawHealthBar(ctx, tank.x, tank.y + tank.radius + 11, Math.max(38, tank.radius * 1.9), tank.hp / tank.maxHp);
@@ -910,7 +939,7 @@ export class ArenaRenderer {
     // Pentagon nest faint marker
     mctx.fillStyle = 'rgba(118, 141, 252, 0.16)';
     mctx.beginPath();
-    mctx.arc(mw * 0.5, mh * 0.5, mw * 0.16, 0, Math.PI * 2);
+    mctx.arc(mw * 0.5, mh * 0.5, mw * 0.12, 0, Math.PI * 2);
     mctx.fill();
 
     // Team bases

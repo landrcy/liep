@@ -31,6 +31,7 @@ export class GameEngine {
     this.tanks = [];
     this.polygons = [];
     this.projectiles = [];
+    this.particles = [];
     this.fx = [];
     this.walls = [];
     this.teamBases = [];
@@ -41,9 +42,9 @@ export class GameEngine {
     this.playerNick = 'Player';
     this.lastDeathLevel = 1;
 
-    this.camera = { x: 2100, y: 2100, zoom: 1.0, targetZoom: 1.0, offX: 0, offY: 0 };
+    this.camera = { x: 6000, y: 6000, zoom: 1.0, targetZoom: 1.0, offX: 0, offY: 0 };
     this.mouseScreen = { x: 0, y: 0 };
-    this.mouseWorld = { x: 2100, y: 2100 };
+    this.mouseWorld = { x: 6000, y: 6000 };
 
     this.autoFire = false;
     this.autoSpin = false;
@@ -62,6 +63,7 @@ export class GameEngine {
       invisible: false,
       overclock: false,
       rainbow: false,
+      showBotAi: false,
       sizeMult: 1.0,
       speedMult: 1.0,
       reloadMult: 1.0,
@@ -69,7 +71,7 @@ export class GameEngine {
       bulletSizeMult: 1.0,
       recoilMult: 1.0,
       fovMult: 1.0,
-      botCount: 16,
+      botCount: 32,
       bodyColor: null,
       barrelColor: null,
     };
@@ -95,6 +97,7 @@ export class GameEngine {
     this.tanks = [];
     this.polygons = [];
     this.projectiles = [];
+    this.particles = [];
     this.fx = [];
     this.walls = [];
     this.teamBases = [];
@@ -105,22 +108,22 @@ export class GameEngine {
     this.buildTeamBases();
     if (this.mode.maze) this.buildMazeWalls();
 
-    // Populate initial polygons (outer shapes + Pentagon Nest center!)
+    // Populate initial polygons across the massive 3× arena + central Pentagon Nest
     for (let i = 0; i < this.mode.maxPolygons; i++) {
       this.spawnRandomPolygon();
     }
-    // Guarantee iconic Alpha Pentagons in the central Pentagon Nest
-    const alphaCount = this.mode.id === 'sandbox' ? 2 : 5;
+    // Guarantee iconic Alpha Pentagons in the spacious central Pentagon Nest
+    const nestR = Math.min(this.arenaW, this.arenaH) * 0.12;
+    const alphaCount = this.mode.id === 'sandbox' ? 4 : 14;
     for (let i = 0; i < alphaCount; i++) {
       const ang = (i / alphaCount) * Math.PI * 2 + Math.random() * 0.4;
-      const dist = 70 + Math.random() * 240;
+      const dist = 120 + Math.random() * (nestR * 0.68);
       this.spawnPolygon('alpha_pentagon', this.arenaW * 0.5 + Math.cos(ang) * dist, this.arenaH * 0.5 + Math.sin(ang) * dist);
     }
 
-    // Spawn initial AI bots with staggered starting levels so the leaderboard feels alive immediately!
+    // All regular AI bots start at Level 1 and genuinely break shapes & fight to level up!
     for (let i = 0; i < this.admin.botCount; i++) {
-      const startLv = i < 3 ? 32 + Math.floor(Math.random() * 18) : i < 8 ? 15 + Math.floor(Math.random() * 18) : 1 + Math.floor(Math.random() * 14);
-      this.spawnBot(startLv);
+      this.spawnBot(1);
     }
 
     this.camera.x = this.arenaW * 0.5;
@@ -134,13 +137,13 @@ export class GameEngine {
 
   buildTeamBases() {
     if (this.mode.teams === 2) {
-      const bw = 360;
+      const bw = 920;
       this.teamBases = [
         { team: 'blue', color: TEAM_COLORS.blue, x: 0, y: 0, w: bw, h: this.arenaH },
         { team: 'red', color: TEAM_COLORS.red, x: this.arenaW - bw, y: 0, w: bw, h: this.arenaH },
       ];
     } else if (this.mode.teams === 4) {
-      const bs = 540;
+      const bs = 1380;
       this.teamBases = [
         { team: 'blue',   color: TEAM_COLORS.blue,   x: 0, y: 0, w: bs, h: bs },
         { team: 'green',  color: TEAM_COLORS.green,  x: this.arenaW - bs, y: 0, w: bs, h: bs },
@@ -151,26 +154,24 @@ export class GameEngine {
   }
 
   buildMazeWalls() {
-    // Authentic Diep.io boxy corridor blocks leaving the central Pentagon Nest open!
-    const cell = 220;
+    // Authentic Diep.io chunky corridor blocks scaled for the 3× Maze arena, leaving central Nest open!
+    const cell = 360;
     const cols = Math.floor(this.arenaW / cell);
     const rows = Math.floor(this.arenaH / cell);
     const cx = cols * 0.5;
     const cy = rows * 0.5;
+    const nestClearR = Math.min(this.arenaW, this.arenaH) * 0.145;
     for (let r = 1; r < rows - 1; r++) {
       for (let c = 1; c < cols - 1; c++) {
-        // Leave central Pentagon Nest open
-        if (Math.hypot(c - cx, r - cy) < 3.4) continue;
-        // Deterministic-feeling sparse organic clusters
-        if (Math.random() < 0.145) {
+        if (Math.hypot(c - cx, r - cy) < 4.2) continue;
+        if (Math.random() < 0.115) {
           const spanX = Math.random() < 0.35 ? 2 : 1;
           const spanY = spanX === 1 && Math.random() < 0.35 ? 2 : 1;
           const wx = c * cell;
           const wy = r * cell;
           const ww = spanX * cell;
           const wh = spanY * cell;
-          // Ensure block stays clear of nest
-          if (Math.hypot(wx + ww * 0.5 - this.arenaW * 0.5, wy + wh * 0.5 - this.arenaH * 0.5) < 620) continue;
+          if (Math.hypot(wx + ww * 0.5 - this.arenaW * 0.5, wy + wh * 0.5 - this.arenaH * 0.5) < nestClearR) continue;
           this.walls.push({ x: wx, y: wy, w: ww, h: wh });
         }
       }
@@ -199,17 +200,17 @@ export class GameEngine {
       const base = this.teamBases.find((b) => b.team === team);
       if (base) {
         return {
-          x: base.x + 60 + Math.random() * Math.max(40, base.w - 120),
-          y: base.y + 60 + Math.random() * Math.max(40, base.h - 120),
+          x: base.x + 80 + Math.random() * Math.max(60, base.w - 160),
+          y: base.y + 80 + Math.random() * Math.max(60, base.h - 160),
         };
       }
     }
-    for (let tries = 0; tries < 40; tries++) {
-      const x = 160 + Math.random() * (this.arenaW - 320);
-      const y = 160 + Math.random() * (this.arenaH - 320);
-      if (this.isInsideWall(x, y, radius + 24)) continue;
-      // Avoid spawning right inside Pentagon Nest if possible
-      if (tries < 25 && Math.hypot(x - this.arenaW * 0.5, y - this.arenaH * 0.5) < 520) continue;
+    const nestClear = Math.min(this.arenaW, this.arenaH) * 0.16;
+    for (let tries = 0; tries < 45; tries++) {
+      const x = 220 + Math.random() * (this.arenaW - 440);
+      const y = 220 + Math.random() * (this.arenaH - 440);
+      if (this.isInsideWall(x, y, radius + 30)) continue;
+      if (tries < 30 && Math.hypot(x - this.arenaW * 0.5, y - this.arenaH * 0.5) < nestClear) continue;
       return { x, y };
     }
     return { x: this.arenaW * 0.2, y: this.arenaH * 0.2 };
@@ -367,7 +368,7 @@ export class GameEngine {
     if (this.onHudDirty) this.onHudDirty();
   }
 
-  spawnBot(startLevel = 1, pos = null) {
+  spawnBot(startLevel = 1, pos = null, forceSkill = null, forceMindset = null) {
     let team = null;
     if (this.mode.teams === 2) {
       const blues = this.tanks.filter((t) => t.alive && t.team === 'blue').length;
@@ -391,13 +392,24 @@ export class GameEngine {
       x: pos ? pos.x : undefined,
       y: pos ? pos.y : undefined,
     });
-    initBotBrain(bot);
-    // Let pre-leveled bots evolve immediately
-    let guard = 0;
-    while (guard++ < 5) {
-      const avail = getAvailableUpgrades(bot.classId, bot.level, bot.ignoredTier);
-      if (!avail.length) break;
-      this.setTankClass(bot, avail[Math.floor(Math.random() * avail.length)]);
+    initBotBrain(bot, forceSkill, forceMindset);
+
+    // Only pre-evolve when explicitly spawned at higher level (e.g., via Admin Panel)
+    if (startLevel >= 15) {
+      let guard = 0;
+      while (guard++ < 5) {
+        const avail = getAvailableUpgrades(bot.classId, bot.level, bot.ignoredTier);
+        if (!avail.length) break;
+        if (bot.ai.preferSmasher && bot.classId === 'tank' && bot.level >= 30 && bot.ignoredTier < 2) {
+          bot.ignoredTier = 2;
+          continue;
+        }
+        const def = TANKS[bot.classId];
+        const idx = typeof def?.tier === 'number' ? def.tier - 1 : 0;
+        const pref = (bot.ai.steps[idx] || []).filter((id) => avail.includes(id));
+        const pick = pref.length ? pref[Math.floor(Math.random() * pref.length)] : avail[Math.floor(Math.random() * avail.length)];
+        this.setTankClass(bot, pick);
+      }
     }
     return bot;
   }
@@ -406,9 +418,10 @@ export class GameEngine {
     const keys = ['boss_guardian', 'boss_summoner', 'boss_defender', 'boss_fallen_booster', 'boss_fallen_overlord', 'boss_void_sovereign'];
     const id = bossKey && TANKS[bossKey] ? bossKey : keys[Math.floor(Math.random() * keys.length)];
     const def = TANKS[id];
+    const nestR = Math.min(this.arenaW, this.arenaH) * 0.14;
     const p = pos || {
-      x: this.arenaW * 0.5 + (Math.random() - 0.5) * 900,
-      y: this.arenaH * 0.5 + (Math.random() - 0.5) * 900,
+      x: this.arenaW * 0.5 + (Math.random() - 0.5) * nestR * 2,
+      y: this.arenaH * 0.5 + (Math.random() - 0.5) * nestR * 2,
     };
     const boss = this.createTank({
       name: def.name,
@@ -430,7 +443,7 @@ export class GameEngine {
     boss.stats.moveSpd = 4;
     boss.stats.bodyDmg = 6;
     this.recalcTankStats(boss, true);
-    initBotBrain(boss);
+    initBotBrain(boss, 'high', 'aggressive');
 
     const banner = id === 'boss_guardian'
       ? 'The Guardian of the Pentagons has spawned!'
@@ -470,20 +483,20 @@ export class GameEngine {
   }
 
   spawnRandomPolygon() {
-    const inNest = Math.random() < 0.28;
+    const inNest = Math.random() < 0.24;
     let x, y, type;
     if (inNest) {
       const a = Math.random() * Math.PI * 2;
-      const d = Math.random() * Math.min(this.arenaW, this.arenaH) * 0.16;
+      const d = Math.sqrt(Math.random()) * Math.min(this.arenaW, this.arenaH) * 0.12;
       x = this.arenaW * 0.5 + Math.cos(a) * d;
       y = this.arenaH * 0.5 + Math.sin(a) * d;
       const roll = Math.random();
       if (roll < 0.004) type = 'green_pentagon';
-      else if (roll < 0.06) type = 'hexagon';
+      else if (roll < 0.075) type = 'hexagon';
       else type = 'pentagon';
     } else {
-      x = 80 + Math.random() * (this.arenaW - 160);
-      y = 80 + Math.random() * (this.arenaH - 160);
+      x = 90 + Math.random() * (this.arenaW - 180);
+      y = 90 + Math.random() * (this.arenaH - 180);
       if (this.isInsideWall(x, y, 42)) return;
       const roll = Math.random();
       if (roll < 0.0025) type = 'green_square';
@@ -632,6 +645,9 @@ export class GameEngine {
           this.spawnBot(30 + Math.floor(Math.random() * 25), { x: ox + Math.cos(a) * 160, y: oy + Math.sin(a) * 160 });
         }
         this.pushToast('Spawned 5 Rival AI Bots!');
+      } else if (kind === 'god') {
+        this.spawnBot(60, { x: ox, y: oy }, 'god', 'aggressive');
+        this.pushToast('Spawned RARE GOD-TIER Apex Bot (Lv 60)!', 'is-apex');
       } else {
         const lv = Number(kind) || 30;
         this.spawnBot(lv, { x: ox, y: oy });
@@ -660,6 +676,7 @@ export class GameEngine {
     }
     this.polygons = [];
     this.projectiles = [];
+    this.particles = [];
     this.pushToast('ARENA NUKED!', 'is-boss');
   }
 
@@ -944,6 +961,34 @@ export class GameEngine {
     this.fx.push({ type: 'ring', x, y, r0, r1, color, life: 0.28, maxLife: 0.28 });
   }
 
+  spawnBulletParticles(proj) {
+    if (!proj || proj._caught) return;
+    // Skip off-screen bullet bursts on the giant 3x map to stay locked at 60 FPS
+    const dx = proj.x - this.camera.x;
+    const dy = proj.y - this.camera.y;
+    if (dx * dx + dy * dy > 1550 * 1550) return;
+    if (this.particles.length >= 280) return;
+
+    // Subtle 3–7 tiny Diep-colored dots that pop softly & fade out fast!
+    const count = 3 + Math.floor(Math.random() * 5);
+    const baseR = clamp(proj.radius * 0.28, 2.1, 4.4);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 45 + Math.random() * 95;
+      const maxLife = 0.18 + Math.random() * 0.16;
+      this.particles.push({
+        x: proj.x + Math.cos(a) * proj.radius * 0.28,
+        y: proj.y + Math.sin(a) * proj.radius * 0.28,
+        vx: Math.cos(a) * spd + proj.vx * 0.16,
+        vy: Math.sin(a) * spd + proj.vy * 0.16,
+        radius: baseR * (0.72 + Math.random() * 0.52),
+        color: proj.color || COLORS.player,
+        life: maxLife,
+        maxLife,
+      });
+    }
+  }
+
   // ==================== DAMAGE & DEATH ====================
   damagePolygon(poly, amount, attackerTank) {
     if (poly.hp <= 0) return;
@@ -1048,27 +1093,31 @@ export class GameEngine {
     // Update world mouse coordinates
     this.updateMouseWorld();
 
-    // 1. Maintain Polygons, Nest Crashers, Bots, and Roaming Bosses
-    if (this.polygons.length < this.mode.maxPolygons && Math.random() < 0.45) {
-      this.spawnRandomPolygon();
+    // 1. Maintain Polygons, Nest Crashers, Bots, and Roaming Bosses across the 3× arena
+    for (let k = 0; k < 2; k++) {
+      if (this.polygons.length < this.mode.maxPolygons && Math.random() < 0.62) {
+        this.spawnRandomPolygon();
+      }
     }
     this.crasherTimer -= dt;
     if (this.crasherTimer <= 0) {
-      this.crasherTimer = 2.4;
+      this.crasherTimer = 1.9;
       const crashers = this.polygons.filter((p) => p.isCrasher).length;
-      if (crashers < 14) {
+      if (crashers < 26) {
+        const nestR = Math.min(this.arenaW, this.arenaH) * 0.11;
         const a = Math.random() * Math.PI * 2;
-        const d = 40 + Math.random() * 240;
+        const d = 80 + Math.random() * nestR;
         this.spawnPolygon(Math.random() < 0.28 ? 'big_crasher' : 'crasher', this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d);
       }
     }
 
     this.botRespawnTimer -= dt;
     if (this.botRespawnTimer <= 0) {
-      this.botRespawnTimer = 1.6;
+      this.botRespawnTimer = 1.4;
       const bots = this.tanks.filter((t) => t.alive && !t.isPlayer && !t.isBoss).length;
       if (bots < this.admin.botCount) {
-        this.spawnBot(1 + Math.floor(Math.random() * 14));
+        // Bots always respawn at Level 1 and earn XP by breaking shapes & fighting!
+        this.spawnBot(1);
       } else if (bots > this.admin.botCount) {
         // Trim excess bots when Admin slider lowers bot count
         const victim = this.tanks.find((t) => t.alive && !t.isPlayer && !t.isBoss);
@@ -1376,20 +1425,23 @@ export class GameEngine {
           const spd = Math.hypot(p.vx, p.vy);
           if (spd > 640) { p.vx = (p.vx / spd) * 640; p.vy = (p.vy / spd) * 640; }
           if (p.age > 0.9 && d < owner.radius + p.radius + 14) {
+            p._caught = true;
             p.life = 0; // caught cleanly!
           }
         }
       } else if (p.kind === 'vortexOrb') {
         p.vx *= Math.pow(0.975, dt * 60);
         p.vy *= Math.pow(0.975, dt * 60);
-        // Real gravitational radial pull on nearby polygons, enemy bullets, and enemy tanks!
+        // Real gravitational radial pull on nearby polygons and enemy tanks!
         const pullR = p.radius * 5.6;
+        const pullR2 = pullR * pullR;
         const strength = 440 * (p.vortexPull || 1);
         for (const poly of this.polygons) {
           const dx = p.x - poly.x;
           const dy = p.y - poly.y;
-          const d = Math.hypot(dx, dy);
-          if (d < pullR && d > 8) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 < pullR2 && d2 > 64) {
+            const d = Math.sqrt(d2);
             const f = (1 - d / pullR) * strength * dt;
             poly.vx += (dx / d) * f;
             poly.vy += (dy / d) * f;
@@ -1399,15 +1451,16 @@ export class GameEngine {
           if (!other.alive || other.id === p.ownerId || (p.team && other.team === p.team)) continue;
           const dx = p.x - other.x;
           const dy = p.y - other.y;
-          const d = Math.hypot(dx, dy);
-          if (d < pullR && d > 10) {
+          const d2 = dx * dx + dy * dy;
+          if (d2 < pullR2 && d2 > 100) {
+            const d = Math.sqrt(d2);
             const f = (1 - d / pullR) * strength * 0.72 * dt;
             other.vx += (dx / d) * f;
             other.vy += (dy / d) * f;
           }
         }
         if (p.life <= 0) {
-          this.spawnRingFx(p.x, p.y, p.radius, pullR * 0.65, '#c084fc');
+          this.spawnRingFx(p.x, p.y, p.radius, pullR * 0.65, p.color);
         }
       } else if (p.kind === 'missile') {
         // Accelerate forward + eject small propulsion bullets backward!
@@ -1477,6 +1530,7 @@ export class GameEngine {
               this.resolveCircleWallSingle(p, w);
             } else {
               if (p.kind === 'clusterBomb') this.detonateCluster(p);
+              p.hp = 0;
               p.life = 0;
             }
             break;
@@ -1493,11 +1547,31 @@ export class GameEngine {
     // 5. Spatial-Hash Collisions (Authentic Diep.io Penetration vs Body Damage clashing!)
     this.handleCollisions(dt, ownerMap);
 
-    // 6. Update FX & Cleanup dead entities
+    // 6. Update FX, subtle bullet-pop micro-particles & cleanup dead entities
     for (const f of this.fx) f.life -= dt;
     this.fx = this.fx.filter((f) => f.life > 0);
+
+    const pDrag = Math.pow(0.88, dt * 60);
+    for (const pt of this.particles) {
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= pDrag;
+      pt.vy *= pDrag;
+      pt.life -= dt;
+    }
+    this.particles = this.particles.filter((pt) => pt.life > 0);
+
     this.polygons = this.polygons.filter((p) => p.hp > 0);
-    this.projectiles = this.projectiles.filter((p) => p.life > 0 && p.hp > 0);
+
+    const aliveProjs = [];
+    for (const p of this.projectiles) {
+      if (p.life > 0 && p.hp > 0) {
+        aliveProjs.push(p);
+      } else {
+        this.spawnBulletParticles(p);
+      }
+    }
+    this.projectiles = aliveProjs;
     this.tanks = this.tanks.filter((t) => t.alive || t === this.player);
 
     // 7. Smooth Camera Follow + FoV Scaling + Predator Right-Click Zoom!
