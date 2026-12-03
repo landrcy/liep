@@ -4,9 +4,9 @@
 //  2) Top-left Evolution Upgrade Cards when leveling up
 //  3) Skill Tree Nodes (Upward Tree, 360° Radial Wheel & Bosses/OP cards)
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST } from './config.js?v=9';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=9';
-import { renderTankPreview } from './renderer.js?v=9';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST } from './config.js?v=10';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=10';
+import { renderTankPreview } from './renderer.js?v=10';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',

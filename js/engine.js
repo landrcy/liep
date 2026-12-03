@@ -6,10 +6,10 @@ import {
   COLORS, TEAM_COLORS, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp,
-} from './config.js?v=9';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=9';
-import { initBotBrain, updateBotAI } from './ai.js?v=9';
-import { sfx } from './audio.js?v=9';
+} from './config.js?v=10';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=10';
+import { initBotBrain, updateBotAI } from './ai.js?v=10';
+import { sfx } from './audio.js?v=10';
 
 let NEXT_ID = 1;
 
@@ -2533,8 +2533,8 @@ export class GameEngine {
       const effFov = def.fovMult * (1 + spZoom * 0.075);
       const lvZoom = 1 / (1 + Math.min(me.level - 1, 90) * 0.0046);
       const desiredZoom = clamp((lvZoom / effFov) * this.admin.fovMult, 0.30, 1.85);
-      const zLerp = 1 - Math.exp(-5 * dt);
-      const oLerp = 1 - Math.exp(-7 * dt);
+      const zLerp = 1 - Math.exp(-2.8 * dt);
+      const oLerp = 1 - Math.exp(-4.5 * dt);
       const cLerp = 1 - Math.exp(-11 * dt);
       this.camera.zoom += (desiredZoom - this.camera.zoom) * zLerp;
 

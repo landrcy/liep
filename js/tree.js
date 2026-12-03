@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=9';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=9';
-import { renderTankPreview } from './renderer.js?v=9';
-import { tooltip } from './tooltip.js?v=9';
+import { SPECIAL_STAT_DEFS } from './config.js?v=10';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=10';
+import { renderTankPreview } from './renderer.js?v=10';
+import { tooltip } from './tooltip.js?v=10';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -83,10 +83,15 @@ export class ClassTreeView {
     this.layoutMode = 'linear'; // 'linear' | 'radial'
     this.query = '';
 
-    // Pan & Zoom camera transform for the tree stage
+    // Pan & Zoom camera transform for the tree stage (with smooth damped zoom interpolation!)
     this.scale = 0.65;
     this.panX = 0;
     this.panY = 0;
+    this.targetScale = 0.65;
+    this.targetPanX = 0;
+    this.targetPanY = 0;
+    this.animFrame = null;
+    this.lastAnimTime = 0;
     this.stageW = 1280;
     this.stageH = 1150;
     this.dragging = false;
@@ -134,6 +139,7 @@ export class ClassTreeView {
 
   close() {
     tooltip.hide();
+    this.stopCameraAnim();
     this.el.modal.hidden = true;
     this.el.search.blur();
   }
@@ -142,6 +148,61 @@ export class ClassTreeView {
     const show = typeof force === 'boolean' ? force : this.el.modal.hidden;
     if (show) this.open();
     else this.close();
+  }
+
+  stopCameraAnim() {
+    if (this.animFrame !== null) {
+      cancelAnimationFrame(this.animFrame);
+      this.animFrame = null;
+    }
+    this.lastAnimTime = 0;
+  }
+
+  setCameraImmediate(scale, panX, panY) {
+    this.stopCameraAnim();
+    this.scale = this.targetScale = scale;
+    this.panX = this.targetPanX = panX;
+    this.panY = this.targetPanY = panY;
+    this.applyTransform();
+  }
+
+  animateCameraTo(scale, panX, panY) {
+    this.targetScale = scale;
+    this.targetPanX = panX;
+    this.targetPanY = panY;
+    this.startCameraAnim();
+  }
+
+  startCameraAnim() {
+    if (this.animFrame !== null) return;
+    this.lastAnimTime = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.12, Math.max(0.001, (now - this.lastAnimTime) / 1000));
+      this.lastAnimTime = now;
+      // Silky exponential glide (~9.0/s) for calm, smooth zooming without overshoot
+      const alpha = 1 - Math.exp(-9.0 * dt);
+      this.scale += (this.targetScale - this.scale) * alpha;
+      this.panX += (this.targetPanX - this.panX) * alpha;
+      this.panY += (this.targetPanY - this.panY) * alpha;
+
+      const done = Math.abs(this.targetScale - this.scale) < 0.0008
+        && Math.abs(this.targetPanX - this.panX) < 0.6
+        && Math.abs(this.targetPanY - this.panY) < 0.6;
+
+      if (done) {
+        this.scale = this.targetScale;
+        this.panX = this.targetPanX;
+        this.panY = this.targetPanY;
+        this.applyTransform();
+        this.animFrame = null;
+        this.lastAnimTime = 0;
+        return;
+      }
+
+      this.applyTransform();
+      this.animFrame = requestAnimationFrame(tick);
+    };
+    this.animFrame = requestAnimationFrame(tick);
   }
 
   buildBranchTabs() {
@@ -219,17 +280,21 @@ export class ClassTreeView {
       this.render();
     });
 
-    // Zoom toolbar
-    this.el.zoomInBtn.addEventListener('click', () => this.zoomBy(1.24));
-    this.el.zoomOutBtn.addEventListener('click', () => this.zoomBy(1 / 1.24));
-    this.el.zoomResetBtn.addEventListener('click', () => this.focusSmart(0.85));
-    this.el.zoomFitBtn.addEventListener('click', () => this.fitAll());
+    // Gentle smooth zoom toolbar buttons
+    this.el.zoomInBtn.addEventListener('click', () => this.zoomBy(1.14));
+    this.el.zoomOutBtn.addEventListener('click', () => this.zoomBy(1 / 1.14));
+    this.el.zoomResetBtn.addEventListener('click', () => this.focusSmart(0.85, true));
+    this.el.zoomFitBtn.addEventListener('click', () => this.fitAll(true));
 
-    // Drag to pan inside viewport
+    // Drag to pan inside viewport (immediate 1:1 tracking for crisp feel)
     const vp = this.el.viewport;
     vp.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || this.activeBranch === 'special') return;
       tooltip.hide();
+      this.stopCameraAnim();
+      this.targetScale = this.scale;
+      this.targetPanX = this.panX;
+      this.targetPanY = this.panY;
       this.dragging = true;
       this.dragMoved = false;
       this.dragStartX = e.clientX;
@@ -244,8 +309,8 @@ export class ClassTreeView {
       const dx = e.clientX - this.dragStartX;
       const dy = e.clientY - this.dragStartY;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) this.dragMoved = true;
-      this.panX = this.panStartX + dx;
-      this.panY = this.panStartY + dy;
+      this.panX = this.targetPanX = this.panStartX + dx;
+      this.panY = this.targetPanY = this.panStartY + dy;
       this.applyTransform();
     });
 
@@ -257,10 +322,10 @@ export class ClassTreeView {
 
     vp.addEventListener('dblclick', (e) => {
       if (e.target.closest('.tree-node') || this.activeBranch === 'special') return;
-      this.fitAll();
+      this.fitAll(true);
     });
 
-    // Mouse-wheel zoom anchored cleanly to pointer position (zooms out to 8% to view full tree!)
+    // Smooth, slow, delta-proportional wheel/trackpad zoom anchored cleanly to pointer position
     vp.addEventListener('wheel', (e) => {
       if (this.activeBranch === 'special') return;
       e.preventDefault();
@@ -268,27 +333,29 @@ export class ClassTreeView {
       const rect = vp.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.scale * factor));
-      const ratio = nextScale / this.scale;
-      this.panX = mx - (mx - this.panX) * ratio;
-      this.panY = my - (my - this.panY) * ratio;
-      this.scale = nextScale;
-      this.applyTransform();
+      const rawDy = e.deltaMode === 1 ? e.deltaY * 24 : e.deltaMode === 2 ? e.deltaY * 320 : e.deltaY;
+      const dy = Math.max(-90, Math.min(90, rawDy));
+      const sensitivity = e.ctrlKey ? 0.0016 : 0.00105;
+      const factor = Math.exp(-dy * sensitivity);
+      const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.targetScale * factor));
+      const ratio = nextScale / this.targetScale;
+      const nextPanX = mx - (mx - this.targetPanX) * ratio;
+      const nextPanY = my - (my - this.targetPanY) * ratio;
+      this.animateCameraTo(nextScale, nextPanX, nextPanY);
     }, { passive: false });
   }
 
   zoomBy(factor) {
     if (this.activeBranch === 'special') return;
+    tooltip.hide();
     const rect = this.el.viewport.getBoundingClientRect();
     const cx = rect.width * 0.5;
     const cy = rect.height * 0.5;
-    const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.scale * factor));
-    const ratio = nextScale / this.scale;
-    this.panX = cx - (cx - this.panX) * ratio;
-    this.panY = cy - (cy - this.panY) * ratio;
-    this.scale = nextScale;
-    this.applyTransform();
+    const nextScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.targetScale * factor));
+    const ratio = nextScale / this.targetScale;
+    const nextPanX = cx - (cx - this.targetPanX) * ratio;
+    const nextPanY = cy - (cy - this.targetPanY) * ratio;
+    this.animateCameraTo(nextScale, nextPanX, nextPanY);
   }
 
   applyTransform() {
@@ -306,7 +373,7 @@ export class ClassTreeView {
     }
   }
 
-  fitAll() {
+  fitAll(animate = false) {
     const rect = this.el.viewport.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const isRadial = this.layoutMode === 'radial' && this.activeBranch === 'all';
@@ -316,42 +383,45 @@ export class ClassTreeView {
     const availH = Math.max(120, rect.height - 28);
     const sx = availW / this.stageW;
     const sy = availH / this.stageH;
-    this.scale = Math.max(MIN_ZOOM, Math.min(1.02, Math.min(sx, sy)));
-    this.panX = leftPad + Math.max(0, (availW - this.stageW * this.scale) * 0.5);
-    this.panY = 14 + Math.max(0, (availH - this.stageH * this.scale) * 0.5);
-    this.applyTransform();
+    const nextScale = Math.max(MIN_ZOOM, Math.min(1.02, Math.min(sx, sy)));
+    const nextPanX = leftPad + Math.max(0, (availW - this.stageW * nextScale) * 0.5);
+    const nextPanY = 14 + Math.max(0, (availH - this.stageH * nextScale) * 0.5);
+    if (animate) this.animateCameraTo(nextScale, nextPanX, nextPanY);
+    else this.setCameraImmediate(nextScale, nextPanX, nextPanY);
   }
 
-  focusSmart(preferredScale = null) {
+  focusSmart(preferredScale = null, animate = false) {
     const rect = this.el.viewport.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
     // 360° Radial mode or individual branch tabs: fit the entire clean tree cleanly on screen!
     if ((this.activeBranch !== 'all' || this.layoutMode === 'radial') && !preferredScale) {
-      this.fitAll();
+      this.fitAll(animate);
       return;
     }
 
     // For Full Tree (Upward), fit all 7 tiers vertically from Tank (bottom) to Final (top), centered on Tank / current class!
     const leftPad = 104;
     const fitHScale = (rect.height - 26) / this.stageH;
-    this.scale = preferredScale || Math.max(0.42, Math.min(0.86, fitHScale));
+    const nextScale = preferredScale || Math.max(0.42, Math.min(0.86, fitHScale));
     const curId = this.engine.player?.classId;
     const targetNode = (curId && this.nodeMap.get(curId)) || this.nodeMap.get('tank');
     const centerX = leftPad + (rect.width - leftPad) * 0.5;
+    let nextPanX, nextPanY;
     if (targetNode) {
-      this.panX = centerX - targetNode.x * this.scale;
+      nextPanX = centerX - targetNode.x * nextScale;
       if (preferredScale) {
         const anchorY = targetNode === this.nodeMap.get('tank') ? rect.height * 0.84 : rect.height * 0.5;
-        this.panY = anchorY - targetNode.y * this.scale;
+        nextPanY = anchorY - targetNode.y * nextScale;
       } else {
-        this.panY = (rect.height - this.stageH * this.scale) * 0.5;
+        nextPanY = (rect.height - this.stageH * nextScale) * 0.5;
       }
     } else {
-      this.panX = centerX - this.stageW * 0.5 * this.scale;
-      this.panY = (rect.height - this.stageH * this.scale) * 0.5;
+      nextPanX = centerX - this.stageW * 0.5 * nextScale;
+      nextPanY = (rect.height - this.stageH * nextScale) * 0.5;
     }
-    this.applyTransform();
+    if (animate) this.animateCameraTo(nextScale, nextPanX, nextPanY);
+    else this.setCameraImmediate(nextScale, nextPanX, nextPanY);
   }
 
   panToNode(id) {
@@ -360,10 +430,10 @@ export class ClassTreeView {
     const rect = this.el.viewport.getBoundingClientRect();
     const isLinear = !(this.layoutMode === 'radial' && this.activeBranch === 'all');
     const leftPad = isLinear ? 104 : 0;
-    this.scale = Math.max(this.scale, 0.72);
-    this.panX = leftPad + (rect.width - leftPad) * 0.5 - node.x * this.scale;
-    this.panY = rect.height * 0.5 - node.y * this.scale;
-    this.applyTransform();
+    const nextScale = Math.max(this.targetScale, 0.72);
+    const nextPanX = leftPad + (rect.width - leftPad) * 0.5 - node.x * nextScale;
+    const nextPanY = rect.height * 0.5 - node.y * nextScale;
+    this.animateCameraTo(nextScale, nextPanX, nextPanY);
   }
 
   // ==================== GRAPH SPANNING TREE ====================
