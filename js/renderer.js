@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=15';
-import { TANKS } from './tanks.js?v=15';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=16';
+import { TANKS } from './tanks.js?v=16';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -514,6 +514,51 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.rect(len * 0.54, -hw * 0.36, len * 0.24, wid * 0.36);
     ctx.fill();
     ctx.stroke();
+  } else if (barrel.shape === 'vacuum') {
+    // Scavenger widened suction vacuum funnel: wide flared scoop mouth + darkened inner throat + intake ribs
+    const neck = len * 0.42;
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.56);
+    ctx.lineTo(neck, -hw * 0.62);
+    ctx.lineTo(len, -hw * 1.18);
+    ctx.lineTo(len, hw * 1.18);
+    ctx.lineTo(neck, hw * 0.62);
+    ctx.lineTo(0, hw * 0.56);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Darkened recessed vacuum intake mouth cavity
+    ctx.fillStyle = darkenHex(barrelColor, 0.34);
+    ctx.beginPath();
+    ctx.moveTo(len * 0.72, -hw * 0.80);
+    ctx.lineTo(len * 0.96, -hw * 1.04);
+    ctx.lineTo(len * 0.96, hw * 1.04);
+    ctx.lineTo(len * 0.72, hw * 0.80);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Intake collar band
+    ctx.fillStyle = darkenHex(barrelColor, 0.16);
+    ctx.beginPath();
+    ctx.rect(neck * 0.76, -hw * 0.68, len * 0.16, wid * 0.68);
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'exhaust') {
+    // Scavenger small rear output chute where digested parts pop out (and burst out on damage!)
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 1.05);
+    ctx.lineTo(len, -hw * 0.72);
+    ctx.lineTo(len, hw * 0.72);
+    ctx.lineTo(0, hw * 1.05);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Small dark exhaust lip ring
+    ctx.fillStyle = darkenHex(barrelColor, 0.28);
+    ctx.beginPath();
+    ctx.rect(len * 0.76, -hw * 0.82, len * 0.24, wid * 0.82);
+    ctx.fill();
+    ctx.stroke();
   } else {
     // Classic Diep.io crisp rectangle barrel
     ctx.beginPath();
@@ -538,6 +583,8 @@ export function drawTankVector(ctx, opts) {
     strokeColor = '#555555',
     recoilArr = null,
     turretAngles = null,
+    stomach = null,
+    stomachCap = 12,
     alpha = 1,
     hitFlash = 0,
     lineWidth = 3,
@@ -664,6 +711,53 @@ export function drawTankVector(ctx, opts) {
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+
+  // 3B. Scavenger Visible Colored Multi-Part Stomach Chamber right inside the tank hull!
+  if (def.scavenger) {
+    const bellyR = radius * 0.72;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, bellyR, 0, Math.PI * 2);
+    ctx.fillStyle = darkenHex(fillCol, 0.44);
+    ctx.fill();
+
+    // Clip to circular stomach window and stack every eaten item in its exact eaten color!
+    ctx.save();
+    ctx.clip();
+    const list = stomach && stomach.length ? stomach : null;
+    if (list) {
+      const cap = Math.max(1, stomachCap || 12);
+      const diam = bellyR * 2;
+      let curY = bellyR; // fill upward from bottom of belly window
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        const frac = Math.max(0, it.size / cap);
+        const h = Math.min(curY + bellyR, frac * diam);
+        if (h <= 0.4) continue;
+        ctx.fillStyle = it.color || '#ffe869';
+        ctx.fillRect(-bellyR - 2, curY - h, diam + 4, h);
+        // Subtle crisp divider between stacked colored parts
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.fillRect(-bellyR - 2, curY - h, diam + 4, 1.3);
+        curY -= h;
+        if (curY <= -bellyR) break;
+      }
+    }
+    // Crisp subtle glass highlight arc on upper-left of stomach chamber
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(-bellyR * 0.28, -bellyR * 0.34, bellyR * 0.44, bellyR * 0.22, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Outer metallic belly window bezel
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(2.0, lineWidth * 0.78);
+    ctx.beginPath();
+    ctx.arc(0, 0, bellyR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // 4. Mounted Auto-Turrets (drawn cleanly on top of tank body!)
@@ -1690,6 +1784,44 @@ export class ArenaRenderer {
         ctx.restore();
       }
 
+      // Scavenger Active Vacuum Suction Cone (animated inward-flowing wind chevrons!)
+      if (def.scavenger && tank.vacuumActive) {
+        const vacLen = tank.vacuumRange || (215 + (tank.stats?.vacuumRange || 0) * 44);
+        const halfAng = (35 + Math.min(tank.stats?.vacuumRange || 0, 12) * 1.5) * (Math.PI / 180);
+        ctx.save();
+        ctx.translate(tank.x, tank.y);
+        ctx.rotate(tank.angle);
+        // Translucent Diep-clean suction funnel wedge
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([9, 8]);
+        ctx.lineDashOffset = nowSec * 90;
+        ctx.beginPath();
+        ctx.moveTo(tank.radius * 1.35, -tank.radius * 0.72);
+        ctx.arc(0, 0, vacLen, -halfAng, halfAng);
+        ctx.lineTo(tank.radius * 1.35, tank.radius * 0.72);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 3 animated inward-streaming airflow chevrons pulling straight toward the widened nozzle!
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 2.6;
+        for (let k = 0; k < 3; k++) {
+          const phase = ((nowSec * 1.65 + k / 3) % 1);
+          const dist = vacLen - phase * (vacLen - tank.radius * 1.75);
+          const fade = Math.sin(phase * Math.PI);
+          const arcSpan = halfAng * 0.68;
+          ctx.strokeStyle = `rgba(224, 242, 254, ${(fade * 0.52).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, dist, -arcSpan, arcSpan);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       drawTankVector(ctx, {
         def,
         x: tank.x,
@@ -1702,6 +1834,8 @@ export class ArenaRenderer {
         strokeColor: theme.stroke,
         recoilArr: tank.barrelRecoil,
         turretAngles: tank.turretAngles,
+        stomach: def.scavenger ? tank.stomach : null,
+        stomachCap: tank.stomachCap || 12,
         alpha: visAlpha,
         hitFlash: tank.hitFlash,
         lineWidth: tank.radius > 42 ? 4 : 3,
@@ -1720,7 +1854,7 @@ export class ArenaRenderer {
         ctx.restore();
       }
 
-      // Name, Boss Tag, Optional Admin Bot AI Tag & Health Bar
+      // Name, Boss Tag, Optional Admin Bot AI Tag, Health Bar & Scavenger Colored Stomach Bar
       if (visAlpha > 0.14) {
         ctx.save();
         ctx.globalAlpha = visAlpha;
@@ -1744,8 +1878,36 @@ export class ArenaRenderer {
             ctx.fillText(tag, tank.x, ny - 15);
           }
         }
-        if (tank.hp < tank.maxHp || tank.isBoss) {
+        const showHp = tank.hp < tank.maxHp || tank.isBoss;
+        if (showHp) {
           this.drawHealthBar(ctx, tank.x, tank.y + tank.radius + 11, Math.max(38, tank.radius * 1.9), tank.hp / tank.maxHp);
+        }
+        // Multi-colored Stomach Storage Bar below Scavenger showing every eaten part shrinking in real time!
+        if (def.scavenger && tank.stomach && tank.stomach.length > 0) {
+          const bw = Math.max(46, tank.radius * 2.15);
+          const bh = 6.5;
+          const bx = tank.x - bw * 0.5;
+          const by = tank.y + tank.radius + (showHp ? 21 : 11);
+          const cap = Math.max(1, tank.stomachCap || 12);
+
+          ctx.fillStyle = '#333842';
+          ctx.beginPath();
+          ctx.roundRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 4);
+          ctx.fill();
+
+          let curX = bx;
+          for (let i = 0; i < tank.stomach.length; i++) {
+            const it = tank.stomach[i];
+            const segW = Math.min(bx + bw - curX, (it.size / cap) * bw);
+            if (segW <= 0.4) continue;
+            ctx.fillStyle = it.color || '#ffe869';
+            ctx.fillRect(curX, by, segW, bh);
+            if (i > 0) {
+              ctx.fillStyle = 'rgba(0,0,0,0.45)';
+              ctx.fillRect(curX, by, 1.2, bh);
+            }
+            curX += segW;
+          }
         }
         ctx.restore();
       }

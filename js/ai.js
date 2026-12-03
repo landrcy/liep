@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=15';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=16';
 
 export const BOT_SKILL_TIERS = {
   none: {
@@ -180,14 +180,25 @@ const PATH_ARCHETYPES = [
     steps: [['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner'], ['skybreaker', 'comet']],
   },
   {
+    name: 'Scavenger Vacuum',
+    mindsets: ['farmer', 'greedy'],
+    preferLv20: true,
+    build: ['vacuumRange', 'eatSpeed', 'stomachSize', 'moveSpd', 'maxHp', 'regen'],
+    steps: [['scavenger']],
+  },
+  {
     name: 'Melee Colossus',
     mindsets: ['aggressive', 'greedy', 'dumb'],
+    preferSmasher: true,
+    preferLv20: true,
     build: ['bodyDmg', 'maxHp', 'moveSpd', 'regen'],
     steps: [['brawler'], ['smasher', 'vanguard'], ['colossus', 'mace_knight', 'auto_smasher'], ['juggernaut', 'titan'], ['leviathan', 'behemoth']],
   },
   {
     name: 'Melee Assassin',
     mindsets: ['aggressive', 'greedy'],
+    preferSmasher: true,
+    preferLv20: true,
     build: ['moveSpd', 'bodyDmg', 'maxHp', 'regen'],
     steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'dread_ram'], ['shredder', 'behemoth', 'leviathan']],
   },
@@ -222,10 +233,10 @@ const PATH_ARCHETYPES = [
     steps: [['sniper'], ['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['rail_emperor', 'star_piercer']],
   },
   {
-    name: 'Sniper Javelin Stratagier',
+    name: 'Stratagier Splitter',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['javelin'], ['stratagier'], ['grand_stratagier', 'electric_gate']],
+    steps: [['stratagier'], ['grand_stratagier', 'electric_gate']],
   },
   {
     name: 'Sniper Javelin Boomerang & Mortar',
@@ -284,6 +295,7 @@ function pickArchetype(mindsetId, skillId) {
   return {
     pathName: chosen.name,
     preferSmasher: !!chosen.preferSmasher,
+    preferLv20: !!chosen.preferLv20,
     steps: chosen.steps,
     build,
   };
@@ -303,6 +315,7 @@ export function initBotBrain(tank, forceSkill = null, forceMindset = null) {
     steps: arch.steps,
     build: arch.build,
     preferSmasher: arch.preferSmasher,
+    preferLv20: arch.preferLv20,
     wanderAngle: Math.random() * Math.PI * 2,
     wanderTimer: 1.0 + Math.random() * 2.4,
     strafeDir: Math.random() < 0.5 ? 1 : -1,
@@ -383,16 +396,18 @@ export function updateBotAI(tank, engine, dt) {
         }
 
         // High/Expert/God interleave stats evenly up to cap instead of dumping blindly into one stat
+        const activeBuild = def.scavenger ? ['vacuumRange', 'eatSpeed', 'stomachSize', 'moveSpd', 'maxHp', 'regen'] : ai.build;
         if (sk.id === 'high' || sk.id === 'expert' || sk.id === 'god') {
           let bestKey = null;
           let bestScore = -Infinity;
-          for (let i = 0; i < ai.build.length; i++) {
-            const key = ai.build[i];
+          for (let i = 0; i < activeBuild.length; i++) {
+            const key = activeBuild[i];
             const val = tank.stats[key] || 0;
             const cap = engine.getStatCap(tank);
             if (val >= cap) continue;
             if (def.smasher && ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback'].includes(key)) continue;
-            const priorityScore = (ai.build.length - i) * 1.4 - val * 1.15;
+            if (!def.scavenger && (key === 'vacuumRange' || key === 'eatSpeed' || key === 'stomachSize')) continue;
+            const priorityScore = (activeBuild.length - i) * 1.4 - val * 1.15;
             if (priorityScore > bestScore) {
               bestScore = priorityScore;
               bestKey = key;
@@ -400,7 +415,7 @@ export function updateBotAI(tank, engine, dt) {
           }
           if (bestKey && engine.spendStatPoint(tank, bestKey)) spent = true;
         } else {
-          for (const statKey of ai.build) {
+          for (const statKey of activeBuild) {
             if (engine.spendStatPoint(tank, statKey)) {
               spent = true;
               break;
@@ -420,7 +435,7 @@ export function updateBotAI(tank, engine, dt) {
         // Dumb / None bots occasionally stall upgrading briefly
         if (sk.id === 'none' && Math.random() < 0.35) {
           // wait another cycle
-        } else if (ai.preferSmasher && tank.classId === 'tank' && tank.level >= 15 && tank.level < 30) {
+        } else if ((ai.preferLv20 || ai.preferSmasher) && tank.classId === 'tank' && tank.level >= 15 && tank.level < 20) {
           tank.ignoredTier = 2;
         } else {
           const pick = chooseUpgradeFromPath(tank, avail);
@@ -745,7 +760,34 @@ export function updateBotAI(tank, engine, dt) {
     + (ai.whiffTimer > 0 ? ai.whiffAngle : 0)
     + (ai.flinchTimer > 0 ? ai.flinchAngle : 0);
 
-  if (bestEnemy && !preferGreedyPoly) {
+  if (def.scavenger) {
+    // Scavenger bots vacuum nearby polygons/shards and evade aggressive tanks so they don't lose their stomach!
+    if (bestEnemy) {
+      const edx = bestEnemy.x - tank.x;
+      const edy = bestEnemy.y - tank.y;
+      const ed = Math.max(1, Math.hypot(edx, edy));
+      if (ed < 380) {
+        moveX = -edx / ed - (edy / ed) * 0.32 * ai.strafeDir;
+        moveY = -edy / ed + (edx / ed) * 0.32 * ai.strafeDir;
+      }
+    }
+    if (bestPoly) {
+      const pdx = bestPoly.x - tank.x;
+      const pdy = bestPoly.y - tank.y;
+      const pd = Math.max(1, Math.hypot(pdx, pdy));
+      aimX = bestPoly.x;
+      aimY = bestPoly.y;
+      fire = true;
+      if (!bestEnemy || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) >= 380) {
+        if (pd > 130) {
+          moveX = pdx / pd;
+          moveY = pdy / pd;
+        }
+      }
+    } else {
+      fire = true;
+    }
+  } else if (bestEnemy && !preferGreedyPoly) {
     const dx = bestEnemy.x - tank.x;
     const dy = bestEnemy.y - tank.y;
     const dist = Math.max(1, Math.hypot(dx, dy));

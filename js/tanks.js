@@ -69,8 +69,8 @@ export const TANKS = {
     branch: 'Core',
     desc: 'Classic balanced starter tank.',
     barrels: [b()],
-    upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'brawler'],
-    ignoreUpgrades: { 30: ['smasher'] },
+    upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier'],
+    ignoreUpgrades: { 20: ['scavenger', 'brawler'] },
   },
 
   // ==================== TIER 2 (LEVEL 15) ====================
@@ -125,11 +125,30 @@ export const TANKS = {
     ],
     upgrades: ['arc_coil', 'prism', 'graviton'],
   },
+  scavenger: {
+    name: 'Scavenger',
+    tier: 2,
+    unlockLevel: 20,
+    branch: 'Scavenger (Lv 20)',
+    desc: 'Skip Lv 15 → Lv 20 Vacuum Specialist! Widened suction barrel pulls shards from far away & swallows whole parts into your colored multi-part stomach — all eaten parts digest together & vent out the back, or burst out the back when you take damage!',
+    scavenger: true,
+    cap12: true,
+    specialStat: null,
+    hpMult: 1.16,
+    bodyDmgMult: 0.65,
+    speedMult: 1.06,
+    barrels: [
+      b({ shape: 'exhaust', angle: 180, length: 1.28, width: 0.46, decorative: true }),
+      b({ shape: 'vacuum', angle: 0, length: 1.90, width: 1.54, decorative: true }),
+    ],
+    upgrades: [],
+  },
   brawler: {
     name: 'Brawler',
     tier: 2,
-    branch: 'Melee (Liep)',
-    desc: 'Armored melee chassis (12/12 body stats!) — Left-Click to ram-dash through shapes & rivals!',
+    unlockLevel: 20,
+    branch: 'Melee (Lv 20)',
+    desc: 'Skip Lv 15 → Lv 20 Armored Melee Chassis (12/12 body stats!) — Left-Click to ram-dash through shapes & rivals!',
     body: 'hexagon',
     smasher: true,
     cap12: true,
@@ -353,13 +372,13 @@ export const TANKS = {
     name: 'Javelin',
     tier: 3,
     branch: 'Sniper → Javelin',
-    desc: 'Buffed tactical Sniper-branch kinetic lance — unlocks Railgun, Boomerang, Mortar, and Stratagier!',
+    desc: 'Buffed tactical Sniper-branch kinetic lance — unlocks Railgun, Boomerang, and Mortar!',
     specialStat: 'railPierce',
     fovMult: 1.24,
     barrels: [
       b({ shape: 'rail', length: 2.38, width: 0.72, accent: '#f59e0b', reload: 1.15, dmg: 1.55, pen: 1.65, spd: 1.72, spread: 0.35, recoil: 1.4 }),
     ],
-    upgrades: ['railgun', 'boomerang', 'mortar', 'stratagier'],
+    upgrades: ['railgun', 'boomerang', 'mortar'],
   },
   // --- Sniper -> Javelin Tier 4 (Level 45) ---
   railgun: {
@@ -393,15 +412,16 @@ export const TANKS = {
     ],
     upgrades: ['cluster', 'barrage'],
   },
+  // --- Standalone Tier 2 Stratagier Path (directly off Basic Tank at Lv 15!) ---
   stratagier: {
     name: 'Stratagier',
-    tier: 4,
-    branch: 'Sniper → Javelin',
-    desc: 'Fires large tactical shells that split after 2 seconds into 2 sharp diagonal darts — upgrade Splitter Count (max Lv 3) for +1 split dart per pip!',
+    tier: 2,
+    branch: 'Stratagier (Liep)',
+    desc: 'Standalone tactical splitter path — fires large shells that split after 2 seconds into 2 sharp diagonal darts! Upgrade Splitter Count (max Lv 3) for +1 split dart per pip.',
     specialStat: 'splitterCount',
-    fovMult: 1.26,
+    fovMult: 1.12,
     barrels: [
-      b({ shape: 'splitter', length: 2.18, width: 1.26, accent: '#38f2c2', proj: 'splitShell', splitDelay: 2.0, splitBase: 2, reload: 1.56, dmg: 1.72, pen: 1.88, spd: 1.02, size: 1.58, spread: 0.4, recoil: 1.85 }),
+      b({ shape: 'splitter', length: 2.12, width: 1.24, accent: '#38f2c2', proj: 'splitShell', splitDelay: 2.0, splitBase: 2, reload: 1.54, dmg: 1.55, pen: 1.72, spd: 1.02, size: 1.54, spread: 0.4, recoil: 1.75 }),
     ],
     upgrades: ['grand_stratagier', 'electric_gate'],
   },
@@ -1004,27 +1024,27 @@ export const TANKS = {
   },
   grand_stratagier: {
     name: 'Grand Stratagier',
-    tier: 5,
-    branch: 'Sniper → Javelin',
+    tier: 3,
+    branch: 'Stratagier (Liep)',
     desc: 'Upgraded Stratagier firing massive faster-reloading splitter shells that burst after 2 seconds into 3 sharp diagonal darts (+1 per Splitter Count pip)!',
     specialStat: 'splitterCount',
-    sizeMult: 1.08,
-    fovMult: 1.32,
+    sizeMult: 1.06,
+    fovMult: 1.24,
     barrels: [
-      b({ shape: 'splitter', length: 2.38, width: 1.44, accent: '#2dd4bf', proj: 'splitShell', splitDelay: 2.0, splitBase: 3, reload: 1.34, dmg: 2.25, pen: 2.45, spd: 1.14, size: 1.78, spread: 0.25, recoil: 2.25 }),
+      b({ shape: 'splitter', length: 2.34, width: 1.40, accent: '#2dd4bf', proj: 'splitShell', splitDelay: 2.0, splitBase: 3, reload: 1.38, dmg: 2.05, pen: 2.25, spd: 1.12, size: 1.72, spread: 0.25, recoil: 2.1 }),
     ],
     upgrades: [],
   },
   electric_gate: {
     name: 'Electric Gate',
-    tier: 5,
-    branch: 'Sniper → Javelin',
+    tier: 3,
+    branch: 'Stratagier (Liep)',
     desc: 'Splits shots into 2 (+1/pip) linked nodes that connect to their closest partner, stop at 0.5s, flash, and zap each other for 2 seconds with a lethal electric gate before vanishing!',
     specialStat: 'splitterCount',
-    sizeMult: 1.06,
-    fovMult: 1.32,
+    sizeMult: 1.05,
+    fovMult: 1.24,
     barrels: [
-      b({ shape: 'gate', length: 2.26, width: 1.28, accent: '#38bdf8', proj: 'gateShell', splitDelay: 0.10, splitBase: 2, reload: 1.50, dmg: 1.85, pen: 2.45, spd: 1.18, size: 1.38, spread: 0.3, recoil: 1.65 }),
+      b({ shape: 'gate', length: 2.24, width: 1.26, accent: '#38bdf8', proj: 'gateShell', splitDelay: 0.08, splitBase: 2, reload: 1.50, dmg: 1.78, pen: 2.35, spd: 1.16, size: 1.36, spread: 0.3, recoil: 1.6 }),
     ],
     upgrades: [],
   },
@@ -2270,29 +2290,34 @@ export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
   for (const childId of def.upgrades) {
     const child = TANKS[childId];
     if (!child || typeof child.tier !== 'number') continue;
-    const reqLv = TIER_LEVELS[child.tier];
+    const reqLv = child.unlockLevel || TIER_LEVELS[child.tier];
     if (reqLv && level >= reqLv && ignoredTier < child.tier) {
       unlocked.push(childId);
     }
   }
-  if (unlocked.length) return unlocked;
-  // Classic Diep.io Ignore-to-Smasher path at Level 30!
-  if (def.ignoreUpgrades) {
+  // Skip-Lv-15 special Lv 20 choice (Scavenger or Brawler/Melee from Basic Tank!)
+  const secretUnlocked = [];
+  if (def.ignoreUpgrades && ignoredTier < 3) {
     for (const [lvStr, list] of Object.entries(def.ignoreUpgrades)) {
-      if (level >= Number(lvStr) && ignoredTier >= 2) {
-        return list.filter((id) => TANKS[id]);
+      if (level >= Number(lvStr)) {
+        for (const id of list) {
+          if (TANKS[id] && !unlocked.includes(id)) secretUnlocked.push(id);
+        }
       }
     }
   }
-  return [];
+  if (ignoredTier >= 2) {
+    return secretUnlocked;
+  }
+  return [...unlocked, ...secretUnlocked];
 }
 
 export const ALL_TANK_LIST = Object.values(TANKS);
 export const BOT_UPGRADE_CLASSES = {
-  2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'brawler'],
-  3: ['triple_shot', 'quad_tank', 'assassin', 'overseer', 'javelin', 'destroyer', 'tri_angle', 'smasher', 'charger', 'vanguard', 'arc_coil', 'prism', 'graviton'],
-  4: ['triplet', 'penta_shot', 'octo_tank', 'ranger', 'overlord', 'necromancer', 'annihilator', 'booster', 'fighter', 'spike', 'colossus', 'battering_ram', 'berserker', 'mace_knight', 'tesla', 'helios', 'singularity', 'railgun', 'boomerang', 'mortar', 'stratagier'],
-  5: ['hyper_triplet', 'deca_shot', 'dodeca_tank', 'emperor', 'abovemancer', 'lich_lord', 'obliterator', 'afterburner', 'valkyrie', 'sawblade', 'juggernaut', 'titan', 'reaper', 'dread_ram', 'tempest', 'hyperion', 'event_horizon', 'gauss', 'railcannon', 'chakram', 'cyclone', 'cluster', 'barrage', 'grand_stratagier', 'electric_gate'],
+  2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier', 'scavenger', 'brawler'],
+  3: ['triple_shot', 'quad_tank', 'assassin', 'overseer', 'javelin', 'destroyer', 'tri_angle', 'smasher', 'charger', 'vanguard', 'arc_coil', 'prism', 'graviton', 'grand_stratagier', 'electric_gate'],
+  4: ['triplet', 'penta_shot', 'octo_tank', 'ranger', 'overlord', 'necromancer', 'annihilator', 'booster', 'fighter', 'spike', 'colossus', 'battering_ram', 'berserker', 'mace_knight', 'tesla', 'helios', 'singularity', 'railgun', 'boomerang', 'mortar'],
+  5: ['hyper_triplet', 'deca_shot', 'dodeca_tank', 'emperor', 'abovemancer', 'lich_lord', 'obliterator', 'afterburner', 'valkyrie', 'sawblade', 'juggernaut', 'titan', 'reaper', 'dread_ram', 'tempest', 'hyperion', 'event_horizon', 'gauss', 'railcannon', 'chakram', 'cyclone', 'cluster', 'barrage'],
   6: ['ascendmancer', 'trimancer', 'ion_lance', 'maelstrom', 'cataclysm'],
   7: [
     'omni_cannon', 'bullet_nova', 'star_piercer', 'deadeye', 'wraith', 'rail_emperor',

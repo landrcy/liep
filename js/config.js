@@ -91,6 +91,32 @@ export const STAT_DEFS = [
   { key: 'knockback', label: 'Bullet Knockback',   color: '#ff9c5a', perPip: '+42% push force', desc: 'Amplifies physics knockback dealt to enemy tanks, polygons, and colliding bullets.' },
 ];
 
+export const SCAVENGER_STAT_DEFS = [
+  { key: 'vacuumRange', label: 'Vacuum Range', color: '#38bdf8', perPip: '+44px suction reach', desc: 'Extends vacuum suction cone length, pull force, and long-range shard intake.' },
+  { key: 'eatSpeed',    label: 'Eat Speed',    color: '#4ade80', perPip: '+0.28 digest/s/part', desc: 'Speeds up digestion of every part inside your stomach simultaneously (more parts = faster drain!).' },
+  { key: 'stomachSize', label: 'Stomach Size', color: '#facc15', perPip: '+8 storage space',    desc: 'Expands stomach capacity so you can store more eaten parts and swallow larger arena shapes.' },
+];
+
+export const ALL_STAT_DEFS = [...STAT_DEFS, ...SCAVENGER_STAT_DEFS];
+export const SMASHER_BLOCKED_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback']);
+export const SCAVENGER_BLOCKED_STATS = new Set(['bodyDmg', 'bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback']);
+export const SCAVENGER_ONLY_STATS = new Set(['vacuumRange', 'eatSpeed', 'stomachSize']);
+
+export function getVisibleStatDefs(tankDef) {
+  if (tankDef?.scavenger) {
+    return [
+      STAT_DEFS[0], // Health Regen
+      STAT_DEFS[1], // Max Health
+      STAT_DEFS[7], // Movement Speed
+      ...SCAVENGER_STAT_DEFS, // Vacuum Range, Eat Speed, Stomach Size
+    ];
+  }
+  if (tankDef?.smasher) {
+    return STAT_DEFS.filter((s) => !SMASHER_BLOCKED_STATS.has(s.key));
+  }
+  return STAT_DEFS;
+}
+
 // Path-specific Special Stat upgrades (max 5 pips, costs 2 skill points per pip; auto-swaps & refunds on path change!)
 export const SPECIAL_STAT_MAX = 5;
 export const SPECIAL_STAT_COST = 2;

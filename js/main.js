@@ -1,11 +1,12 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL } from './config.js?v=15';
-import { GameEngine } from './engine.js?v=15';
-import { ArenaRenderer } from './renderer.js?v=15';
-import { GameUI } from './ui.js?v=15';
-import { AdminPanel } from './admin.js?v=15';
-import { sfx } from './audio.js?v=15';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=16';
+import { TANKS } from './tanks.js?v=16';
+import { GameEngine } from './engine.js?v=16';
+import { ArenaRenderer } from './renderer.js?v=16';
+import { GameUI } from './ui.js?v=16';
+import { AdminPanel } from './admin.js?v=16';
+import { sfx } from './audio.js?v=16';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -129,14 +130,17 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     const idx = digit - 1;
-    if (idx >= 0 && idx < STAT_DEFS.length) {
-      const statKey = STAT_DEFS[idx].key;
+    const def = TANKS[p.classId] || TANKS.tank;
+    const activeDefs = def.scavenger ? getVisibleStatDefs(def) : STAT_DEFS;
+    if (idx >= 0 && idx < activeDefs.length) {
+      const statDef = activeDefs[idx];
+      const statKey = statDef.key;
       if (heldKeys.has('KeyM')) {
         engine.statMaxQueue = statKey;
         while (engine.spendStatPoint(p, statKey)) {
           if (engine.admin.overclock && p.skillPoints <= 0) break;
         }
-        ui.pushToast(`Auto-Max queued: ${STAT_DEFS[idx].label}`);
+        ui.pushToast(`Auto-Max queued: ${statDef.label}`);
       } else {
         engine.spendStatPoint(p, statKey);
       }

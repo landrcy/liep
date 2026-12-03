@@ -1,14 +1,15 @@
 // Authentic Diep.io HUD Controller, Title & Death Overlays, and Interactive Class Tree Modal (Y)
 
 import {
-  GAME_MODES, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_COST,
+  GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
+  SPECIAL_STAT_DEFS, SPECIAL_STAT_COST,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=15';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=15';
-import { renderTankPreview } from './renderer.js?v=15';
-import { sfx } from './audio.js?v=15';
-import { ClassTreeView } from './tree.js?v=15';
-import { tooltip } from './tooltip.js?v=15';
+} from './config.js?v=16';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=16';
+import { renderTankPreview } from './renderer.js?v=16';
+import { sfx } from './audio.js?v=16';
+import { ClassTreeView } from './tree.js?v=16';
+import { tooltip } from './tooltip.js?v=16';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -24,8 +25,6 @@ export function formatDuration(sec) {
   const r = s % 60;
   return `${m}:${String(r).padStart(2, '0')}`;
 }
-
-const SMASHER_HIDDEN_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback']);
 
 export class GameUI {
   constructor(engine, renderer) {
@@ -177,7 +176,7 @@ export class GameUI {
       if (this.adminPanel) this.adminPanel.toggle();
     });
 
-    // Upgrade Ignore button (enables classic Level 30 Smasher path from Basic Tank!)
+    // Upgrade Ignore button (skip Lv 15 -> unlocks Lv 20 choice of Scavenger or Brawler/Melee!)
     this.el.ignoreUpgradeBtn.addEventListener('click', () => {
       const p = this.engine.player;
       if (!p || !p.alive) return;
@@ -187,11 +186,11 @@ export class GameUI {
       const nextTier = typeof firstDef?.tier === 'number'
         ? firstDef.tier
         : (typeof curDef?.tier === 'number' ? curDef.tier + 1 : 99);
-      p.ignoredTier = nextTier;
+      p.ignoredTier = Math.max(nextTier, p.ignoredTier + 1);
       this.upgradeSig = '';
       this.updateUpgrades();
-      if (p.classId === 'tank' && nextTier === 2) {
-        this.pushToast('Tier 2 ignored — reach Lv 30 as Basic Tank to unlock Smasher!');
+      if (p.classId === 'tank' && p.ignoredTier === 2) {
+        this.pushToast('Lv 15 upgrades skipped — reach Lv 20 as Basic Tank to choose Scavenger or Brawler (Melee)!');
       }
     });
 
@@ -299,18 +298,18 @@ export class GameUI {
       : 'Click Continue to jump right back into the arena.';
   }
 
-  // ==================== 9 STAT BARS + CLASS SPECIAL UPGRADE BAR [0] ====================
+  // ==================== CORE STAT BARS (9 STANDARD / 6 SCAVENGER) + CLASS SPECIAL BAR [0] ====================
   buildStatBars() {
     this.el.statBars.innerHTML = '';
-    this.statRows = STAT_DEFS.map((stat, idx) => {
-      const hotkey = idx + 1;
+    this.statRows = ALL_STAT_DEFS.map((stat, idx) => {
+      const item = { stat, hotkey: idx + 1, row: null, keyEl: null, segs: null, plus: null, segCount: 0 };
       const row = document.createElement('div');
       row.className = 'stat-row';
       row.style.setProperty('--sc', stat.color);
 
       const keyEl = document.createElement('span');
       keyEl.className = 'stat-key';
-      keyEl.textContent = String(hotkey);
+      keyEl.textContent = String(item.hotkey);
 
       const segs = document.createElement('div');
       segs.className = 'stat-segs';
@@ -329,14 +328,14 @@ export class GameUI {
         if (p && p.alive) {
           this.engine.spendStatPoint(p, stat.key);
           if (tooltip.activeAnchor === row) {
-            tooltip.showStat(row, stat, hotkey, p, this.engine);
+            tooltip.showStat(row, stat, item.hotkey, p, this.engine);
           }
         }
       });
 
       row.addEventListener('mouseenter', () => {
         const p = this.engine.player;
-        if (p && p.alive) tooltip.showStat(row, stat, hotkey, p, this.engine);
+        if (p && p.alive) tooltip.showStat(row, stat, item.hotkey, p, this.engine);
       });
       row.addEventListener('mouseleave', () => {
         if (tooltip.activeAnchor === row) tooltip.hide();
@@ -344,7 +343,11 @@ export class GameUI {
 
       row.append(keyEl, segs, lbl, plus);
       this.el.statBars.appendChild(row);
-      return { stat, hotkey, row, segs, plus, segCount: 0 };
+      item.row = row;
+      item.keyEl = keyEl;
+      item.segs = segs;
+      item.plus = plus;
+      return item;
     });
 
     // Dedicated Path-Specific Special Stat bar ([0], costs 2 skill points per pip, max 5!)
@@ -406,7 +409,7 @@ export class GameUI {
     const spCap = this.engine.getSpecialCap(p);
     const isOc = this.engine.admin.overclock;
     const baseCap = (def.smasher || def.cap12) ? 12 : 8;
-    const sig = `${cap}|${spCap}|${p.skillPoints}|${p.level >= SKILL_CAP_LEVEL ? 1 : 0}|${isOc ? 1 : 0}|${def.smasher ? 1 : 0}|${p.specialKey || ''}:${p.specialLevel || 0}|${STAT_DEFS.map((s) => p.stats[s.key]).join(',')}`;
+    const sig = `${cap}|${spCap}|${p.skillPoints}|${p.level >= SKILL_CAP_LEVEL ? 1 : 0}|${isOc ? 1 : 0}|${def.smasher ? 1 : 0}|${def.scavenger ? 1 : 0}|${p.specialKey || ''}:${p.specialLevel || 0}|${ALL_STAT_DEFS.map((s) => p.stats[s.key] || 0).join(',')}`;
     if (sig === this.lastStatSig) return;
     this.lastStatSig = sig;
 
@@ -421,10 +424,20 @@ export class GameUI {
     }
 
     const canSpendAny = p.skillPoints > 0 || isOc;
-    for (const item of this.statRows) {
-      const hiddenForSmasher = !!(def.smasher && SMASHER_HIDDEN_STATS.has(item.stat.key));
-      item.row.hidden = hiddenForSmasher;
-      if (hiddenForSmasher) continue;
+    let visibleIdx = 0;
+    for (let idx = 0; idx < this.statRows.length; idx++) {
+      const item = this.statRows[idx];
+      const key = item.stat.key;
+      const hidden = def.scavenger
+        ? SCAVENGER_BLOCKED_STATS.has(key)
+        : (SCAVENGER_ONLY_STATS.has(key) || !!(def.smasher && SMASHER_BLOCKED_STATS.has(key)));
+      item.row.hidden = hidden;
+      if (hidden) continue;
+
+      visibleIdx++;
+      const hk = def.scavenger ? visibleIdx : (idx + 1);
+      item.hotkey = hk;
+      item.keyEl.textContent = String(hk);
 
       // Rebuild segment divs only when cap changes (8 -> 12 -> 15)
       if (item.segCount !== cap) {
@@ -437,7 +450,7 @@ export class GameUI {
         item.segCount = cap;
       }
 
-      const val = p.stats[item.stat.key] || 0;
+      const val = p.stats[key] || 0;
       const children = item.segs.children;
       for (let i = 0; i < children.length; i++) {
         const filled = i < val;
@@ -511,7 +524,7 @@ export class GameUI {
     }
 
     this.el.upgradeBox.hidden = false;
-    const sig = `${p.classId}:${avail.join(',')}:${p.color}`;
+    const sig = `${p.classId}:${avail.join(',')}:${p.color}:${p.ignoredTier}`;
     if (sig === this.upgradeSig) return;
     this.upgradeSig = sig;
     this.upgradePreviews = [];
@@ -519,13 +532,17 @@ export class GameUI {
 
     const firstDef = TANKS[avail[0]];
     const tierNum = firstDef?.tier;
+    const isLv20Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 20);
     this.el.upgradeTitle.textContent = tierNum === 7
       ? 'Final Mythic (Lv 125)'
       : tierNum === 6
       ? 'Ascended (Lv 90)'
       : tierNum === 5
       ? 'Apex Evolution (Lv 60)'
+      : isLv20Only
+      ? 'Lv 20 Path Choice'
       : 'Upgrades';
+    this.el.ignoreUpgradeBtn.textContent = (p.classId === 'tank' && p.ignoredTier < 2) ? 'Skip → Lv 20' : 'Ignore';
 
     avail.forEach((id, idx) => {
       const def = TANKS[id];
@@ -560,6 +577,11 @@ export class GameUI {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag';
         tag.textContent = 'APEX';
+        btn.appendChild(tag);
+      } else if (def.unlockLevel === 20) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag';
+        tag.textContent = 'LV 20';
         btn.appendChild(tag);
       } else if (def.branch && def.branch.includes('Liep')) {
         const tag = document.createElement('span');

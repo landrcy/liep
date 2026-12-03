@@ -3,17 +3,17 @@
 // 13 projectile & energy weapon mechanics, 5 game modes, roaming bosses, and Admin Panel API.
 
 import {
-  COLORS, TEAM_COLORS, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
+  COLORS, TEAM_COLORS, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
+  SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=15';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=15';
-import { initBotBrain, updateBotAI } from './ai.js?v=15';
-import { sfx } from './audio.js?v=15';
+} from './config.js?v=16';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=16';
+import { initBotBrain, updateBotAI } from './ai.js?v=16';
+import { sfx } from './audio.js?v=16';
 
 let NEXT_ID = 1;
 
-const SMASHER_BLOCKED_STATS = new Set(['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'knockback']);
 const ALL_DRONE_KINDS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion']);
 const REVIVED_DRONE_KINDS = new Set(['necroDrone', 'triDrone', 'pentaDrone', 'octaDrone']);
 const NON_SLOWING_PROJS = new Set(['drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion', 'trap', 'vortexOrb', 'gateNode']);
@@ -25,6 +25,23 @@ const COARSE_CELL = 480;
 const AREA_SIZE = 960;
 const AREA_MAX_OUTER = 9;
 const AREA_MAX_NEST = 15;
+const POLYGON_STOMACH_SIZE = {
+  square: 3,
+  green_square: 3,
+  triangle: 5,
+  green_triangle: 5,
+  crasher: 5,
+  big_crasher: 9,
+  pentagon: 10,
+  green_pentagon: 10,
+  hexagon: 16,
+  octagon: 24,
+  alpha_pentagon: 44,
+  cube3d: 60,
+  tetra3d: 60,
+  octa3d: 64,
+  tesseract4d: 88,
+};
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -455,7 +472,7 @@ export class GameEngine {
     const def = TANKS[classId] || TANKS.tank;
     const pos = x != null ? { x, y } : this.findSpawnPos(team, 26, { isPlayer, isBoss });
     const stats = {};
-    for (const s of STAT_DEFS) stats[s.key] = 0;
+    for (const s of ALL_STAT_DEFS) stats[s.key] = 0;
 
     let color = def.bodyColor || (isPlayer ? COLORS.player : COLORS.enemy);
     if (team && !def.bodyColor) color = TEAM_COLORS[team] || color;
@@ -485,6 +502,10 @@ export class GameEngine {
       stats,
       specialKey: def.specialStat || null,
       specialLevel: 0,
+      stomach: [],
+      stomachCap: 12,
+      vacuumActive: false,
+      vacuumRange: 215,
       hp: 95,
       maxHp: 95,
       bodyDmg: 14,
@@ -547,10 +568,37 @@ export class GameEngine {
       }
     }
 
+    // If upgrading to Scavenger, refund bullet/body/reload/knockback stats cleanly for Range, Eat Speed & Stomach Size!
+    if (def.scavenger) {
+      let refunded = 0;
+      for (const bk of SCAVENGER_BLOCKED_STATS) {
+        if (tank.stats[bk] > 0) {
+          refunded += tank.stats[bk];
+          tank.skillPoints += tank.stats[bk];
+          tank.spentPoints = Math.max(0, tank.spentPoints - tank.stats[bk]);
+          tank.stats[bk] = 0;
+        }
+      }
+      if (tank === this.player && !refillHp && refunded > 0) {
+        this.pushToast(`Scavenger evolved — +${refunded} pts refunded for Range, Eat Speed & Stomach Size!`);
+      }
+    } else {
+      // Switching away from Scavenger refunds Scavenger-only stats and clears stomach
+      for (const sk of SCAVENGER_ONLY_STATS) {
+        if (tank.stats[sk] > 0) {
+          tank.skillPoints += tank.stats[sk];
+          tank.spentPoints = Math.max(0, tank.spentPoints - tank.stats[sk]);
+          tank.stats[sk] = 0;
+        }
+      }
+      tank.stomach = [];
+      tank.vacuumActive = false;
+    }
+
     // If switching from a cap-12 class down to a cap-8 class (e.g. Admin switcher), refund any excess pips cleanly
     const newCap = this.getStatCap(tank);
-    for (const s of STAT_DEFS) {
-      if (tank.stats[s.key] > newCap) {
+    for (const s of ALL_STAT_DEFS) {
+      if ((tank.stats[s.key] || 0) > newCap) {
         const extra = tank.stats[s.key] - newCap;
         tank.stats[s.key] = newCap;
         tank.skillPoints += extra;
@@ -598,6 +646,8 @@ export class GameEngine {
     tank.radius = 22 * lvScale * def.sizeMult * sizeMod;
     tank.maxHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 48) * def.hpMult * specialHpMult;
     tank.bodyDmg = (14 + tank.stats.bodyDmg * 5.8) * def.bodyDmgMult;
+    tank.stomachCap = 12 + (tank.stats.stomachSize || 0) * 8;
+    tank.vacuumRange = 215 + (tank.stats.vacuumRange || 0) * 44;
 
     if (refillHp) {
       tank.hp = tank.maxHp;
@@ -668,7 +718,7 @@ export class GameEngine {
       while (guard++ < 6) {
         const avail = getAvailableUpgrades(bot.classId, bot.level, bot.ignoredTier);
         if (!avail.length) break;
-        if (bot.ai.preferSmasher && bot.classId === 'tank' && bot.level >= 30 && bot.ignoredTier < 2) {
+        if ((bot.ai.preferLv20 || bot.ai.preferSmasher) && bot.classId === 'tank' && bot.level >= 20 && bot.ignoredTier < 2) {
           bot.ignoredTier = 2;
           continue;
         }
@@ -987,13 +1037,15 @@ export class GameEngine {
   spendStatPoint(tank, statKey) {
     if (!tank || !tank.alive) return false;
     const def = TANKS[tank.classId] || TANKS.tank;
+    if (def.scavenger && SCAVENGER_BLOCKED_STATS.has(statKey)) return false;
+    if (!def.scavenger && SCAVENGER_ONLY_STATS.has(statKey)) return false;
     if (def.smasher && SMASHER_BLOCKED_STATS.has(statKey)) return false;
     const cap = this.getStatCap(tank);
     if ((tank.stats[statKey] || 0) >= cap) return false;
     if (tank.skillPoints <= 0 && !(tank === this.player && this.admin.overclock)) return false;
     if (tank.skillPoints > 0) tank.skillPoints--;
     tank.spentPoints++;
-    tank.stats[statKey]++;
+    tank.stats[statKey] = (tank.stats[statKey] || 0) + 1;
     this.recalcTankStats(tank, false);
     if (tank === this.player && this.onHudDirty) this.onHudDirty();
     return true;
@@ -1063,12 +1115,11 @@ export class GameEngine {
     if (!this.player) return;
     const def = TANKS[this.player.classId] || TANKS.tank;
     const effCap = cap === 8 ? ((def.smasher || def.cap12) ? 12 : 8) : cap;
-    for (const s of STAT_DEFS) {
-      if (def.smasher && SMASHER_BLOCKED_STATS.has(s.key)) {
-        this.player.stats[s.key] = 0;
-      } else {
-        this.player.stats[s.key] = effCap;
-      }
+    for (const s of ALL_STAT_DEFS) {
+      const blocked = def.scavenger
+        ? SCAVENGER_BLOCKED_STATS.has(s.key)
+        : (SCAVENGER_ONLY_STATS.has(s.key) || !!(def.smasher && SMASHER_BLOCKED_STATS.has(s.key)));
+      this.player.stats[s.key] = blocked ? 0 : effCap;
     }
     const defMax = SPECIAL_STAT_DEFS[this.player.specialKey]?.maxLevel || SPECIAL_STAT_MAX;
     const spCap = cap >= 15 ? (defMax < SPECIAL_STAT_MAX ? defMax : 8) : defMax;
@@ -1080,7 +1131,7 @@ export class GameEngine {
 
   resetPlayerStats() {
     if (!this.player) return;
-    for (const s of STAT_DEFS) this.player.stats[s.key] = 0;
+    for (const s of ALL_STAT_DEFS) this.player.stats[s.key] = 0;
     this.player.specialLevel = 0;
     this.player.spentPoints = 0;
     this.player.skillPoints = skillPointsForLevel(this.player.level);
@@ -1981,7 +2032,8 @@ export class GameEngine {
 
   spawnTankCannonDrops(victim, totalXp) {
     const def = TANKS[victim.classId] || TANKS.tank;
-    const rawBarrels = (def.barrels || []).filter((br) => !br.decorative);
+    const activeBarrels = (def.barrels || []).filter((br) => !br.decorative);
+    const rawBarrels = activeBarrels.length > 0 ? activeBarrels : (def.barrels || []);
     const pieces = [];
 
     if (rawBarrels.length > 0) {
@@ -2149,6 +2201,218 @@ export class GameEngine {
     }
   }
 
+  // ==================== SCAVENGER VACUUM & COLORED MULTI-PART STOMACH ====================
+  getPolygonStomachSize(poly) {
+    if (!poly) return 3;
+    return POLYGON_STOMACH_SIZE[poly.type] || Math.max(3, Math.round((poly.radius || 18) * 0.22));
+  }
+
+  getStomachUsed(tank) {
+    if (!tank || !tank.stomach || !tank.stomach.length) return 0;
+    let sum = 0;
+    for (let i = 0; i < tank.stomach.length; i++) sum += tank.stomach[i].size;
+    return sum;
+  }
+
+  spawnBackExhaustPellet(tank, color, maxSize = 3) {
+    if (!tank) return;
+    const backAng = tank.angle + Math.PI + (Math.random() - 0.5) * 0.28;
+    const ox = tank.x + Math.cos(tank.angle + Math.PI) * (tank.radius * 1.34);
+    const oy = tank.y + Math.sin(tank.angle + Math.PI) * (tank.radius * 1.34);
+    const spd = 265 + Math.random() * 85;
+    const r = clamp(4.6 + maxSize * 0.16, 4.8, 9.8);
+    this.spawnRingFx(ox, oy, r * 0.5, r * 2.1, color);
+    if (this.particles.length < MAX_PARTICLES) {
+      this.particles.push({
+        x: ox,
+        y: oy,
+        vx: Math.cos(backAng) * spd + (tank.vx || 0) * 0.25,
+        vy: Math.sin(backAng) * spd + (tank.vy || 0) * 0.25,
+        radius: r,
+        color,
+        isPellet: true,
+        life: 0.95,
+        maxLife: 0.95,
+      });
+    }
+  }
+
+  ejectScavengerStomach(tank) {
+    if (!tank || !tank.stomach || !tank.stomach.length) return;
+    const backBase = tank.angle + Math.PI;
+    const ox = tank.x + Math.cos(backBase) * (tank.radius * 1.34);
+    const oy = tank.y + Math.sin(backBase) * (tank.radius * 1.34);
+    const items = tank.stomach;
+    const n = items.length;
+    this.spawnRingFx(ox, oy, tank.radius * 0.35, tank.radius * 1.75, '#facc15');
+
+    for (let i = 0; i < n; i++) {
+      const entry = items[i];
+      const fan = n === 1 ? 0 : ((i / (n - 1)) * 2 - 1) * 0.52;
+      const launchAng = backBase + fan + (Math.random() - 0.5) * 0.18;
+      const launchSpd = 250 + Math.random() * 160;
+      const r = clamp(7.5 + entry.size * 0.85, 8.0, 26);
+
+      // Build jagged broken shard silhouette for each ejected stomach part!
+      const nVerts = 6;
+      const verts = [];
+      for (let k = 0; k < nVerts; k++) {
+        const a = (k / nVerts) * Math.PI * 2;
+        const rm = k === 0 ? 0.45 : (0.78 + Math.random() * 0.40);
+        verts.push({ x: Math.cos(a) * r * rm * 1.15, y: Math.sin(a) * r * rm * 0.82 });
+      }
+
+      this.shards.push({
+        id: NEXT_ID++,
+        kind: 'shard',
+        ejectedFromStomach: true,
+        x: clamp(ox + Math.cos(launchAng) * 6, r + 8, this.arenaW - r - 8),
+        y: clamp(oy + Math.sin(launchAng) * 6, r + 8, this.arenaH - r - 8),
+        vx: Math.cos(launchAng) * launchSpd + (tank.vx || 0) * 0.3,
+        vy: Math.sin(launchAng) * launchSpd + (tank.vy || 0) * 0.3,
+        angle: Math.random() * Math.PI * 2,
+        vAngle: (Math.random() < 0.5 ? -1 : 1) * (4.0 + Math.random() * 5.0),
+        radius: r,
+        xp: Math.max(1, Math.round(entry.xpRemaining || 1)),
+        color: entry.color || COLORS.square,
+        shiny: false,
+        dim: 2,
+        verts,
+        crack: null,
+        phase: Math.random() * Math.PI * 2,
+        pickupDelay: 0.65,
+        life: 5.0,
+        maxLife: 5.0,
+        collected: false,
+      });
+    }
+
+    tank.stomach = [];
+  }
+
+  updateScavenger(tank, dt, wantsFire) {
+    const rangeLv = tank.stats.vacuumRange || 0;
+    const eatLv = tank.stats.eatSpeed || 0;
+    const vacLen = 215 + rangeLv * 44;
+    const vacHalfAng = (35 + Math.min(rangeLv, 12) * 1.5) * (Math.PI / 180);
+    tank.vacuumRange = vacLen;
+    tank.vacuumActive = !!wantsFire;
+
+    // 1. Active Vacuum Cone: sucks shards from far away AND swallows whole arena parts into the colored stomach!
+    if (wantsFire) {
+      const cosA = Math.cos(tank.angle);
+      const sinA = Math.sin(tank.angle);
+      const mouthX = tank.x + cosA * tank.radius * 1.72;
+      const mouthY = tank.y + sinA * tank.radius * 1.72;
+
+      // 1A. Long-range shard & dropped-cannon vacuum pull (1.55x vacuum range!)
+      const shardReach = vacLen * 1.55;
+      const shardPull = 1150 + rangeLv * 125;
+      this.forEachNear('shards', tank.x, tank.y, shardReach + 40, (sh) => {
+        if (sh.collected || sh.life <= 0 || sh.pickupDelay > 0) return;
+        const dx = sh.x - tank.x;
+        const dy = sh.y - tank.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > shardReach || dist < 1) return;
+        const angDiff = Math.abs(wrapAngle(Math.atan2(dy, dx) - tank.angle));
+        if (angDiff <= vacHalfAng + 0.28 || dist < tank.radius * 3.4) {
+          const toMx = mouthX - sh.x;
+          const toMy = mouthY - sh.y;
+          const md = Math.max(1, Math.hypot(toMx, toMy));
+          const boost = 1 + (1 - dist / shardReach) * 0.9;
+          sh.vx += (toMx / md) * shardPull * boost * dt;
+          sh.vy += (toMy / md) * shardPull * boost * dt;
+        }
+      });
+
+      // 1B. Whole polygon parts suction & swallowing into stomach (respects remaining stomach capacity!)
+      let used = this.getStomachUsed(tank);
+      const cap = tank.stomachCap || (12 + (tank.stats.stomachSize || 0) * 8);
+      const polyPullBase = 640 + rangeLv * 92;
+
+      this.forEachNear('polys', tank.x, tank.y, vacLen + 100, (poly) => {
+        if (poly.hp <= 0 || poly.alpha < 0.25) return;
+        const dx = poly.x - tank.x;
+        const dy = poly.y - tank.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > vacLen + poly.radius || dist < 1) return;
+        const angDiff = Math.abs(wrapAngle(Math.atan2(dy, dx) - tank.angle));
+        const coneSlack = Math.atan2(poly.radius + 14, Math.max(28, dist));
+        if (angDiff > vacHalfAng + coneSlack) return;
+
+        const itemSpace = this.getPolygonStomachSize(poly);
+        const fits = (used + itemSpace <= cap + 0.001);
+
+        if (fits) {
+          const toMx = mouthX - poly.x;
+          const toMy = mouthY - poly.y;
+          const md = Math.max(1, Math.hypot(toMx, toMy));
+          const massScale = clamp(32 / Math.max(18, poly.radius), 0.42, 1.48);
+          const proxBoost = 1 + (1 - Math.min(1, dist / (vacLen + poly.radius))) * 0.85;
+          poly.vx += (toMx / md) * polyPullBase * massScale * proxBoost * dt;
+          poly.vy += (toMy / md) * polyPullBase * massScale * proxBoost * dt;
+
+          // Swallow cleanly right at the widened vacuum intake BEFORE body-collision damage triggers!
+          const swallowDist = tank.radius + poly.radius + 18;
+          if (dist <= swallowDist || md <= poly.radius + tank.radius * 0.82) {
+            poly.hp = 0; // Swallowed whole — does not shatter into floor shards!
+            tank.stomach.push({
+              id: NEXT_ID++,
+              type: poly.type,
+              color: poly.color,
+              sides: poly.sides,
+              radius: poly.radius,
+              size: itemSpace,
+              maxSize: itemSpace,
+              totalXp: poly.xp,
+              xpRemaining: poly.xp,
+            });
+            used += itemSpace;
+            this.spawnRingFx(mouthX, mouthY, poly.radius * 0.35, poly.radius * 1.15, poly.color);
+            if (tank === this.player) {
+              sfx.playPickup(poly.radius >= 45);
+            }
+          }
+        } else if (dist > tank.radius + poly.radius + 52) {
+          // Oversized or stomach full: gentle distant tug only, never slams into hull!
+          const toMx = mouthX - poly.x;
+          const toMy = mouthY - poly.y;
+          const md = Math.max(1, Math.hypot(toMx, toMy));
+          poly.vx += (toMx / md) * 120 * dt;
+          poly.vy += (toMy / md) * 120 * dt;
+        }
+      });
+    }
+
+    // 2. Simultaneous Stomach Digestion: EVERY eaten part shrinks at the same rate (more parts = faster overall drain!)
+    if (tank.stomach && tank.stomach.length > 0) {
+      const ratePerItem = 0.55 + eatLv * 0.28;
+      let anyFinished = false;
+      for (let i = 0; i < tank.stomach.length; i++) {
+        const entry = tank.stomach[i];
+        const delta = Math.min(entry.size, ratePerItem * dt);
+        entry.size -= delta;
+        const xpSlice = Math.min(entry.xpRemaining, entry.totalXp * (delta / Math.max(0.01, entry.maxSize)));
+        if (xpSlice > 0) {
+          entry.xpRemaining -= xpSlice;
+          this.grantXp(tank, xpSlice);
+        }
+        if (entry.size <= 0.001) {
+          if (entry.xpRemaining > 0.01) {
+            this.grantXp(tank, entry.xpRemaining);
+            entry.xpRemaining = 0;
+          }
+          entry._done = true;
+          anyFinished = true;
+          this.spawnBackExhaustPellet(tank, entry.color, entry.maxSize);
+        }
+      }
+      if (anyFinished) {
+        tank.stomach = tank.stomach.filter((e) => !e._done);
+      }
+    }
+  }
+
   damageTank(victim, amount, attackerTank, sourceName = '') {
     if (!victim.alive || victim.invuln > 0) return;
     if (victim === this.player && this.admin.godMode) return;
@@ -2163,6 +2427,10 @@ export class GameEngine {
     victim.hp -= finalAmt;
     victim.lastDamageAt = this.simTime;
     victim.hitFlash = 0.09;
+    // If Scavenger takes ANY real damage, all eaten parts in its stomach launch violently out the back!
+    if (finalAmt > 0 && victim.stomach && victim.stomach.length > 0) {
+      this.ejectScavengerStomach(victim);
+    }
     if (attackerTank) {
       victim.lastAttackerId = attackerTank.id;
       victim.lastAttackerName = attackerTank.name;
@@ -2464,8 +2732,13 @@ export class GameEngine {
         }
       }
 
-      // Barrel firing & recoil recovery (includes Special Stat reload tradeoffs, e.g., Heavy Caliber -6.5% reload/pip!)
+      // Barrel firing & recoil recovery (or Scavenger Vacuum & Stomach Digestion!)
       const wantsFire = tank.input.fire || (isMe && this.autoFire);
+      if (def.scavenger) {
+        this.updateScavenger(tank, dt, wantsFire);
+      } else {
+        tank.vacuumActive = false;
+      }
       const specialReloadMult = Math.pow(1.0695, this.getSpecialLevel(tank, 'shellMass'))
         * Math.pow(1.058, this.getSpecialLevel(tank, 'clusterYield'))
         * Math.pow(1.052, this.getSpecialLevel(tank, 'railPierce') + this.getSpecialLevel(tank, 'splitterCount'))
@@ -2585,7 +2858,8 @@ export class GameEngine {
 
           for (const t of this.tanks) {
             if (!t.alive || t.isBoss) continue;
-            const pullR = t.radius * 2.35 + sh.radius + (sh.kind === 'cannon' ? 68 : 54);
+            const scavBonus = TANKS[t.classId]?.scavenger ? (95 + (t.stats.vacuumRange || 0) * 18) : 0;
+            const pullR = t.radius * 2.35 + sh.radius + (sh.kind === 'cannon' ? 68 : 54) + scavBonus;
             const dx = t.x - sh.x;
             const dy = t.y - sh.y;
             const d2 = dx * dx + dy * dy;
@@ -2968,11 +3242,13 @@ export class GameEngine {
     this.fx = this.fx.filter((f) => f.life > 0);
 
     const pDrag = Math.pow(0.88, dt * 60);
+    const pelletDrag = Math.pow(0.955, dt * 60);
     for (const pt of this.particles) {
+      const d = pt.isPellet ? pelletDrag : pDrag;
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
-      pt.vx *= pDrag;
-      pt.vy *= pDrag;
+      pt.vx *= d;
+      pt.vy *= d;
       pt.life -= dt;
     }
     this.particles = this.particles.filter((pt) => pt.life > 0);

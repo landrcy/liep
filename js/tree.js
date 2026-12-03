@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=15';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=15';
-import { renderTankPreview } from './renderer.js?v=15';
-import { tooltip } from './tooltip.js?v=15';
+import { SPECIAL_STAT_DEFS } from './config.js?v=16';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=16';
+import { renderTankPreview } from './renderer.js?v=16';
+import { tooltip } from './tooltip.js?v=16';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -15,6 +15,8 @@ export const BRANCH_TABS = [
   { id: 'machine_gun', label: 'Machine Gun', color: '#ff7d7d' },
   { id: 'flank_guard', label: 'Flank',       color: '#ffe869' },
   { id: 'artificer',   label: 'Artificer',   color: '#7b9dff' },
+  { id: 'stratagier',  label: 'Stratagier',  color: '#38f2c2' },
+  { id: 'scavenger',   label: 'Scavenger',   color: '#34d399' },
   { id: 'brawler',     label: 'Melee',       color: '#ffab6b' },
   { id: 'special',     label: 'Bosses & OP', color: '#f59e0b' },
 ];
@@ -25,6 +27,8 @@ const BRANCH_COLORS = {
   machine_gun: '#ff7d7d',
   flank_guard: '#ffe869',
   artificer: '#7b9dff',
+  stratagier: '#38f2c2',
+  scavenger: '#34d399',
   brawler: '#ffab6b',
   tank: '#00b2e1',
 };
@@ -35,7 +39,9 @@ const BRANCH_LABELS = {
   machine_gun: 'MACHINE GUN & DESTROYER',
   flank_guard: 'FLANK & TRI-ANGLE',
   artificer: 'ARTIFICER (LIEP)',
-  brawler: 'MELEE & SMASHER',
+  stratagier: 'STRATAGIER (LIEP)',
+  scavenger: 'SCAVENGER (LV 20 SKIP)',
+  brawler: 'MELEE & SMASHER (LV 20)',
 };
 
 const TIER_META = [
@@ -445,8 +451,11 @@ export class ClassTreeView {
       primaryChildren.get(p).push(c);
     };
 
+    const ignoreRoots = TANKS.tank.ignoreUpgrades
+      ? Object.values(TANKS.tank.ignoreUpgrades).flat()
+      : [];
     const roots = branchKey === 'all'
-      ? [...TANKS.tank.upgrades]
+      ? [...TANKS.tank.upgrades, ...ignoreRoots.filter((id) => !TANKS.tank.upgrades.includes(id))]
       : TANKS[branchKey] ? [branchKey] : [];
 
     // Tier-by-tier BFS assigns every reachable tank ONE clean primary parent (no duplicate nodes)
@@ -477,7 +486,7 @@ export class ClassTreeView {
       }
     }
 
-    // Collect ALL edges (both solid primary tree branches & subtle dashed cross-branch merges)
+    // Collect ALL edges (both solid primary tree branches & subtle dashed Lv 20 / cross-branch links)
     const edges = [];
     for (const id of visible) {
       const def = TANKS[id];
@@ -491,12 +500,12 @@ export class ClassTreeView {
           branchRoot: branchOf.get(childId) || branchOf.get(id),
         });
       }
-      // Classic Ignore-to-Smasher secret dashed link when both visible
+      // Skip-Lv-15 -> Lv 20 dashed secret branch links (Scavenger & Brawler/Melee)
       if (def.ignoreUpgrades) {
         for (const list of Object.values(def.ignoreUpgrades)) {
           for (const childId of list) {
             if (visible.has(childId)) {
-              edges.push({ from: id, to: childId, fromTier: def.tier, isPrimary: false, isSecret: true, branchRoot: 'brawler' });
+              edges.push({ from: id, to: childId, fromTier: def.tier, isPrimary: true, isSecret: true, branchRoot: branchOf.get(childId) || childId });
             }
           }
         }
