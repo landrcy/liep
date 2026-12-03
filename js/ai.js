@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=11';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=12';
 
 export const BOT_SKILL_TIERS = {
   none: {

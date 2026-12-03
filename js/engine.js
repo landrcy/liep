@@ -6,10 +6,10 @@ import {
   COLORS, TEAM_COLORS, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp,
-} from './config.js?v=11';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=11';
-import { initBotBrain, updateBotAI } from './ai.js?v=11';
-import { sfx } from './audio.js?v=11';
+} from './config.js?v=12';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=12';
+import { initBotBrain, updateBotAI } from './ai.js?v=12';
+import { sfx } from './audio.js?v=12';
 
 let NEXT_ID = 1;
 
