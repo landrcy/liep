@@ -1,12 +1,10 @@
-// Instant Floating Rich Tooltip Controller for liep.io
-// Powers hover tooltips on:
-//  1) Bottom-left 1–9 Core Stats & [0] Class Special Stat bars
-//  2) Top-left Evolution Upgrade Cards when leveling up
-//  3) Skill Tree Nodes (Upward Tree, 360° Radial Wheel & Bosses/OP cards)
+// Diep.io / liep.io Themed Floating Rich Tooltip Controller
+// Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
+// behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST } from './config.js?v=10';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=10';
-import { renderTankPreview } from './renderer.js?v=10';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, COLORS, darkenHex } from './config.js?v=11';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=11';
+import { renderTankPreview } from './renderer.js?v=11';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -15,6 +13,19 @@ const NECRO_LABELS = {
   everything: 'Revives Everything',
 };
 
+// Authentic Diep / liep.io floating background shapes (featured Octagons + Pentagons + Triangles + Squares + Hexagons!)
+const BG_SHAPE_SPECS = [
+  { sides: 8, r: 21, color: COLORS.octagon,   vx: 12,  vy: -7,  spin: 0.30 },
+  { sides: 8, r: 15, color: COLORS.octaDrone, vx: -10, vy: 8,   spin: -0.42 },
+  { sides: 8, r: 17, color: COLORS.octagon,   vx: 8,   vy: 10,  spin: 0.26 },
+  { sides: 5, r: 16, color: COLORS.pentagon,  vx: -11, vy: -8,  spin: 0.40 },
+  { sides: 5, r: 12, color: COLORS.pentagon,  vx: 9,   vy: -6,  spin: -0.36 },
+  { sides: 6, r: 15, color: COLORS.hexagon,   vx: -8,  vy: 7,   spin: 0.34 },
+  { sides: 3, r: 12, color: COLORS.triangle,  vx: 13,  vy: 8,   spin: 0.60 },
+  { sides: 3, r: 10, color: COLORS.triangle,  vx: -12, vy: -9,  spin: -0.56 },
+  { sides: 4, r: 12, color: COLORS.square,    vx: 10,  vy: -11, spin: 0.48 },
+];
+
 function esc(s) {
   return String(s ?? '')
     .replace(/&/g, '&amp;')
@@ -22,14 +33,38 @@ function esc(s) {
     .replace(/>/g, '&gt;');
 }
 
+function drawPolygon(ctx, x, y, r, sides, angle) {
+  ctx.beginPath();
+  for (let i = 0; i < sides; i++) {
+    const a = angle + (i / sides) * Math.PI * 2;
+    const px = x + Math.cos(a) * r;
+    const py = y + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
 class LiepTooltip {
   constructor() {
     this.el = null;
+    this.bgCanvas = null;
+    this.contentEl = null;
     this.activeAnchor = null;
+    this.bgAnimFrame = null;
+    this.lastBgTime = 0;
+    this.isDarkSurface = false;
+    this.shapes = BG_SHAPE_SPECS.map((s, i) => ({
+      ...s,
+      stroke: darkenHex(s.color, 0.30),
+      x: ((i * 73 + 29) % 310),
+      y: ((i * 59 + 19) % 210),
+      angle: i * 0.9,
+    }));
   }
 
   ensureEl() {
-    if (this.el) return this.el;
+    if (this.el && this.bgCanvas && this.contentEl) return this.el;
     this.el = document.getElementById('liepTooltip');
     if (!this.el) {
       this.el = document.createElement('div');
@@ -39,11 +74,90 @@ class LiepTooltip {
       this.el.hidden = true;
       document.body.appendChild(this.el);
     }
+    this.bgCanvas = this.el.querySelector('.tt-bg-canvas');
+    this.contentEl = this.el.querySelector('.tt-content');
+    if (!this.bgCanvas || !this.contentEl) {
+      this.el.innerHTML = '<canvas class="tt-bg-canvas" aria-hidden="true"></canvas><div class="tt-content"></div>';
+      this.bgCanvas = this.el.querySelector('.tt-bg-canvas');
+      this.contentEl = this.el.querySelector('.tt-content');
+    }
     return this.el;
+  }
+
+  applyThemeSurface(forceDark = false) {
+    const el = this.ensureEl();
+    this.isDarkSurface = forceDark || document.body.classList.contains('theme-dark');
+    el.classList.toggle('is-dark', this.isDarkSurface);
+  }
+
+  startBgAnim() {
+    if (this.bgAnimFrame !== null) return;
+    this.lastBgTime = performance.now();
+    const tick = (now) => {
+      if (!this.el || this.el.hidden) {
+        this.bgAnimFrame = null;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastBgTime) / 1000));
+      this.lastBgTime = now;
+      this.renderBg(dt);
+      this.bgAnimFrame = requestAnimationFrame(tick);
+    };
+    this.renderBg(0);
+    this.bgAnimFrame = requestAnimationFrame(tick);
+  }
+
+  stopBgAnim() {
+    if (this.bgAnimFrame !== null) {
+      cancelAnimationFrame(this.bgAnimFrame);
+      this.bgAnimFrame = null;
+    }
+  }
+
+  renderBg(dt) {
+    if (!this.el || !this.bgCanvas) return;
+    const w = Math.max(100, this.el.clientWidth || 312);
+    const h = Math.max(80, this.el.clientHeight || 160);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = Math.round(w * dpr);
+    const ch = Math.round(h * dpr);
+    if (this.bgCanvas.width !== cw || this.bgCanvas.height !== ch) {
+      this.bgCanvas.width = cw;
+      this.bgCanvas.height = ch;
+    }
+    const ctx = this.bgCanvas.getContext('2d');
+    if (!ctx) return;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle moving Diep graph-paper grid drift + floating outlined Octagons, Pentagons, Triangles & Squares!
+    const pad = 28;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.3;
+    ctx.globalAlpha = this.isDarkSurface ? 0.27 : 0.30;
+
+    for (const sh of this.shapes) {
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+      sh.angle += sh.spin * dt;
+      if (sh.x < -pad) sh.x = w + pad;
+      else if (sh.x > w + pad) sh.x = -pad;
+      if (sh.y < -pad) sh.y = h + pad;
+      else if (sh.y > h + pad) sh.y = -pad;
+
+      drawPolygon(ctx, sh.x, sh.y, sh.r, sh.sides, sh.angle);
+      ctx.fillStyle = sh.color;
+      ctx.fill();
+      ctx.strokeStyle = this.isDarkSurface ? '#0b0e16' : '#555555';
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   hide() {
     this.activeAnchor = null;
+    this.stopBgAnim();
     if (this.el) {
       this.el.hidden = true;
       this.el.classList.remove('is-visible');
@@ -66,7 +180,6 @@ class LiepTooltip {
     let rect;
     if (anchorEl && anchorEl.getBoundingClientRect) {
       rect = anchorEl.getBoundingClientRect();
-      // If a tree node is zoomed tiny, anchor smoothly near pointer if inside/near viewport
       if (pointer && rect.width < 34) {
         rect = {
           left: pointer.x - 12,
@@ -112,7 +225,6 @@ class LiepTooltip {
         y = rect.top - gap - th;
       }
     } else {
-      // 'auto': smart placement for Skill Tree nodes (prefer right -> left -> above -> below)
       if (rect.right + gap + tw <= vw - pad) {
         x = rect.right + gap;
         y = rect.top + (rect.height - th) * 0.5;
@@ -134,12 +246,14 @@ class LiepTooltip {
     el.style.left = `${Math.round(x)}px`;
     el.style.top = `${Math.round(y)}px`;
     el.classList.add('is-visible');
+    this.startBgAnim();
   }
 
   // ==================== 1. CORE STAT TOOLTIP (1–9) ====================
   showStat(anchorEl, statDef, hotkeyNum, player, engine) {
     if (!statDef || !player) return;
     const el = this.ensureEl();
+    this.applyThemeSurface(false);
     this.activeAnchor = anchorEl;
     const val = player.stats[statDef.key] || 0;
     const cap = engine.getStatCap(player);
@@ -159,10 +273,10 @@ class LiepTooltip {
     const capNote = (def.smasher || def.cap12) ? '12-pip class cap' : '8-pip cap';
 
     el.style.setProperty('--tt-accent', statDef.color);
-    el.innerHTML = `
+    this.contentEl.innerHTML = `
       <div class="tt-head">
         <span class="tt-title">${esc(statDef.label)}</span>
-        <span class="tt-pill" style="color:${statDef.color};border-color:${statDef.color}">${val} / ${cap}</span>
+        <span class="tt-pill tt-pill--accent">${val} / ${cap}</span>
       </div>
       <div class="tt-desc">${esc(statDef.desc)}</div>
       <div class="tt-meta-row">
@@ -174,10 +288,11 @@ class LiepTooltip {
     this.positionNear(anchorEl, 'right');
   }
 
-  // ==================== 2. CLASS SPECIAL STAT TOOLTIP ([0]) ====================
+  // ==================== 2. CLASS SPECIAL STAT TOOLTIP ([0] WITH TRADEOFFS!) ====================
   showSpecialStat(anchorEl, spDef, player, engine) {
     if (!spDef || !player) return;
     const el = this.ensureEl();
+    this.applyThemeSurface(false);
     this.activeAnchor = anchorEl;
     const val = player.specialLevel || 0;
     const cap = engine.getSpecialCap(player);
@@ -191,44 +306,45 @@ class LiepTooltip {
     } else if (spDef.key === 'prismPierce') {
       liveDetail = val === 0
         ? 'Current Pierce: 1 target (stops on first hit — upgrade to pierce!)'
-        : `Current Pierce: ${1 + val} targets per beam`;
+        : `Current Pierce: ${1 + val} targets per beam (${Math.round(Math.pow(0.95, val) * 100)}% beam dmg)`;
     } else if (spDef.key === 'necroCap') {
       liveDetail = `Bonus Revived Cap: +${val * 4} drones · +${val * 16}% drone HP`;
     } else if (spDef.key === 'droneCap') {
       liveDetail = `Bonus Drones: +${val * 2} · +${val * 9}% drone speed`;
     } else if (spDef.key === 'dashPower') {
-      liveDetail = `Dash Boost: +${val * 18}% power · -${Math.round((1 - Math.pow(0.89, val)) * 100)}% cooldown`;
+      liveDetail = `Dash Boost: +${val * 20}% power · -${Math.round((1 - Math.pow(0.89, val)) * 100)}% cooldown`;
     } else if (spDef.key === 'clusterYield') {
-      liveDetail = `Bonus Shrapnel: +${val} bomblets · +${val * 8}% blast power`;
+      liveDetail = `Bonus Shrapnel: +${val} bomblets · +${val * 9}% blast power`;
     } else if (spDef.key === 'railPierce') {
-      liveDetail = `Rail Bonus: +${val * 11}% speed · +${val * 24}% pierce HP`;
+      liveDetail = `Rail Bonus: +${val * 12}% speed · +${val * 26}% pierce HP`;
     } else if (spDef.key === 'sniperZoom') {
-      liveDetail = `Scope Bonus: +${(val * 7.5).toFixed(1)}% FOV · +${val * 8}% bullet speed`;
+      liveDetail = `Scope Bonus: +${(val * 8.0).toFixed(0)}% FOV · +${val * 9}% bullet speed`;
     } else if (spDef.key === 'vortexPull') {
-      liveDetail = `Gravity Pull: +${val * 24}% force · +${val * 14}% pull radius`;
+      liveDetail = `Gravity Pull: +${val * 26}% force · +${val * 15}% pull radius`;
     } else if (spDef.key === 'bladeArc') {
       liveDetail = `Boomerang Bonus: +${val * 18}% durability · +${val * 16}% flight time`;
     } else if (spDef.key === 'trapLife') {
       liveDetail = `Trap Bonus: +${val * 22}% duration · +${val * 18}% trap HP`;
     } else if (spDef.key === 'thrusterBoost') {
-      liveDetail = `Jet Bonus: +${val * 18}% rear thrust · +${(val * 4.5).toFixed(1)}% speed`;
+      liveDetail = `Jet Bonus: +${val * 20}% rear thrust · +${(val * 5.0).toFixed(0)}% speed`;
     } else if (spDef.key === 'turretLock') {
       liveDetail = `Turret Bonus: +${val * 16}% range · +${Math.round((1 / Math.pow(0.91, val) - 1) * 100)}% fire rate`;
     } else if (spDef.key === 'bulletSpread') {
       liveDetail = `Spread Tightness: -${Math.round((1 - Math.pow(0.76, val)) * 100)}% spread`;
     } else if (spDef.key === 'shellMass') {
-      liveDetail = `Heavy Shell: +${(val * 7.5).toFixed(1)}% size · +${val * 9}% dmg · +${val * 16}% knockback`;
+      liveDetail = `Heavy Shell: +${(val * 8.5).toFixed(1)}% size · +${val * 11}% dmg · +${val * 18}% knockback`;
     }
 
     const costTxt = isOc ? 'FREE (Overclock)' : `${SPECIAL_STAT_COST} skill pts / pip`;
     el.style.setProperty('--tt-accent', spDef.color);
-    el.innerHTML = `
+    this.contentEl.innerHTML = `
       <div class="tt-head">
-        <span class="tt-title" style="color:${spDef.color}">★ ${esc(spDef.label)}</span>
-        <span class="tt-pill" style="color:${spDef.color};border-color:${spDef.color}">${val} / ${cap}</span>
+        <span class="tt-title">★ ${esc(spDef.label)}</span>
+        <span class="tt-pill tt-pill--accent">${val} / ${cap}</span>
       </div>
       <div class="tt-desc">${esc(spDef.desc)}</div>
       ${liveDetail ? `<div class="tt-meta-row"><span class="tt-chip">${esc(liveDetail)}</span></div>` : ''}
+      ${spDef.debuff ? `<div class="tt-debuff-box"><span class="tt-debuff-lbl">▼ Tradeoff:</span> ${esc(spDef.debuff)}</div>` : ''}
       <div class="tt-foot">Press <kbd>0</kbd> (${costTxt}) · Auto-swaps &amp; refunds pts if your class path changes</div>
     `;
     this.positionNear(anchorEl, 'right');
@@ -239,10 +355,11 @@ class LiepTooltip {
     const def = TANKS[tankId];
     if (!def) return;
     const el = this.ensureEl();
+    this.applyThemeSurface(!!opts.darkSurface);
     this.activeAnchor = anchorEl;
 
     const {
-      accent = '#5ad8ff',
+      accent = '#00b2e1',
       prefer = 'auto',
       pointer = null,
       anchorXEl = null,
@@ -266,7 +383,6 @@ class LiepTooltip {
     const tierCls = def.tier === 7 ? 'is-mythic' : (def.tier === 5 || def.tier === 6) ? 'is-apex' : '';
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
 
-    // Derive crisp gameplay traits automatically from tank definition
     const traits = [];
     if (def.smasher || def.cap12) traits.push({ label: '12/12 Stat Cap', cls: 'is-gold' });
     if (def.meleeDash) traits.push({ label: 'Click: Melee Dash', cls: 'is-orange' });
@@ -296,8 +412,8 @@ class LiepTooltip {
       swapWarn = `<div class="tt-swap-note">Swaps Special Stat → refunds +${refund} skill pts</div>`;
     }
 
-    el.style.setProperty('--tt-accent', def.tier === 7 ? '#c084fc' : accent);
-    el.innerHTML = `
+    el.style.setProperty('--tt-accent', def.tier === 7 ? '#b366ff' : accent);
+    this.contentEl.innerHTML = `
       <div class="tt-tank-top">
         ${showPreview ? '<canvas class="tt-preview" width="84" height="84"></canvas>' : ''}
         <div class="tt-tank-hdr">
@@ -313,6 +429,7 @@ class LiepTooltip {
         <div class="tt-special-box" style="--sc:${spDef.color}">
           <span class="tt-special-lbl">★ Special: ${esc(spDef.label)}</span>
           <span class="tt-special-desc">${esc(spDef.desc)}</span>
+          ${spDef.debuff ? `<span class="tt-special-debuff">▼ Tradeoff: ${esc(spDef.debuff)}</span>` : ''}
         </div>
       ` : ''}
       ${traits.length ? `<div class="tt-meta-row">${traits.slice(0, 6).map((tr) => `<span class="tt-chip ${tr.cls}">${esc(tr.label)}</span>`).join('')}</div>` : ''}
@@ -323,7 +440,7 @@ class LiepTooltip {
     `;
 
     if (showPreview) {
-      const cv = el.querySelector('.tt-preview');
+      const cv = this.contentEl.querySelector('.tt-preview');
       if (cv) {
         const previewColor = def.bodyColor || (currentPlayer ? currentPlayer.color : null);
         renderTankPreview(cv, tankId, -0.55, previewColor);

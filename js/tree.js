@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=10';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=10';
-import { renderTankPreview } from './renderer.js?v=10';
-import { tooltip } from './tooltip.js?v=10';
+import { SPECIAL_STAT_DEFS } from './config.js?v=11';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=11';
+import { renderTankPreview } from './renderer.js?v=11';
+import { tooltip } from './tooltip.js?v=11';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -905,6 +905,7 @@ export class ClassTreeView {
           prefer: 'auto',
           pointer: { x: ev.clientX, y: ev.clientY },
           showPreview: true,
+          darkSurface: true,
           pathNames,
           contextHint: canEquip ? 'Click to equip directly (Sandbox / Admin)' : 'Open Admin [L] or Sandbox to equip directly',
         });
@@ -964,6 +965,7 @@ export class ClassTreeView {
           prefer: 'auto',
           pointer: { x: ev.clientX, y: ev.clientY },
           showPreview: true,
+          darkSurface: true,
           contextHint: 'Admin / Boss special class — equip via Admin [L] or Sandbox',
         });
       });

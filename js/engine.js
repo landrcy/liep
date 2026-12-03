@@ -6,10 +6,10 @@ import {
   COLORS, TEAM_COLORS, STAT_DEFS, SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp,
-} from './config.js?v=10';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=10';
-import { initBotBrain, updateBotAI } from './ai.js?v=10';
-import { sfx } from './audio.js?v=10';
+} from './config.js?v=11';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=11';
+import { initBotBrain, updateBotAI } from './ai.js?v=11';
+import { sfx } from './audio.js?v=11';
 
 let NEXT_ID = 1;
 
@@ -465,8 +465,11 @@ export class GameEngine {
 
     const oldMax = tank.maxHp || 95;
     const lvScale = 1 + (tank.level - 1) * 0.011;
+    const spThrust = this.getSpecialLevel(tank, 'thrusterBoost');
+    const spDash = this.getSpecialLevel(tank, 'dashPower');
+    const specialHpMult = Math.pow(0.96, spThrust) * Math.pow(0.965, spDash);
     tank.radius = 22 * lvScale * def.sizeMult * sizeMod;
-    tank.maxHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 32) * def.hpMult;
+    tank.maxHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 32) * def.hpMult * specialHpMult;
     tank.bodyDmg = (14 + tank.stats.bodyDmg * 3.8) * def.bodyDmgMult;
 
     if (refillHp) {
@@ -1003,8 +1006,9 @@ export class GameEngine {
     const recoilScale = isMe ? (this.admin.noRecoil ? 0 : this.admin.recoilMult) : 1.0;
     if (barrel.recoil > 0 && recoilScale !== 0) {
       const isRearJet = Math.abs(wrapAngle(barrel.angle)) > Math.PI * 0.55;
-      const thrustMult = isRearJet ? (1 + spThrust * 0.18) : 1;
-      const kick = (barrel.recoil * 58 * recoilScale * thrustMult) / Math.max(0.7, tank.radius / 22);
+      const thrustMult = isRearJet ? (1 + spThrust * 0.20) : 1;
+      const railRecoil = (spRail > 0 && barrel.proj === 'railSlug') ? (1 + spRail * 0.12) : 1;
+      const kick = (barrel.recoil * 58 * recoilScale * thrustMult * railRecoil) / Math.max(0.7, tank.radius / 22);
       tank.vx -= Math.cos(angle) * kick;
       tank.vy -= Math.sin(angle) * kick;
     }
@@ -1019,16 +1023,23 @@ export class GameEngine {
     let bSpd = (440 + tank.stats.bulletSpd * 52) * barrel.spd * (isMe ? this.admin.bulletSpdMult : 1);
     let bSize = Math.max(5.5, tank.radius * 0.41 * barrel.size * (isMe ? this.admin.bulletSizeMult : 1));
 
-    if (spShell > 0) {
-      bSize *= 1 + spShell * 0.075;
-      dmg *= 1 + spShell * 0.09;
+    if (spShell > 0 && !isDroneType) {
+      bSize *= 1 + spShell * 0.085;
+      dmg *= 1 + spShell * 0.11;
+      bSpd *= Math.pow(0.97, spShell);
     }
     if (spRail > 0 && barrel.proj === 'railSlug') {
-      bSpd *= 1 + spRail * 0.11;
-      penHp *= 1 + spRail * 0.24;
+      bSpd *= 1 + spRail * 0.12;
+      penHp *= 1 + spRail * 0.26;
     }
     if (spSniper > 0) {
-      bSpd *= 1 + spSniper * 0.08;
+      bSpd *= 1 + spSniper * 0.09;
+    }
+    if (spCluster > 0 && barrel.proj === 'clusterBomb') {
+      bSpd *= Math.pow(0.96, spCluster);
+    }
+    if (spVortex > 0 && barrel.proj === 'vortexOrb') {
+      bSpd *= Math.pow(0.94, spVortex);
     }
     if (spSpread > 0) {
       bSpd *= 1 + spSpread * 0.045;
@@ -1043,7 +1054,7 @@ export class GameEngine {
     }
 
     // Bullet Knockback stat (0..8 / 12) + Heavy Caliber synergy
-    const kbMult = (1 + (tank.stats.knockback || 0) * 0.28) * (1 + spShell * 0.16);
+    const kbMult = (1 + (tank.stats.knockback || 0) * 0.28) * (1 + spShell * 0.18);
     const kbPower = clamp(barrel.size || 1, 0.5, 2.8) * kbMult
       * (barrel.proj === 'railSlug' ? 1.45 : barrel.proj === 'vortexOrb' ? 0.25 : 1.0);
 
@@ -1097,11 +1108,11 @@ export class GameEngine {
       maxLife: projLife,
       alpha: 1,
       clusterCount: (barrel.clusterCount || 6) + spCluster,
-      clusterBonus: 1 + spCluster * 0.08,
+      clusterBonus: 1 + spCluster * 0.09,
       chainCount: (barrel.chainCount || 2) + Math.floor((spElectric + 1) / 2),
       chainRange: baseRange + spElectric * 48,
-      vortexPull: (barrel.vortexPull || 1.0) * (1 + spVortex * 0.24),
-      vortexRadiusMult: 1 + spVortex * 0.14,
+      vortexPull: (barrel.vortexPull || 1.0) * (1 + spVortex * 0.26),
+      vortexRadiusMult: 1 + spVortex * 0.15,
       bladeBonus: spBlade,
       railBonus: spRail,
       subFireTimer: 0.25,
@@ -1162,8 +1173,8 @@ export class GameEngine {
 
     candidates.sort((a, b) => a.entryD - b.entryD);
 
-    // Heavily balanced Prism beam damage (cannot one-shot or sweep entire crowds without investing in Prism Pierce!)
-    const beamDmg = dmg * (1 + penHp * 0.0052);
+    // Balanced Prism beam damage (Prism Pierce adds multi-target pierce at -5% single-target beam dmg per pip!)
+    const beamDmg = dmg * (1 + penHp * 0.0052) * Math.pow(0.95, pierceLevel);
     let visualEndDist = endDist;
     const hitCount = Math.min(candidates.length, maxTargets);
 
@@ -1664,8 +1675,11 @@ export class GameEngine {
 
       // Exact dt-invariant exponential acceleration & damping (preserves recoil, dash & knockback impulses!)
       const spThrust = this.getSpecialLevel(tank, 'thrusterBoost');
+      const spSniper = this.getSpecialLevel(tank, 'sniperZoom');
+      const spSwarmWeight = this.getSpecialLevel(tank, 'necroCap') + this.getSpecialLevel(tank, 'droneCap');
+      const specialSpdMult = (1 + spThrust * 0.05) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight);
       const lvSlow = Math.max(0.76, 1 - (tank.level - 1) * 0.0020);
-      const moveSpeed = (230 + tank.stats.moveSpd * 21) * lvSlow * def.speedMult * (1 + spThrust * 0.045) * (isMe ? this.admin.speedMult : 1);
+      const moveSpeed = (230 + tank.stats.moveSpd * 21) * lvSlow * def.speedMult * specialSpdMult * (isMe ? this.admin.speedMult : 1);
       const targetVx = tank.input.mx * moveSpeed * 0.92;
       const targetVy = tank.input.my * moveSpeed * 0.92;
       const prevVx = tank.vx;
@@ -1711,7 +1725,7 @@ export class GameEngine {
       const wantsDash = def.meleeDash && (tank.input.fire || (isMe && this.autoFire));
       if (wantsDash && !(tank.dashTimer > 0)) {
         const spDash = this.getSpecialLevel(tank, 'dashPower');
-        const dashPower = def.meleeDash.power * (1 + tank.stats.moveSpd * 0.045) * (1 + spDash * 0.18) * (isMe ? this.admin.speedMult : 1);
+        const dashPower = def.meleeDash.power * (1 + tank.stats.moveSpd * 0.045) * (1 + spDash * 0.20) * (isMe ? this.admin.speedMult : 1);
         tank.vx += Math.cos(tank.angle) * dashPower;
         tank.vy += Math.sin(tank.angle) * dashPower;
         tank.dashTimer = (def.meleeDash.cd * Math.pow(0.89, spDash)) / (isMe && this.admin.infReload ? 3 : 1);
@@ -1812,9 +1826,16 @@ export class GameEngine {
         }
       }
 
-      // Barrel firing & recoil recovery
+      // Barrel firing & recoil recovery (includes Special Stat reload tradeoffs, e.g., Heavy Caliber -6.5% reload/pip!)
       const wantsFire = tank.input.fire || (isMe && this.autoFire);
-      const basePeriod = 0.56 * Math.pow(0.915, tank.stats.reload) / (isMe ? (this.admin.infReload ? 3.5 : 1) * this.admin.reloadMult : 1);
+      const specialReloadMult = Math.pow(1.0695, this.getSpecialLevel(tank, 'shellMass'))
+        * Math.pow(1.058, this.getSpecialLevel(tank, 'clusterYield'))
+        * Math.pow(1.052, this.getSpecialLevel(tank, 'railPierce'))
+        * Math.pow(1.047, this.getSpecialLevel(tank, 'electricRange'))
+        * Math.pow(1.042, this.getSpecialLevel(tank, 'vortexPull') + this.getSpecialLevel(tank, 'bladeArc') + this.getSpecialLevel(tank, 'trapLife'))
+        * Math.pow(1.036, this.getSpecialLevel(tank, 'prismPierce'));
+      const basePeriod = (0.56 * Math.pow(0.915, tank.stats.reload) * specialReloadMult)
+        / (isMe ? (this.admin.infReload ? 3.5 : 1) * this.admin.reloadMult : 1);
 
       for (let i = 0; i < def.barrels.length; i++) {
         const br = def.barrels[i];
@@ -2530,7 +2551,7 @@ export class GameEngine {
     if (me && me.alive) {
       const def = TANKS[me.classId] || TANKS.tank;
       const spZoom = this.getSpecialLevel(me, 'sniperZoom');
-      const effFov = def.fovMult * (1 + spZoom * 0.075);
+      const effFov = def.fovMult * (1 + spZoom * 0.08);
       const lvZoom = 1 / (1 + Math.min(me.level - 1, 90) * 0.0046);
       const desiredZoom = clamp((lvZoom / effFov) * this.admin.fovMult, 0.30, 1.85);
       const zLerp = 1 - Math.exp(-2.8 * dt);

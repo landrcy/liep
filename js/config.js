@@ -95,21 +95,81 @@ export const STAT_DEFS = [
 export const SPECIAL_STAT_MAX = 5;
 export const SPECIAL_STAT_COST = 2;
 export const SPECIAL_STAT_DEFS = {
-  electricRange: { key: 'electricRange', label: 'Electric Range',   color: '#67e8f9', desc: 'Expands chain-lightning jump reach & adds bonus chain hops.' },
-  prismPierce:   { key: 'prismPierce',   label: 'Prism Pierce',     color: '#facc15', desc: 'Allows laser beams to pierce through targets (+1 target per pip).' },
-  vortexPull:    { key: 'vortexPull',    label: 'Gravity Pull',     color: '#c084fc', desc: 'Boosts vortex suction force & pull radius.' },
-  railPierce:    { key: 'railPierce',    label: 'Rail Overcharge',  color: '#38bdf8', desc: 'Supercharges rail slug velocity & armor penetration.' },
-  bladeArc:      { key: 'bladeArc',      label: 'Blade Return',     color: '#fb923c', desc: 'Extends boomerang flight arc, durability & spin speed.' },
-  clusterYield:  { key: 'clusterYield',  label: 'Blast Yield',      color: '#ef4444', desc: 'Adds +1 shrapnel bomblet per pip & wider blast shockwave.' },
-  droneCap:      { key: 'droneCap',      label: 'Swarm Capacity',   color: '#768dfc', desc: 'Increases max drone/minion count & drone flight speed.' },
-  necroCap:      { key: 'necroCap',      label: 'Soul Capacity',    color: '#f59e0b', desc: 'Raises max revived geometric drone cap & drone durability.' },
-  trapLife:      { key: 'trapLife',      label: 'Fortress Spikes',  color: '#34d399', desc: 'Extends caltrop trap duration & trap HP.' },
-  sniperZoom:    { key: 'sniperZoom',    label: 'Optics Scope',     color: '#60a5fa', desc: 'Expands sniper Field of View & long-range round velocity.' },
-  thrusterBoost: { key: 'thrusterBoost', label: 'Jet Thrust',       color: '#f97316', desc: 'Amplifies rear jet recoil boost & top flight speed.' },
-  dashPower:     { key: 'dashPower',     label: 'Ram Charge',       color: '#a78bfa', desc: 'Boosts Melee Dash lunge power & cuts Dash cooldown.' },
-  turretLock:    { key: 'turretLock',    label: 'Auto-Aim Optics',  color: '#94a3b8', desc: 'Extends auto-turret lock range & fire cadence.' },
-  bulletSpread:  { key: 'bulletSpread',  label: 'Focus Stream',     color: '#5ad8ff', desc: 'Tightens bullet spread & increases bullet stability.' },
-  shellMass:     { key: 'shellMass',     label: 'Heavy Caliber',    color: '#f87171', desc: 'Increases mega-shell size, impact damage & knockback.' },
+  electricRange: {
+    key: 'electricRange', label: 'Electric Range', color: '#67e8f9',
+    desc: 'Expands chain-lightning jump reach & adds bonus chain hops.',
+    debuff: '−4.5% reload speed per pip',
+  },
+  prismPierce: {
+    key: 'prismPierce', label: 'Prism Pierce', color: '#facc15',
+    desc: 'Allows laser beams to pierce through targets (+1 target per pip).',
+    debuff: '−5% beam dmg & −3.5% reload speed per pip',
+  },
+  vortexPull: {
+    key: 'vortexPull', label: 'Gravity Pull', color: '#c084fc',
+    desc: 'Boosts vortex suction force & pull radius.',
+    debuff: '−6% orb speed & −4% reload speed per pip',
+  },
+  railPierce: {
+    key: 'railPierce', label: 'Rail Overcharge', color: '#38bdf8',
+    desc: 'Supercharges rail slug velocity & armor penetration.',
+    debuff: '−5% reload speed & +12% recoil per pip',
+  },
+  bladeArc: {
+    key: 'bladeArc', label: 'Blade Return', color: '#fb923c',
+    desc: 'Extends boomerang flight arc, durability & spin speed.',
+    debuff: '−4% reload speed per pip',
+  },
+  clusterYield: {
+    key: 'clusterYield', label: 'Blast Yield', color: '#ef4444',
+    desc: 'Adds +1 shrapnel bomblet per pip & wider blast shockwave.',
+    debuff: '−5.5% reload speed & −4% shell speed per pip',
+  },
+  droneCap: {
+    key: 'droneCap', label: 'Swarm Capacity', color: '#768dfc',
+    desc: 'Increases max drone/minion count & drone flight speed.',
+    debuff: '−2.5% movement speed per pip',
+  },
+  necroCap: {
+    key: 'necroCap', label: 'Soul Capacity', color: '#f59e0b',
+    desc: 'Raises max revived geometric drone cap & drone durability.',
+    debuff: '−2.5% movement speed per pip',
+  },
+  trapLife: {
+    key: 'trapLife', label: 'Fortress Spikes', color: '#34d399',
+    desc: 'Extends caltrop trap duration & trap HP.',
+    debuff: '−4% reload speed per pip',
+  },
+  sniperZoom: {
+    key: 'sniperZoom', label: 'Optics Scope', color: '#60a5fa',
+    desc: 'Expands sniper Field of View & long-range round velocity.',
+    debuff: '−3% movement speed per pip',
+  },
+  thrusterBoost: {
+    key: 'thrusterBoost', label: 'Jet Thrust', color: '#f97316',
+    desc: 'Amplifies rear jet recoil boost & top flight speed.',
+    debuff: '−4% max hull HP per pip',
+  },
+  dashPower: {
+    key: 'dashPower', label: 'Ram Charge', color: '#a78bfa',
+    desc: 'Boosts Melee Dash lunge power & cuts Dash cooldown.',
+    debuff: '−3.5% max hull HP per pip',
+  },
+  turretLock: {
+    key: 'turretLock', label: 'Auto-Aim Optics', color: '#94a3b8',
+    desc: 'Extends auto-turret lock range & fire cadence.',
+    debuff: null,
+  },
+  bulletSpread: {
+    key: 'bulletSpread', label: 'Focus Stream', color: '#5ad8ff',
+    desc: 'Tightens bullet spread & increases bullet stability.',
+    debuff: null,
+  },
+  shellMass: {
+    key: 'shellMass', label: 'Heavy Caliber', color: '#f87171',
+    desc: 'Increases mega-shell size, impact damage & knockback.',
+    debuff: '−6.5% reload speed & −3% bullet speed per pip',
+  },
 };
 
 export const GAME_MODES = {
