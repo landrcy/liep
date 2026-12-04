@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=37';
-import { getSpecialStatCost } from './config.js?v=37';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=38';
+import { getSpecialStatCost } from './config.js?v=38';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;

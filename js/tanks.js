@@ -2,9 +2,9 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=37';
-import { applyBranchExpansions } from './tanks_expansions.js?v=37';
-import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=37';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=38';
+import { applyBranchExpansions } from './tanks_expansions.js?v=38';
+import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=38';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;
@@ -138,7 +138,7 @@ export const TANKS = {
     tier: 2,
     unlockLevel: 20,
     branch: 'Scavenger (Lv 20)',
-    desc: 'Skip Lv 15 → Lv 20 Vacuum Specialist! Swallows shapes AND enemy bullets (stomach size scales with pen, low XP, fires identical copy out the back!). Squares fire 2 staged normal bullets (1/2, done), triangles fire 3 (1/3, 2/3, done), normal pentagons/octagons fire 4, pink crashers fire permanent enemy-only cursor-homing orbs! Upgrade Eat Count [0] (up to 5 pips) to digest more items at once.',
+    desc: 'Skip Lv 15 → Lv 20 Vacuum Specialist! Swallows shapes AND enemy bullets (stomach size scales with pen, low XP, fires identical copy out the back!). Squares fire 2 staged normal bullets (1/2, done), triangles fire 3 (1/3, 2/3, done), normal pentagons/octagons fire 4, pink crashers fire permanent cursor-homing orbs that smash enemies AND blocks! Upgrade Eat Count [0] (up to 5 pips) to digest more items at once.',
     scavenger: true,
     cap12: true,
     specialStat: 'eatCount',
@@ -2923,7 +2923,7 @@ export const TANKS = {
     name: 'Void Gulper',
     tier: 7,
     branch: 'Mythic Scavenger (Lv 125)',
-    desc: 'Level 125 Abyssal Swarm Maw (12/12 stats) — widest 2.45× long-range suction vortex (+110 stomach, +5 active eat slots!), 4 rapid rear exhaust jets & TRIPLE permanent enemy-only homing orbs from every eaten target!',
+    desc: 'Level 125 Abyssal Swarm Maw (12/12 stats) — widest 2.45× long-range suction vortex (+110 stomach, +5 active eat slots!), 4 rapid rear exhaust jets & TRIPLE permanent cursor-homing orbs (hitting enemies & blocks!) from every eaten target!',
     scavenger: true,
     cap12: true,
     specialStat: 'eatCount',

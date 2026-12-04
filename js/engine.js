@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=37';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=37';
-import { initBotBrain, updateBotAI } from './ai.js?v=37';
-import { sfx } from './audio.js?v=37';
+} from './config.js?v=38';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=38';
+import { initBotBrain, updateBotAI } from './ai.js?v=38';
+import { sfx } from './audio.js?v=38';
 
 let NEXT_ID = 1;
 
@@ -424,10 +424,11 @@ export class GameEngine {
       }
     }
 
-    // Rare chance to seed 1 darker 3D polyhedron deep inside the center Pentagon Nest!
+    // Rare chance to seed 1 darker 3D polyhedron deep inside the center nest / radioactive core!
     if (this.mode.id !== 'sandbox' && Math.random() < 0.25) {
+      const centerSeedR = this.radioactiveZone ? this.radioactiveZone.r : Math.min(this.arenaW, this.arenaH) * 0.12;
       const a = Math.random() * Math.PI * 2;
-      const d = 60 + Math.random() * (nestR * 0.42);
+      const d = 60 + Math.random() * (centerSeedR * 0.42);
       const r3 = Math.random();
       const t3 = r3 < 0.44 ? 'cube3d' : r3 < 0.78 ? 'tetra3d' : 'octa3d';
       const x3 = this.arenaW * 0.5 + Math.cos(a) * d;
@@ -764,6 +765,17 @@ export class GameEngine {
             const d = Math.hypot(dx, dy) || 1;
             const nx = dx / d;
             const ny = dy / d;
+            if (p.kind === 'scavHoming') {
+              const scavActive = !!(owner && owner.alive && (owner.input.fire || (owner === this.player && this.autoFire) || (owner.isRemotePlayer && owner.input.autoFire)));
+              p.x = ast.x + nx * (hr + 1);
+              p.y = ast.y + ny * (hr + 1);
+              if (scavActive) {
+                this.damageAsteroid(ast, p.dmg * 1.15, owner);
+                p.hp -= 14;
+                if (p.hp <= 0) p.life = 0;
+              }
+              break;
+            }
             this.damageAsteroid(ast, p.dmg * 1.15, owner);
             if ((p.bouncesLeft || 0) > 0 || p.kind === 'boomerang') {
               p.x = ast.x + nx * (hr + 2);
@@ -1391,28 +1403,42 @@ export class GameEngine {
       tank.gojoBandanaOff = false;
     }
 
+    // Track every refunded skill point from lost stat pips or special-stat changes/clamps
+    let refundedRegular = 0;
+    let refundedSpecial = 0;
+    let specialSwappedLabel = null;
+
     // Swap class-specific Special Stat & refund exact cost per pip if path changed!
     const nextSpecial = def.specialStat || null;
     if (tank.specialKey !== nextSpecial) {
       if ((tank.specialLevel || 0) > 0) {
         const refund = tank.specialLevel * getSpecialStatCost(tank.specialKey);
+        refundedSpecial += refund;
         tank.skillPoints += refund;
-        tank.spentPoints = Math.max(0, tank.spentPoints - refund);
         tank.specialLevel = 0;
-        if (tank === this.player && !refillHp) {
-          const newLabel = nextSpecial && SPECIAL_STAT_DEFS[nextSpecial] ? SPECIAL_STAT_DEFS[nextSpecial].label : 'None';
-          this.pushToast(`Special Upgrade swapped to ${newLabel} (+${refund} pts refunded)!`);
-        }
+        specialSwappedLabel = nextSpecial && SPECIAL_STAT_DEFS[nextSpecial] ? SPECIAL_STAT_DEFS[nextSpecial].label : 'None';
       }
       tank.specialKey = nextSpecial;
+    }
+
+    // If the new class has a lower cap on the same Special Stat, clamp & refund excess special pips
+    if (tank.specialKey && (tank.specialLevel || 0) > 0) {
+      const spCap = this.getSpecialCap(tank);
+      if (tank.specialLevel > spCap) {
+        const excessSp = tank.specialLevel - spCap;
+        const refund = excessSp * getSpecialStatCost(tank.specialKey);
+        refundedSpecial += refund;
+        tank.skillPoints += refund;
+        tank.specialLevel = spCap;
+      }
     }
 
     // If upgrading to Smasher/Melee, refund bullet + knockback stats cleanly so player can pour them into 12/12 body stats!
     if (def.smasher) {
       for (const bk of SMASHER_BLOCKED_STATS) {
-        if (tank.stats[bk] > 0) {
+        if ((tank.stats[bk] || 0) > 0) {
+          refundedRegular += tank.stats[bk];
           tank.skillPoints += tank.stats[bk];
-          tank.spentPoints = Math.max(0, tank.spentPoints - tank.stats[bk]);
           tank.stats[bk] = 0;
         }
       }
@@ -1420,24 +1446,19 @@ export class GameEngine {
 
     // If upgrading to Scavenger, refund bullet/body/reload/knockback stats cleanly for Range, Eat Speed & Stomach Size!
     if (def.scavenger) {
-      let refunded = 0;
       for (const bk of SCAVENGER_BLOCKED_STATS) {
-        if (tank.stats[bk] > 0) {
-          refunded += tank.stats[bk];
+        if ((tank.stats[bk] || 0) > 0) {
+          refundedRegular += tank.stats[bk];
           tank.skillPoints += tank.stats[bk];
-          tank.spentPoints = Math.max(0, tank.spentPoints - tank.stats[bk]);
           tank.stats[bk] = 0;
         }
-      }
-      if (tank === this.player && !refillHp && refunded > 0) {
-        this.pushToast(`Scavenger evolved — +${refunded} pts refunded for Range, Eat Speed & Stomach Size!`);
       }
     } else {
       // Switching away from Scavenger refunds Scavenger-only stats and clears stomach
       for (const sk of SCAVENGER_ONLY_STATS) {
-        if (tank.stats[sk] > 0) {
+        if ((tank.stats[sk] || 0) > 0) {
+          refundedRegular += tank.stats[sk];
           tank.skillPoints += tank.stats[sk];
-          tank.spentPoints = Math.max(0, tank.spentPoints - tank.stats[sk]);
           tank.stats[sk] = 0;
         }
       }
@@ -1451,14 +1472,42 @@ export class GameEngine {
       tank.smolAnchorVisible = true;
     }
 
-    // If switching from a cap-12 class down to a cap-8 class (e.g. Admin switcher), refund any excess pips cleanly
+    // If switching from a higher-cap class (e.g. cap-12 or Overclock 15) down to a lower-cap class, refund every excess pip cleanly
     const newCap = this.getStatCap(tank);
     for (const s of ALL_STAT_DEFS) {
       if ((tank.stats[s.key] || 0) > newCap) {
         const extra = tank.stats[s.key] - newCap;
         tank.stats[s.key] = newCap;
+        refundedRegular += extra;
         tank.skillPoints += extra;
-        tank.spentPoints = Math.max(0, tank.spentPoints - extra);
+      }
+    }
+
+    // Strictly reconcile spentPoints from remaining allocated pips so points can never drift or vanish across swaps
+    tank.spentPoints = this.calcAllocatedPoints(tank);
+    if (!refillHp) {
+      const earnedTotal = skillPointsForLevel(tank.level);
+      if (tank.spentPoints + tank.skillPoints < earnedTotal) {
+        tank.skillPoints = earnedTotal - tank.spentPoints;
+      }
+    }
+
+    const totalRefunded = refundedRegular + refundedSpecial;
+    if (tank === this.player && !refillHp && totalRefunded > 0) {
+      if (refundedRegular > 0 && refundedSpecial > 0) {
+        this.pushToast(`${def.name}: +${totalRefunded} skill pts refunded (${refundedRegular} stat + ${refundedSpecial} special)!`);
+      } else if (refundedSpecial > 0) {
+        if (specialSwappedLabel) {
+          this.pushToast(`Special Upgrade swapped to ${specialSwappedLabel} (+${refundedSpecial} pts refunded)!`);
+        } else {
+          this.pushToast(`${def.name}: +${refundedSpecial} special skill pts refunded!`);
+        }
+      } else if (def.scavenger) {
+        this.pushToast(`Scavenger evolved — +${refundedRegular} pts refunded for Range, Eat Speed & Stomach Size!`);
+      } else if (def.smasher) {
+        this.pushToast(`${def.name} evolved — +${refundedRegular} bullet pts refunded for 12/12 body stats!`);
+      } else {
+        this.pushToast(`${def.name}: +${refundedRegular} skill pts refunded from lost pips!`);
       }
     }
 
@@ -2146,6 +2195,16 @@ export class GameEngine {
     return tank.specialKey === key ? (tank.specialLevel || 0) : 0;
   }
 
+  calcAllocatedPoints(tank) {
+    if (!tank) return 0;
+    let total = 0;
+    for (const s of ALL_STAT_DEFS) total += (tank.stats?.[s.key] || 0);
+    if (tank.specialKey && (tank.specialLevel || 0) > 0) {
+      total += tank.specialLevel * getSpecialStatCost(tank.specialKey);
+    }
+    return total;
+  }
+
   spendStatPoint(tank, statKey) {
     if (!tank || !tank.alive) return false;
     const def = TANKS[tank.classId] || TANKS.tank;
@@ -2239,6 +2298,7 @@ export class GameEngine {
     const defMax = SPECIAL_STAT_DEFS[this.player.specialKey]?.maxLevel || SPECIAL_STAT_MAX;
     const spCap = cap >= 15 ? (defMax < SPECIAL_STAT_MAX ? defMax : 8) : defMax;
     this.player.specialLevel = this.player.specialKey ? spCap : 0;
+    this.player.spentPoints = this.calcAllocatedPoints(this.player);
     this.player.skillPoints = 0;
     this.recalcTankStats(this.player, true);
     if (this.onHudDirty) this.onHudDirty();
@@ -7676,7 +7736,7 @@ export class GameEngine {
       } else if (p.kind === 'scavHoming') {
         // Permanent Scavenger pink orb: NEVER disappears over time!
         // When NOT clicking: gently orbits Scavenger without attacking anything.
-        // When clicking: homes straight toward the player's cursor (and can ONLY hit enemies, never normal blocks!).
+        // When clicking: homes straight toward the player's cursor and smashes BOTH enemies and blocks!
         if (!owner || !owner.alive) {
           p.life = 0;
           continue;
@@ -8192,11 +8252,12 @@ export class GameEngine {
 
     for (let bi = 0; bi < active.length; bi++) {
       const bucket = active[bi];
-      // A. Projectile vs Polygon (Scavenger pink homing orbs CANNOT attack normal blocks — ONLY enemies!)
+      // A. Projectile vs Polygon (Scavenger pink homing orbs hit blocks too when active!)
       for (const p of bucket.projs) {
         if (p.hp <= 0 || p.life <= 0) continue;
         const owner = ownerMap.get(p.ownerId);
-        if (p.kind !== 'scavHoming' && p.kind !== 'springMine' && p.kind !== 'decoyMine' && p.kind !== 'gojoPurple') {
+        const scavHomingActive = p.kind !== 'scavHoming' || !!(owner && owner.alive && (owner.input.fire || (owner === this.player && this.autoFire) || (owner.isRemotePlayer && owner.input.autoFire)));
+        if (scavHomingActive && p.kind !== 'springMine' && p.kind !== 'decoyMine' && p.kind !== 'gojoPurple') {
           for (const poly of bucket.polys) {
           if (poly.hp <= 0 || poly.alpha < 0.25) continue;
           const pk = pairKey(p, poly);
@@ -8285,7 +8346,6 @@ export class GameEngine {
         }
 
         // B. Projectile vs Enemy Tank (+ Orbiting Shields + Auto 12 Pods + Smol Mini-Tank Units!)
-        const scavHomingActive = p.kind !== 'scavHoming' || !!(owner && owner.alive && (owner.input.fire || (owner === this.player && this.autoFire) || (owner.isRemotePlayer && owner.input.autoFire)));
         if (scavHomingActive && p.kind !== 'gojoPurple' && p.hp > 0 && p.life > 0) {
           for (const t of bucket.tanks) {
             if (!t.alive || t.id === p.ownerId) continue;
