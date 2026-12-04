@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=27';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=27';
-import { initBotBrain, updateBotAI } from './ai.js?v=27';
-import { sfx } from './audio.js?v=27';
+} from './config.js?v=28';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=28';
+import { initBotBrain, updateBotAI } from './ai.js?v=28';
+import { sfx } from './audio.js?v=28';
 
 let NEXT_ID = 1;
 
@@ -111,6 +111,10 @@ export class GameEngine {
     this.botRespawnTimer = 0.8;
     this.simTime = 0;
 
+    // Corner Kill Feed (recent tank & boss eliminations, synced across online rooms!)
+    this.killFeed = [];
+    this._nextKillFeedId = 1;
+
     // Live Admin Panel state & physics modifiers
     this.admin = {
       godMode: false,
@@ -120,6 +124,13 @@ export class GameEngine {
       overclock: false,
       rainbow: false,
       showBotAi: false,
+      oneShot: false,
+      magnetAll: false,
+      freezeBots: false,
+      shieldAura: false,
+      icePhysics: false,
+      timeScale: 1.0,
+      dmgMult: 1.0,
       sizeMult: 1.0,
       speedMult: 1.0,
       reloadMult: 1.0,
@@ -246,6 +257,7 @@ export class GameEngine {
     this.projectiles = [];
     this.particles = [];
     this.fx = [];
+    this.killFeed = [];
     this.walls = [];
     this.teamBases = [];
     this.cachedLeader = null;
@@ -850,7 +862,7 @@ export class GameEngine {
     const smolScale = (def.smol && !def.smolBossCore) ? (def.smolStatScale || (1 / 3)) : 1;
     tank.radius = 22 * lvScale * def.sizeMult * sizeMod;
     const baseFullHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 48) * def.hpMult * specialHpMult;
-    tank.bodyDmg = (14 + tank.stats.bodyDmg * 5.8) * def.bodyDmgMult * smolScale;
+    tank.bodyDmg = (14 + tank.stats.bodyDmg * 5.8) * def.bodyDmgMult * smolScale * (isMe ? this.getPlayerDmgMult() : 1);
     tank.stomachCap = 12 + (scavCfg.stomachBonus || 0) + (tank.stats.stomachSize || 0) * 8;
     tank.vacuumRange = (108 + (tank.stats.vacuumRange || 0) * 22) * (scavCfg.vacLenMult || 1);
 
@@ -1451,9 +1463,15 @@ export class GameEngine {
     const oy = clamp(origin.y, 90, this.arenaH - 90);
 
     if (cat === 'boss') {
-      this.spawnBoss(`boss_${kind}`, { x: ox, y: oy });
+      if (kind === 'rush') {
+        this.spawnAdminBossRush(useCursor);
+      } else {
+        this.spawnBoss(`boss_${kind}`, { x: ox, y: oy });
+      }
     } else if (cat === 'poly') {
-      if (kind === 'pentagon_cluster') {
+      if (kind === 'tesseract10') {
+        this.spawnAdminTesseractBurst(useCursor);
+      } else if (kind === 'pentagon_cluster') {
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * Math.PI * 2;
           this.spawnPolygon('pentagon', ox + Math.cos(a) * 65, oy + Math.sin(a) * 65);
@@ -1468,7 +1486,9 @@ export class GameEngine {
       }
       sfx.playPop(true);
     } else if (cat === 'bot') {
-      if (kind === 'wave5') {
+      if (kind === 'megaship') {
+        this.spawnMegashipRival(useCursor);
+      } else if (kind === 'wave5') {
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * Math.PI * 2;
           this.spawnBot(30 + Math.floor(Math.random() * 25), { x: ox + Math.cos(a) * 160, y: oy + Math.sin(a) * 160 });
@@ -1509,7 +1529,211 @@ export class GameEngine {
     this.pushToast('ARENA NUKED!', 'is-boss');
   }
 
+  getPlayerDmgMult() {
+    return (this.admin.dmgMult || 1) * (this.admin.oneShot ? 10 : 1);
+  }
+
+  isAdminOpTank(tank) {
+    if (!tank) return false;
+    if (ADMIN_OP_CLASSES.has(tank.classId)) return true;
+    if (TANKS[tank.classId]?.adminOnly) return true;
+    if (tank === this.player && this.admin.oneShot) return true;
+    return false;
+  }
+
+  pushKillFeed(entry) {
+    if (!entry) return;
+    const item = {
+      id: this._nextKillFeedId++,
+      killer: String(entry.killer || 'Arena').slice(0, 22),
+      killerClass: entry.killerClass || '',
+      killerColor: entry.killerColor || '#f14e54',
+      killerIsPlayer: !!entry.killerIsPlayer,
+      killerIsBoss: !!entry.killerIsBoss,
+      killerId: entry.killerId || 0,
+      victim: String(entry.victim || 'Tank').slice(0, 22),
+      victimClass: entry.victimClass || '',
+      victimColor: entry.victimColor || '#f14e54',
+      victimIsPlayer: !!entry.victimIsPlayer,
+      victimIsBoss: !!entry.victimIsBoss,
+      victimId: entry.victimId || 0,
+      time: this.simTime,
+      ttl: 8.5,
+    };
+    this.killFeed.push(item);
+    while (this.killFeed.length > 6) {
+      this.killFeed.shift();
+    }
+    if (this.onHudDirty) this.onHudDirty();
+  }
+
+  renamePlayer(rawName) {
+    const clean = String(rawName || '').trim().slice(0, 18) || 'Player';
+    this.playerNick = clean;
+    if (this.player) {
+      this.player.name = clean;
+      if (this.onHudDirty) this.onHudDirty();
+    }
+    this.pushToast(`Renamed to "${clean}"`);
+  }
+
+  spawnPlayerClone(isAlly = true) {
+    const p = this.player;
+    if (!p || !p.alive) return null;
+    const ang = p.angle + (isAlly ? 0.65 : 0);
+    const dist = Math.max(140, p.radius * 3.4);
+    const ox = clamp(p.x + Math.cos(ang) * dist, 90, this.arenaW - 90);
+    const oy = clamp(p.y + Math.sin(ang) * dist, 90, this.arenaH - 90);
+
+    let team = null;
+    if (isAlly) {
+      if (!p.team) p.team = 'player_ally';
+      team = p.team;
+    } else if (this.mode.teams === 2) {
+      team = p.team === 'blue' ? 'red' : 'blue';
+    } else if (this.mode.teams === 4) {
+      team = p.team === 'red' ? 'green' : 'red';
+    }
+
+    const tag = isAlly ? ' (Ally)' : ' (Rival)';
+    const baseName = String(p.name || 'Player').slice(0, Math.max(4, 18 - tag.length));
+    const clone = this.createTank({
+      name: `${baseName}${tag}`,
+      isPlayer: false,
+      classId: p.classId,
+      team,
+      level: p.level,
+      x: ox,
+      y: oy,
+    });
+    initBotBrain(clone, 'god', 'aggressive');
+    for (const k of Object.keys(p.stats || {})) {
+      clone.stats[k] = p.stats[k];
+    }
+    clone.specialKey = p.specialKey;
+    clone.specialLevel = p.specialLevel || 0;
+    clone.skillPoints = 0;
+    this.applyTankDef(clone, TANKS[p.classId] || TANKS.tank, true);
+    clone.color = isAlly ? (p.color || COLORS.player) : COLORS.enemy;
+    clone.rainbow = isAlly && p.rainbow;
+    this.spawnRingFx(clone.x, clone.y, clone.radius, clone.radius * 2.8, clone.color);
+    this.pushToast(
+      `Spawned ${isAlly ? 'ALLY' : 'HOSTILE RIVAL'} clone of ${TANKS[p.classId]?.name || 'Tank'} (Lv ${p.level})!`,
+      isAlly ? '' : 'is-apex'
+    );
+    sfx.playPop(true);
+    return clone;
+  }
+
+  spawnAdminBossRush(useCursor = false) {
+    const origin = useCursor
+      ? { x: this.mouseWorld.x, y: this.mouseWorld.y }
+      : this.player && this.player.alive
+      ? { x: this.player.x, y: this.player.y }
+      : { x: this.arenaW * 0.5, y: this.arenaH * 0.5 };
+    const bosses = ['boss_guardian', 'boss_summoner', 'boss_defender', 'boss_fallen_booster', 'boss_fallen_overlord', 'boss_void_sovereign'];
+    for (let i = 0; i < bosses.length; i++) {
+      const a = (i / bosses.length) * Math.PI * 2;
+      const bx = clamp(origin.x + Math.cos(a) * 420, 120, this.arenaW - 120);
+      const by = clamp(origin.y + Math.sin(a) * 420, 120, this.arenaH - 120);
+      this.spawnBoss(bosses[i], { x: bx, y: by });
+    }
+    this.pushToast('BOSS RUSH: ALL 6 ARENA BOSSES SPAWNED!', 'is-boss');
+  }
+
+  spawnAdminTesseractBurst(useCursor = false) {
+    const origin = useCursor
+      ? { x: this.mouseWorld.x, y: this.mouseWorld.y }
+      : this.player && this.player.alive
+      ? { x: this.player.x + Math.cos(this.player.angle) * 280, y: this.player.y + Math.sin(this.player.angle) * 280 }
+      : { x: this.arenaW * 0.5, y: this.arenaH * 0.5 };
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const tx = clamp(origin.x + Math.cos(a) * 165, 90, this.arenaW - 90);
+      const ty = clamp(origin.y + Math.sin(a) * 165, 90, this.arenaH - 90);
+      this.spawnPolygon('tesseract4d', tx, ty);
+    }
+    sfx.playPop(true);
+    this.pushToast('Spawned 10× 4D Tesseracts (68,000 XP each)!', 'is-apex');
+  }
+
+  spawnMegashipRival(useCursor = false) {
+    const origin = useCursor
+      ? { x: this.mouseWorld.x, y: this.mouseWorld.y }
+      : this.player && this.player.alive
+      ? { x: this.player.x + Math.cos(this.player.angle) * 340, y: this.player.y + Math.sin(this.player.angle) * 340 }
+      : { x: this.arenaW * 0.5, y: this.arenaH * 0.5 };
+    const ox = clamp(origin.x, 120, this.arenaW - 120);
+    const oy = clamp(origin.y, 120, this.arenaH - 120);
+    const pool = BOT_UPGRADE_CLASSES[10] || ['megaship_twin'];
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const bot = this.spawnBot(MAX_LEVEL, { x: ox, y: oy }, 'god', 'aggressive');
+    this.setTankClass(bot, pick);
+    bot.hp = bot.maxHp;
+    this.pushToast(`Spawned Lv 200 Rival: ${TANKS[pick]?.name || pick}!`, 'is-boss');
+    return bot;
+  }
+
+  clearAllPolygons() {
+    this.polygons = [];
+    this.shards = [];
+    this.pushToast('Cleared all arena shapes & XP shards.');
+  }
+
+  refillArenaPolygons() {
+    let attempts = 0;
+    while (this.polygons.length < this.mode.maxPolygons && attempts < 180) {
+      attempts++;
+      this.spawnPolygonClump(true);
+    }
+    this.pushToast(`Arena shapes refilled (${this.polygons.length} shapes)!`);
+  }
+
+  switchModeLive(modeId) {
+    if (!GAME_MODES[modeId]) return;
+    const prev = this.player;
+    const saved = prev && prev.alive ? {
+      name: prev.name,
+      classId: prev.classId,
+      level: prev.level,
+      xp: prev.xp,
+      score: prev.score,
+      kills: prev.kills,
+      stats: { ...prev.stats },
+      specialKey: prev.specialKey,
+      specialLevel: prev.specialLevel,
+      skillPoints: prev.skillPoints,
+      spentPoints: prev.spentPoints,
+      ignoredTier: prev.ignoredTier,
+    } : null;
+
+    this.initArena(modeId, true);
+    if (saved && this.player) {
+      this.player.name = saved.name;
+      this.player.level = saved.level;
+      this.player.xp = saved.xp;
+      this.player.score = saved.score;
+      this.player.kills = saved.kills;
+      this.player.stats = saved.stats;
+      this.player.specialKey = saved.specialKey;
+      this.player.specialLevel = saved.specialLevel;
+      this.player.skillPoints = saved.skillPoints;
+      this.player.spentPoints = saved.spentPoints;
+      this.player.ignoredTier = saved.ignoredTier;
+      this.applyTankDef(this.player, TANKS[saved.classId] || TANKS.tank, true);
+    }
+    this.pushToast(`Switched mode to ${GAME_MODES[modeId].label}!`, 'is-apex');
+    if (this.onHudDirty) this.onHudDirty();
+  }
+
   resetAdminPhysics() {
+    this.admin.timeScale = 1.0;
+    this.admin.dmgMult = 1.0;
+    this.admin.oneShot = false;
+    this.admin.magnetAll = false;
+    this.admin.freezeBots = false;
+    this.admin.shieldAura = false;
+    this.admin.icePhysics = false;
     this.admin.sizeMult = 1.0;
     this.admin.speedMult = 1.0;
     this.admin.reloadMult = 1.0;
@@ -1595,8 +1819,9 @@ export class GameEngine {
       tank.stealthAlpha = 1;
     }
 
-    let dmg = (8 + tank.stats.bulletDmg * 4.2) * barrel.dmg;
-    let penHp = (10 + tank.stats.bulletPen * 7.5) * barrel.pen;
+    const dmgScale = isMe ? this.getPlayerDmgMult() : 1;
+    let dmg = (8 + tank.stats.bulletDmg * 4.2) * barrel.dmg * dmgScale;
+    let penHp = (10 + tank.stats.bulletPen * 7.5) * barrel.pen * (dmgScale > 1 ? Math.sqrt(dmgScale) : 1);
     let bSpd = (440 + tank.stats.bulletSpd * 52) * barrel.spd * (isMe ? this.admin.bulletSpdMult : 1);
     let bSize = Math.max(5.5, tank.radius * 0.41 * barrel.size * (isMe ? this.admin.bulletSizeMult : 1));
 
@@ -1797,7 +2022,8 @@ export class GameEngine {
     const my = tank.y + sinA * muzzleDist;
 
     // Single punchy shotgun recoil kick (+6% kick per Quick Charge pip!)
-    const kickForce = (br.recoil || 2.3) * (0.35 + 0.95 * charge) * (1 + spChoke * 0.06) * 58;
+    const recoilScale = isMe ? (this.admin.noRecoil ? 0 : this.admin.recoilMult) : 1.0;
+    const kickForce = (br.recoil || 2.3) * (0.35 + 0.95 * charge) * (1 + spChoke * 0.06) * 58 * recoilScale;
     tank.vx -= cosA * kickForce;
     tank.vy -= sinA * kickForce;
 
@@ -1806,9 +2032,10 @@ export class GameEngine {
     const maxP = (cfg.maxPellets ?? 20) + spChoke * 2;
     const count = Math.max(minP, Math.min(maxP, minP + Math.round((maxP - minP) * charge)));
 
+    const dmgScale = isMe ? this.getPlayerDmgMult() : 1;
     const powerScale = 0.82 + 0.30 * charge;
-    const baseDmg = (8 + tank.stats.bulletDmg * 4.2) * (br.dmg ?? 0.90) * powerScale;
-    const basePen = (10 + tank.stats.bulletPen * 7.5) * (br.pen ?? 0.92) * powerScale;
+    const baseDmg = (8 + tank.stats.bulletDmg * 4.2) * (br.dmg ?? 0.90) * powerScale * dmgScale;
+    const basePen = (10 + tank.stats.bulletPen * 7.5) * (br.pen ?? 0.92) * powerScale * (dmgScale > 1 ? Math.sqrt(dmgScale) : 1);
     const baseSpd = (440 + tank.stats.bulletSpd * 52) * (br.spd ?? 1.12) * (isMe ? this.admin.bulletSpdMult : 1);
     const pelletSizeScale = cfg.pelletSizeMult != null ? cfg.pelletSizeMult : (br.size ?? 0.78);
     const baseSize = Math.max(5.5, tank.radius * 0.41 * pelletSizeScale * (isMe ? this.admin.bulletSizeMult : 1));
@@ -3408,7 +3635,8 @@ export class GameEngine {
   // ==================== DAMAGE & DEATH ====================
   damagePolygon(poly, amount, attackerTank) {
     if (poly.hp <= 0) return;
-    poly.hp -= amount;
+    const hitAmt = (attackerTank === this.player && this.admin.oneShot) ? Math.max(amount, poly.maxHp + 1) : amount;
+    poly.hp -= hitAmt;
     poly.hitFlash = 0.08;
     if (poly.hp <= 0) {
       this.spawnRingFx(poly.x, poly.y, poly.radius * 0.7, poly.radius * (poly.dim >= 3 ? 2.6 : 1.9), poly.color);
@@ -4044,9 +4272,12 @@ export class GameEngine {
     const isBossCore = !!TANKS[tank.classId]?.smolBossCore;
 
     let finalAmt = amount;
-    const isAdminOp = attackerTank && ADMIN_OP_CLASSES.has(attackerTank.classId);
+    const isAdminOp = this.isAdminOpTank(attackerTank);
     if (!isAdminOp && !tank.isBoss) {
       finalAmt = Math.min(finalAmt, unit.maxHp * 0.92);
+    }
+    if (attackerTank === this.player && this.admin.oneShot) {
+      finalAmt = Math.max(finalAmt, unit.maxHp * 1.15);
     }
 
     unit.hp -= finalAmt;
@@ -4591,10 +4822,13 @@ export class GameEngine {
     }
 
     let finalAmt = amount;
-    const isAdminOp = attackerTank && ADMIN_OP_CLASSES.has(attackerTank.classId);
+    const isAdminOp = this.isAdminOpTank(attackerTank);
     if (!isAdminOp && !victim.isBoss && !forceSmolKill) {
       // Anti-one-shot protection: no single normal attack or ram can remove more than 52% of max HP at once!
       finalAmt = Math.min(finalAmt, victim.maxHp * 0.52);
+    }
+    if (attackerTank === this.player && this.admin.oneShot) {
+      finalAmt = Math.max(finalAmt, victim.maxHp * 1.15);
     }
 
     victim.hp -= finalAmt;
@@ -4619,6 +4853,40 @@ export class GameEngine {
       // Launch the dying tank's cannons off — players & bots pick them up for the kill XP!
       const xpReward = victim.isBoss ? 30000 : Math.min(24000, Math.round(120 + victim.score * 0.45));
       this.spawnTankCannonDrops(victim, xpReward);
+
+      const victimDef = TANKS[victim.classId] || TANKS.tank;
+      if (attackerTank && attackerTank !== victim) {
+        const attackerDef = TANKS[attackerTank.classId] || TANKS.tank;
+        this.pushKillFeed({
+          killer: attackerTank.name,
+          killerClass: attackerDef.name,
+          killerColor: attackerTank.color,
+          killerIsPlayer: attackerTank === this.player,
+          killerIsBoss: !!attackerTank.isBoss,
+          killerId: attackerTank.id,
+          victim: victim.name,
+          victimClass: victimDef.name,
+          victimColor: victim.color,
+          victimIsPlayer: victim === this.player,
+          victimIsBoss: !!victim.isBoss,
+          victimId: victim.id,
+        });
+      } else {
+        this.pushKillFeed({
+          killer: victim.lastAttackerName || sourceName || 'Polygon',
+          killerClass: '',
+          killerColor: '#ffe869',
+          killerIsPlayer: false,
+          killerIsBoss: false,
+          killerId: 0,
+          victim: victim.name,
+          victimClass: victimDef.name,
+          victimColor: victim.color,
+          victimIsPlayer: victim === this.player,
+          victimIsBoss: !!victim.isBoss,
+          victimId: victim.id,
+        });
+      }
 
       if (attackerTank && attackerTank.alive && attackerTank !== victim) {
         attackerTank.kills++;
@@ -4668,8 +4936,16 @@ export class GameEngine {
 
   // ==================== MAIN SIMULATION TICK ====================
   step(rawDt) {
-    const dt = Math.min(0.05, Math.max(0.001, rawDt));
+    const timeScale = clamp(this.admin.timeScale || 1.0, 0.15, 3.0);
+    const dt = Math.min(0.06, Math.max(0.0005, rawDt * timeScale));
     this.simTime += dt;
+
+    // Expire aged corner kill feed items
+    if (this.killFeed.length) {
+      const beforeLen = this.killFeed.length;
+      this.killFeed = this.killFeed.filter((k) => (this.simTime - k.time) <= (k.ttl || 8.5));
+      if (this.killFeed.length !== beforeLen && this.onHudDirty) this.onHudDirty();
+    }
 
     // Update world mouse coordinates
     this.updateMouseWorld();
@@ -4734,8 +5010,59 @@ export class GameEngine {
     // 1B. Rebuild zero-GC coarse spatial grid & O(1) lookup maps once per step (massive FPS boost!)
     this.rebuildCoarseGrid();
 
+    // 1C. Admin World Auras: Magnet Vacuum (pulls shards & polygons within 920px) + Bullet-Clearing Shield Aura!
+    if (this.player && this.player.alive) {
+      const p = this.player;
+      if (this.admin.magnetAll) {
+        const magR = 920;
+        const magR2 = magR * magR;
+        for (let i = 0; i < this.shards.length; i++) {
+          const s = this.shards[i];
+          if (s.collected || s.life <= 0) continue;
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < magR2 && d2 > 4) {
+            const d = Math.sqrt(d2);
+            const pull = 1280 * dt;
+            s.vx += (dx / d) * pull;
+            s.vy += (dy / d) * pull;
+          }
+        }
+        for (let i = 0; i < this.polygons.length; i++) {
+          const poly = this.polygons[i];
+          if (poly.hp <= 0) continue;
+          const dx = p.x - poly.x;
+          const dy = p.y - poly.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < magR2 && d2 > (p.radius + poly.radius) * (p.radius + poly.radius)) {
+            const d = Math.sqrt(d2);
+            const pull = 680 * dt;
+            poly.vx += (dx / d) * pull;
+            poly.vy += (dy / d) * pull;
+          }
+        }
+      }
+      if (this.admin.shieldAura) {
+        const auraR = p.radius * 2.55 + 42;
+        for (let i = 0; i < this.projectiles.length; i++) {
+          const pr = this.projectiles[i];
+          if (pr.hp <= 0 || pr.life <= 0 || pr.ownerId === p.id) continue;
+          if (p.team && pr.team && p.team === pr.team) continue;
+          const dx = pr.x - p.x;
+          const dy = pr.y - p.y;
+          const hitR = auraR + (pr.radius || 8);
+          if (dx * dx + dy * dy <= hitR * hitR) {
+            pr.hp = 0;
+            pr.life = 0;
+            this.spawnRingFx(pr.x, pr.y, Math.max(4, pr.radius || 6), (pr.radius || 8) * 2.2, '#67e8f9');
+          }
+        }
+      }
+    }
+
     // 2. Update Tanks (movement, aim, stealth, shields, firing, auto-turrets, regen, base safety)
-    const dragK = 9.05; // exact continuous rate of 0.86/frame at 60Hz (-60 * ln(0.86))
+    const dragK = this.admin.icePhysics ? 0.95 : 9.05; // exact continuous rate of 0.86/frame at 60Hz (or slippery ice!)
     const dragDecay = Math.exp(-dragK * dt);
     const aimLerp = 1 - Math.exp(-20 * dt);
     const turretLerp = 1 - Math.exp(-14 * dt);
@@ -4752,6 +5079,16 @@ export class GameEngine {
           if (v - dt <= 0) tank.ramCooldowns.delete(k);
           else tank.ramCooldowns.set(k, v - dt);
         }
+      }
+
+      // Admin Freeze Bots & Bosses toggle
+      if (this.admin.freezeBots && !isMe && !tank.isRemotePlayer) {
+        tank.vx *= 0.8;
+        tank.vy *= 0.8;
+        tank.input.mx = 0;
+        tank.input.my = 0;
+        tank.input.fire = false;
+        continue;
       }
 
       if (!isMe && !tank.isRemotePlayer) {
@@ -6761,6 +7098,13 @@ export class GameEngine {
       projs: projsOut,
       shards: shardsOut,
       lb,
+      kf: this.killFeed.length
+        ? this.killFeed.map((k) => [
+            k.id, k.killer, k.killerClass, k.killerColor, k.killerIsBoss ? 1 : 0,
+            k.victim, k.victimClass, k.victimColor, k.victimIsBoss ? 1 : 0,
+            k.killerId || 0, k.victimId || 0,
+          ])
+        : null,
       ldr: leader ? { id: leader.id, x: r1(leader.x), y: r1(leader.y), name: leader.name } : null,
       walls: this.walls.length ? this.walls : null,
       bases: this.teamBases.length ? this.teamBases : null,
@@ -6977,6 +7321,21 @@ export class GameEngine {
     this._remoteLeaderboard = (snap.lb || []).map((e) => ({
       ...e,
       color: e.team ? (TEAM_COLORS[e.team] || e.color) : (e.id === myId ? COLORS.player : COLORS.enemy),
+    }));
+    this.killFeed = (snap.kf || []).map((e) => ({
+      id: e[0],
+      killer: e[1],
+      killerClass: e[2],
+      killerColor: e[3],
+      killerIsBoss: !!e[4],
+      killerIsPlayer: !!(myId && e[9] === myId),
+      victim: e[5],
+      victimClass: e[6],
+      victimColor: e[7],
+      victimIsBoss: !!e[8],
+      victimIsPlayer: !!(myId && e[10] === myId),
+      time: this.simTime,
+      ttl: 8.5,
     }));
     this._remoteLeader = snap.ldr || null;
     this.remoteHumanCount = snap.hum || 1;

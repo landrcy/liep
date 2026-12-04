@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=27';
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=27';
-import { renderTankPreview } from './renderer.js?v=27';
-import { sfx } from './audio.js?v=27';
-import { ClassTreeView } from './tree.js?v=27';
-import { tooltip } from './tooltip.js?v=27';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=27';
+} from './config.js?v=28';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=28';
+import { renderTankPreview } from './renderer.js?v=28';
+import { sfx } from './audio.js?v=28';
+import { ClassTreeView } from './tree.js?v=28';
+import { tooltip } from './tooltip.js?v=28';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=28';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -71,6 +71,7 @@ export class GameUI {
       ignoreUpgradeBtn: document.getElementById('ignoreUpgradeBtn'),
       upgradeGrid: document.getElementById('upgradeGrid'),
       toastFeed: document.getElementById('toastFeed'),
+      killFeed: document.getElementById('killFeed'),
 
       hudOnlineChip: document.getElementById('hudOnlineChip'),
       hudOnlineText: document.getElementById('hudOnlineText'),
@@ -103,6 +104,7 @@ export class GameUI {
     this.upgradePreviews = [];
     this.statRows = [];
     this.lastStatSig = '';
+    this.lastKillFeedSig = '';
     this.treeView = new ClassTreeView(engine, this);
 
     this.restorePrefs();
@@ -356,7 +358,9 @@ export class GameUI {
       const firstDef = avail.length ? TANKS[avail[0]] : null;
       const curDef = TANKS[p.classId];
       const tierLv = typeof firstDef?.tier === 'number' ? TIER_LEVELS[firstDef.tier] : null;
-      const nextTier = typeof firstDef?.tier === 'number'
+      const nextTier = firstDef?.adminOnly
+        ? (firstDef.adminStage || ((curDef?.adminStage || 1) + 1))
+        : typeof firstDef?.tier === 'number'
         ? ((firstDef.unlockLevel && tierLv && firstDef.unlockLevel < tierLv && p.level < tierLv) ? (firstDef.tier - 0.5) : firstDef.tier)
         : (typeof curDef?.tier === 'number' ? curDef.tier + 1 : 99);
       p.ignoredTier = p.classId === 'tank'
@@ -769,6 +773,7 @@ export class GameUI {
         this.el.upgradeBox.hidden = true;
         this.upgradeSig = '';
         this.upgradePreviews = [];
+        this.el.upgradeGrid.innerHTML = '';
         if (tooltip.activeAnchor && tooltip.activeAnchor.classList?.contains('upg-card')) {
           tooltip.hide();
         }
@@ -785,13 +790,18 @@ export class GameUI {
 
     const firstDef = TANKS[avail[0]];
     const tierNum = firstDef?.tier;
+    const isAdminPath = !!firstDef?.adminOnly;
     const isLv25Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 25);
     const isLv20Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 20);
     const isShotgunOnly = avail.length === 1 && !!TANKS[avail[0]]?.shotgun && TANKS[avail[0]]?.unlockLevel === 20;
     const isLv35Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 35 && TANKS[cid]?.smol);
     const isLv50Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 50 && TANKS[cid]?.smol);
     const isFinalMegaship = avail.length === 1 && (!!TANKS[avail[0]]?.megaship || !!TANKS[avail[0]]?.convergeBoss);
-    this.el.upgradeTitle.textContent = isFinalMegaship
+    this.el.upgradeTitle.textContent = isAdminPath
+      ? (firstDef.adminStage === 20
+        ? '★ Stage 20 Godhead (Lv 200)'
+        : `★ Admin Stage ${firstDef.adminStage}/20 (Lv ${firstDef.unlockLevel || 1})`)
+      : isFinalMegaship
       ? 'Final Megaship (Lv 200)'
       : tierNum === 10
       ? 'Final Megaship (Lv 200)'
@@ -825,15 +835,17 @@ export class GameUI {
     avail.forEach((id, idx) => {
       const def = TANKS[id];
       if (!def) return;
-      const cardColor = UPGRADE_CARD_COLORS[idx % UPGRADE_CARD_COLORS.length];
+      const cardColor = def.adminOnly
+        ? (def.bodyColor || '#facc15')
+        : UPGRADE_CARD_COLORS[idx % UPGRADE_CARD_COLORS.length];
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'upg-card';
+      btn.className = `upg-card${def.adminOnly ? ' is-secret-admin' : ''}`;
       btn.style.setProperty('--uc', cardColor);
 
       const cv = document.createElement('canvas');
-      cv.width = 156;
-      cv.height = 156;
+      cv.width = 120;
+      cv.height = 120;
 
       const nameEl = document.createElement('span');
       nameEl.className = 'upg-card-name';
@@ -842,7 +854,12 @@ export class GameUI {
 
       btn.append(cv, nameEl);
 
-      if (def.megaship || def.convergeBoss || def.tier === 10) {
+      if (def.adminOnly) {
+        const tag = document.createElement('span');
+        tag.className = `upg-tier-tag ${def.adminStage >= 16 ? 'upg-tier-tag--mythic' : ''}`;
+        tag.textContent = def.adminStage === 20 ? 'S20 GODHEAD' : `ADMIN S${def.adminStage}`;
+        btn.appendChild(tag);
+      } else if (def.megaship || def.convergeBoss || def.tier === 10) {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag upg-tier-tag--mythic';
         tag.textContent = 'MEGASHIP';
@@ -920,7 +937,7 @@ export class GameUI {
           } else {
             this.engine.setTankClass(this.engine.player, id);
           }
-          this.pushToast(`Upgraded to ${def.name}!`, def.tier >= 5 ? 'is-apex' : '');
+          this.pushToast(`Upgraded to ${def.name}!`, (def.adminOnly || def.tier >= 5) ? 'is-apex' : '');
         }
       });
 
@@ -983,11 +1000,69 @@ export class GameUI {
       : `Pressure: ${pct}%`;
   }
 
+  // ==================== CORNER KILL FEED ====================
+  renderKillFeed() {
+    const feedEl = this.el.killFeed;
+    if (!feedEl) return;
+    const list = this.engine.killFeed || [];
+    const sig = list.map((k) => k.id).join(',');
+    if (sig === this.lastKillFeedSig) return;
+    this.lastKillFeedSig = sig;
+
+    feedEl.innerHTML = '';
+    if (!list.length) return;
+
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < list.length; i++) {
+      const k = list[i];
+      const row = document.createElement('div');
+      row.className = `kf-item${k.killerIsPlayer ? ' is-player-kill' : ''}${k.victimIsPlayer ? ' is-player-death' : ''}${(k.victimIsBoss || k.killerIsBoss) ? ' is-boss-kill' : ''}`;
+
+      const killerEl = document.createElement('span');
+      killerEl.className = 'kf-name kf-killer';
+      killerEl.style.color = k.killerIsPlayer ? '#7dd3fc' : k.killerIsBoss ? '#ffe869' : (k.killerColor || '#f14e54');
+      killerEl.textContent = k.killer;
+
+      const iconEl = document.createElement('span');
+      iconEl.className = 'kf-sep';
+      iconEl.textContent = '⚔';
+
+      const victimEl = document.createElement('span');
+      victimEl.className = 'kf-name kf-victim';
+      victimEl.style.color = k.victimIsPlayer ? '#7dd3fc' : k.victimIsBoss ? '#ffe869' : (k.victimColor || '#f14e54');
+      victimEl.textContent = k.victim;
+
+      row.append(killerEl);
+      if (k.killerClass) {
+        const kCls = document.createElement('span');
+        kCls.className = 'kf-cls';
+        kCls.textContent = `[${k.killerClass}]`;
+        row.append(kCls);
+      }
+      row.append(iconEl, victimEl);
+      if (k.victimClass) {
+        const vCls = document.createElement('span');
+        vCls.className = 'kf-cls';
+        vCls.textContent = `[${k.victimClass}]`;
+        row.append(vCls);
+      }
+      frag.appendChild(row);
+    }
+    feedEl.appendChild(frag);
+  }
+
   // ==================== SCOREBOARD & BOTTOM BARS ====================
   updateHud() {
     const p = this.engine.player;
     this.syncQuickChips();
     this.updateBloatHud();
+    this.renderKillFeed();
+    if (this.el.hudModePill && this.engine.mode) {
+      const mLabel = this.engine.mode.label.toUpperCase();
+      if (this.el.hudModePill.textContent !== mLabel) {
+        this.el.hudModePill.textContent = mLabel;
+      }
+    }
 
     if (p && p.alive) {
       const def = TANKS[p.classId] || TANKS.tank;

@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=27';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=27';
-import { renderTankPreview } from './renderer.js?v=27';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=28';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=28';
+import { renderTankPreview } from './renderer.js?v=28';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -427,7 +427,9 @@ class LiepTooltip {
     } = opts;
 
     const reqLv = def.unlockLevel || (typeof def.tier === 'number' ? (TIER_LEVELS[def.tier] || 1) : null);
-    const tierBadge = (def.megaship || def.tier === 10)
+    const tierBadge = def.adminOnly
+      ? (def.adminStage === 20 ? '★ ADMIN STAGE 20 · GODHEAD' : `★ SECRET ADMIN · S${def.adminStage}/20 · LV ${reqLv || 1}`)
+      : (def.megaship || def.tier === 10)
       ? 'FINAL MEGASHIP · LV 200'
       : def.tier === 9
       ? 'TITAN · LV 175'
@@ -447,10 +449,15 @@ class LiepTooltip {
       ? `TIER ${def.tier} · LV ${reqLv}`
       : (def.branch || 'SPECIAL').toUpperCase();
 
-    const tierCls = (typeof def.tier === 'number' && def.tier >= 7) ? 'is-mythic' : (def.tier === 5 || def.tier === 6) ? 'is-apex' : '';
+    const tierCls = def.adminOnly
+      ? (def.adminStage >= 16 ? 'is-mythic' : 'is-apex')
+      : (typeof def.tier === 'number' && def.tier >= 7) ? 'is-mythic' : (def.tier === 5 || def.tier === 6) ? 'is-apex' : '';
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
 
     const traits = [];
+    if (def.adminOnly) {
+      traits.push({ label: `Secret Admin Path (Stage ${def.adminStage}/20 · Anti-One-Shot Bypass)`, cls: 'is-gold' });
+    }
     if (def.smolBossCore && def.smolLittleGuysOnly) {
       traits.push({ label: 'Little Guys ONLY · 16–36 Elite Smol Fleet + Repairing Mothership!', cls: 'is-gold' });
     } else if (def.smolBossCore) {

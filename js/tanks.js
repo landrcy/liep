@@ -2,6 +2,9 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=28';
+export { ADMIN_STAGE_LEVELS };
+
 const DEG = Math.PI / 180;
 
 // Barrel factory helper with sane Diep.io defaults
@@ -7157,6 +7160,9 @@ const TIER7_UPGRADE_MAP = {
   colossus_prime: ['melee_t8_ram'],
 };
 
+// Merge Secret Admin-Panel-Only 20-Tier Branching Path (strictly hidden from normal tanks & bots!)
+Object.assign(TANKS, buildAdminPathTanks());
+
 // Backfill `id`, `parents`, `cap12`, `baseChainRange`, `specialStat`, and verify every upgrade target exists!
 for (const [id, def] of Object.entries(TANKS)) {
   def.id = id;
@@ -7224,6 +7230,21 @@ export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
   const def = TANKS[tankId];
   if (!def) return [];
   const unlocked = [];
+
+  // Secret Admin-Panel-Only 20-Stage Progression (only reachable once player enters via Admin Panel!)
+  if (def.adminOnly) {
+    for (const childId of def.upgrades) {
+      const child = TANKS[childId];
+      if (!child || !child.adminOnly) continue;
+      const stage = child.adminStage || 2;
+      const reqLv = child.unlockLevel || ADMIN_STAGE_LEVELS[stage] || 1;
+      if (level >= reqLv && ignoredTier < stage) {
+        unlocked.push(childId);
+      }
+    }
+    return unlocked;
+  }
+
   for (const childId of def.upgrades) {
     const child = TANKS[childId];
     if (!child || typeof child.tier !== 'number') continue;

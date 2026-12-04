@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=27';
-import { TANKS } from './tanks.js?v=27';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=28';
+import { TANKS } from './tanks.js?v=28';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -1480,6 +1480,131 @@ export function drawTankVector(ctx, opts) {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  } else if (def.body === 'admin_cube_core') {
+    // Armored beveled square frame + counter-rotating diamond core + radiant center jewel
+    ctx.save();
+    ctx.rotate(angle);
+    const s = radius * 1.88;
+    ctx.beginPath();
+    ctx.roundRect(-s * 0.5, -s * 0.5, s, s, radius * 0.22);
+    ctx.fill();
+    ctx.stroke();
+    ctx.rotate(-spinAngle * 0.65);
+    const d = radius * 0.96;
+    ctx.fillStyle = darkenHex(fillCol, 0.22);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.beginPath();
+    ctx.rect(-d * 0.5, -d * 0.5, d, d);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.26, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef08a';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'admin_star_god') {
+    // 8-point crisp radiant star polygon + counter-spinning inner hexagon + solar core
+    drawStarPoly(ctx, 0, 0, radius * 1.14, radius * 0.84, 8, spinAngle * 0.45);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.64, 6, -spinAngle * 0.75);
+    ctx.fillStyle = darkenHex(fillCol, 0.20);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'admin_prism_crown') {
+    // 12-faceted diamond prism hull + inner crystal triangle + bright core
+    drawRegularPoly(ctx, 0, 0, radius * 1.08, 12, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.72, 3, angle);
+    ctx.fillStyle = lightenHex(fillCol, 0.26);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef08a';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'admin_void_eye') {
+    // Deep cosmic decagon + dark event horizon ring + glowing vertical eye prism
+    drawRegularPoly(ctx, 0, 0, radius * 1.07, 10, -spinAngle * 0.35);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.64, 0, Math.PI * 2);
+    ctx.fillStyle = '#1e1233';
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radius * 0.38, radius * 0.20, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#f5d0fe';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(radius * 0.08, 0, radius * 0.11, 0, Math.PI * 2);
+    ctx.fillStyle = '#6b21a8';
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'admin_saw_titan') {
+    // 12-tooth jagged buzzsaw hull + armored octagonal core + metallic cap
+    drawStarPoly(ctx, 0, 0, radius * 1.16, radius * 0.86, 12, spinAngle * 1.1);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.68, 8, angle);
+    ctx.fillStyle = darkenHex(fillCol, 0.18);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'admin_omnipotent_hull') {
+    // Stage 20 Final Admin Godhead: dual counter-spinning golden 12-star + cosmic octagonal crown + tri-ring core!
+    drawStarPoly(ctx, 0, 0, radius * 1.18, radius * 0.90, 12, spinAngle * 0.55);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.82, 8, -spinAngle * 0.65);
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.80);
+    ctx.fill();
+    ctx.stroke();
+    drawRegularPoly(ctx, 0, 0, radius * 0.56, 6, spinAngle * 0.9);
+    ctx.fillStyle = '#a855f7';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.30, 0, Math.PI * 2);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   } else if (def.body === 'neptunus_hull') {
     // Regal 12-faceted crystalline oceanic hull + charge-reactive glowing Trident Core!
     const bc = Math.max(0, Math.min(1, bloatCharge || 0));
@@ -1780,9 +1905,10 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     ctx.strokeStyle = darkenHex(col, 0.30);
     ctx.lineWidth = Math.max(1.4, w * 0.022);
     const orbitR = r * 1.95;
-    const sr = Math.max(3.5, r * 0.38);
-    for (let i = 0; i < def.orbitShields; i++) {
-      const a = angle * 1.3 + (i / def.orbitShields) * Math.PI * 2;
+    const visShields = Math.min(12, def.orbitShields);
+    const sr = Math.max(3.0, r * (visShields >= 10 ? 0.28 : 0.38));
+    for (let i = 0; i < visShields; i++) {
+      const a = angle * 1.3 + (i / visShields) * Math.PI * 2;
       drawRegularPoly(ctx, w * 0.5 + Math.cos(a) * orbitR, h * 0.5 + Math.sin(a) * orbitR, sr, 6, a);
       ctx.fill();
       ctx.stroke();
@@ -1793,10 +1919,11 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
   if (def.orbitTurretPods) {
     ctx.save();
     const orbitR = r * 2.15;
-    const pr = Math.max(4.5, r * 0.46);
-    const lw = Math.max(1.4, w * 0.022);
-    for (let i = 0; i < def.orbitTurretPods; i++) {
-      const a = angle * 0.9 + (i / def.orbitTurretPods) * Math.PI * 2;
+    const visPods = Math.min(12, def.orbitTurretPods);
+    const pr = Math.max(3.6, r * (visPods >= 10 ? 0.34 : 0.46));
+    const lw = Math.max(1.2, w * 0.020);
+    for (let i = 0; i < visPods; i++) {
+      const a = angle * 0.9 + (i / visPods) * Math.PI * 2;
       const px = w * 0.5 + Math.cos(a) * orbitR;
       const py = h * 0.5 + Math.sin(a) * orbitR;
       ctx.save();
@@ -1812,7 +1939,7 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
       ctx.rotate(a);
       ctx.fillStyle = '#999999';
       ctx.strokeStyle = '#555555';
-      ctx.lineWidth = Math.max(1.1, lw * 0.75);
+      ctx.lineWidth = Math.max(1.0, lw * 0.75);
       ctx.beginPath();
       ctx.rect(0, -pr * 0.34, pr * 1.35, pr * 0.68);
       ctx.fill();
@@ -1853,6 +1980,44 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     ctx.stroke();
     ctx.restore();
   }
+}
+
+// Single shared offscreen canvas + LRU cache so the Class Tree & Admin Panel NEVER allocate 400+ live <canvas> elements!
+let _sharedPreviewCanvas = null;
+let _previewMime = null;
+const _previewDataCache = new Map();
+
+export function getTankPreviewDataURL(tankId, size = 76, colorOverride = null) {
+  const key = `${tankId}|${size}|${colorOverride || ''}`;
+  const hit = _previewDataCache.get(key);
+  if (hit) return hit;
+
+  if (!_sharedPreviewCanvas) {
+    _sharedPreviewCanvas = document.createElement('canvas');
+  }
+  if (_sharedPreviewCanvas.width !== size || _sharedPreviewCanvas.height !== size) {
+    _sharedPreviewCanvas.width = size;
+    _sharedPreviewCanvas.height = size;
+  }
+  renderTankPreview(_sharedPreviewCanvas, tankId, -0.55, colorOverride);
+  if (_previewMime === null) {
+    const testUrl = _sharedPreviewCanvas.toDataURL('image/webp', 0.90);
+    _previewMime = testUrl.startsWith('data:image/webp') ? 'image/webp' : 'image/png';
+    if (_previewMime === 'image/webp') {
+      _previewDataCache.set(key, testUrl);
+      return testUrl;
+    }
+  }
+  const url = _previewMime === 'image/webp'
+    ? _sharedPreviewCanvas.toDataURL('image/webp', 0.90)
+    : _sharedPreviewCanvas.toDataURL('image/png');
+  // Cap cache gently so memory stays tiny even across hundreds of custom colors
+  if (_previewDataCache.size > 1200) {
+    const firstKey = _previewDataCache.keys().next().value;
+    if (firstKey !== undefined) _previewDataCache.delete(firstKey);
+  }
+  _previewDataCache.set(key, url);
+  return url;
 }
 
 export class ArenaRenderer {
@@ -3467,6 +3632,43 @@ export class ArenaRenderer {
           ctx.setLineDash([6, 5]);
           ctx.beginPath();
           ctx.arc(tank.x, tank.y, tank.radius + 6, -nowSec * 2.8, -nowSec * 2.8 + Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Admin Bullet-Clearing Shield Aura halo
+        if (isMe && engine.admin.shieldAura) {
+          const auraR = tank.radius * 2.55 + 42;
+          ctx.save();
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.06)';
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, auraR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(103, 232, 249, 0.78)';
+          ctx.lineWidth = 3.2;
+          ctx.setLineDash([16, 10]);
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, auraR, nowSec * 1.4, nowSec * 1.4 + Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([8, 12]);
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, auraR - 6, -nowSec * 1.9, -nowSec * 1.9 + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // Admin Magnet Vacuum subtle inward-pulsing ring
+        if (isMe && engine.admin.magnetAll) {
+          const pulseT = 1 - ((nowSec * 0.9) % 1);
+          const magVisR = tank.radius + 32 + pulseT * 145;
+          ctx.save();
+          ctx.strokeStyle = `rgba(192, 132, 252, ${(0.45 * (1 - pulseT)).toFixed(2)})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, magVisR, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
         }

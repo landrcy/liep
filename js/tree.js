@@ -1,25 +1,26 @@
 // Interactive Diep.io-Style Branching Visual Upgrade Tree (Y Modal)
-// True hierarchical node-and-edge graph across Tiers 1 -> 7 (Lv 1..125 Final Mythic),
-// with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
-// sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
+// High-performance cached-sprite DOM graph across Tiers 1 -> 10 (Lv 1..200 Final Megaship)
+// + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
+// Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=27';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=27';
-import { renderTankPreview } from './renderer.js?v=27';
-import { tooltip } from './tooltip.js?v=27';
+import { SPECIAL_STAT_DEFS } from './config.js?v=28';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=28';
+import { getTankPreviewDataURL } from './renderer.js?v=28';
+import { tooltip } from './tooltip.js?v=28';
 
 export const BRANCH_TABS = [
-  { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
-  { id: 'twin',        label: 'Twin',        color: '#5ad8ff' },
-  { id: 'sniper',      label: 'Sniper',      color: '#6be88b' },
-  { id: 'machine_gun', label: 'Machine Gun', color: '#ff7d7d' },
-  { id: 'flank_guard', label: 'Flank',       color: '#ffe869' },
-  { id: 'artificer',   label: 'Artificer',   color: '#7b9dff' },
-  { id: 'stratagier',  label: 'Stratagier',  color: '#38f2c2' },
-  { id: 'scavenger',   label: 'Scavenger',   color: '#34d399' },
-  { id: 'smol',        label: 'Smol',        color: '#38bdf8' },
-  { id: 'brawler',     label: 'Melee',       color: '#ffab6b' },
-  { id: 'special',     label: 'Bosses & OP', color: '#f59e0b' },
+  { id: 'all',          label: 'Full Tree',             color: '#ffffff' },
+  { id: 'twin',         label: 'Twin',                  color: '#5ad8ff' },
+  { id: 'sniper',       label: 'Sniper',                color: '#6be88b' },
+  { id: 'machine_gun',  label: 'Machine Gun',           color: '#ff7d7d' },
+  { id: 'flank_guard',  label: 'Flank',                 color: '#ffe869' },
+  { id: 'artificer',    label: 'Artificer',             color: '#7b9dff' },
+  { id: 'stratagier',   label: 'Stratagier',            color: '#38f2c2' },
+  { id: 'scavenger',    label: 'Scavenger',             color: '#34d399' },
+  { id: 'smol',         label: 'Smol',                  color: '#38bdf8' },
+  { id: 'brawler',      label: 'Melee',                 color: '#ffab6b' },
+  { id: 'special',      label: 'Bosses & OP',           color: '#f59e0b' },
+  { id: 'admin_secret', label: '★ Secret Admin (20T)',  color: '#facc15', secretAdmin: true },
 ];
 
 const BRANCH_COLORS = {
@@ -33,6 +34,12 @@ const BRANCH_COLORS = {
   smol: '#38bdf8',
   brawler: '#ffab6b',
   tank: '#00b2e1',
+  // Secret Admin Path pillar hues
+  admin_s01_seed: '#facc15',
+  admin_s02_hellfire: '#fb7185',
+  admin_s02_starlance: '#38bdf8',
+  admin_s02_overhive: '#c084fc',
+  admin_s02_chronoram: '#34d399',
 };
 
 const BRANCH_LABELS = {
@@ -45,6 +52,10 @@ const BRANCH_LABELS = {
   scavenger: 'SCAVENGER (LV 20 SKIP)',
   smol: 'SMOL SQUAD (LV 25 SKIP)',
   brawler: 'MELEE & SMASHER (LV 20)',
+  admin_s02_hellfire: 'I · BULLET HELL',
+  admin_s02_starlance: 'II · HYPER-RAIL',
+  admin_s02_overhive: 'III · COSMIC HIVE',
+  admin_s02_chronoram: 'IV · CHRONO-SIEGE',
 };
 
 const TIER_META = [
@@ -60,10 +71,20 @@ const TIER_META = [
   { tier: 10, title: 'MEGASHIP', sub: 'LV 200 FINAL' },
 ];
 
+const ADMIN_TIER_META = Array.from({ length: 20 }, (_, i) => {
+  const s = i + 1;
+  const lv = ADMIN_STAGE_LEVELS[s] || 1;
+  const title = s === 20 ? 'GODHEAD' : s === 19 ? 'DEMIURGE' : s === 1 ? 'SEED' : `STAGE ${s}`;
+  const sub = s === 20 ? `LV ${lv} FINAL` : `LV ${lv}`;
+  return { tier: s, title, sub };
+});
+
 const MAX_TIER = 10;
+const ADMIN_MAX_TIER = 20;
 const NODE_W = 112;
 const NODE_H = 82;
 const TIER_STEP_Y = 152;
+const ADMIN_TIER_STEP_Y = 138;
 const TRUNK_LIFT = 26;
 const PAD_TOP = 64;
 const PAD_BOTTOM = 66;
@@ -71,16 +92,15 @@ const PAD_LEFT = 76;
 const PAD_RIGHT = 76;
 const LEAF_STEP_X = 126;
 const BRANCH_GAP_X = 52;
-const MIN_ZOOM = 0.06;
+const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 1.55;
 
-function tierStageY(tier) {
-  // Bottom-to-top tree: Tier 1 (Tank) sits at the bottom and Tiers 2 -> 10 grow upward!
-  const base = PAD_TOP + NODE_H * 0.5 + (MAX_TIER - tier) * TIER_STEP_Y;
+function tierStageY(tier, maxTier = MAX_TIER, stepY = TIER_STEP_Y) {
+  const base = PAD_TOP + NODE_H * 0.5 + (maxTier - tier) * stepY;
   return tier === 1 ? base + TRUNK_LIFT : base;
 }
 
-// Concentric ring radii for 360° Radial Tree mode (guaranteed 0 overlaps across all 358+ tanks!)
+// Concentric ring radii for 360° Radial Tree mode (guaranteed 0 overlaps across all 358 playable tanks!)
 const RADIAL_R = [0, 0, 270, 610, 1220, 1540, 1800, 2100, 2360, 2600, 2860];
 const RADIAL_PAD = 165;
 
@@ -92,7 +112,7 @@ export class ClassTreeView {
     this.layoutMode = 'linear'; // 'linear' | 'radial'
     this.query = '';
 
-    // Pan & Zoom camera transform for the tree stage (with smooth damped zoom interpolation!)
+    // Pan & Zoom camera transform for the tree stage
     this.scale = 0.65;
     this.panX = 0;
     this.panY = 0;
@@ -113,6 +133,12 @@ export class ClassTreeView {
     this.nodeMap = new Map(); // id -> { x, y, el, branchRoot }
     this.edgeEls = [];        // { from, to, isPrimary, el }
     this.rulerItems = [];     // { el, stageY }
+    this.rulerKind = '';
+    this._litEls = [];        // Active O(lineage) highlighted elements for instant clear!
+    this._matchEls = [];      // Active search highlighted elements
+    this._hydrateGen = 0;     // Monotonic batch hydration token
+    this._hydrateRaf = null;
+    this._searchTimer = null;
 
     this.el = {
       modal: document.getElementById('treeModal'),
@@ -133,22 +159,43 @@ export class ClassTreeView {
     };
 
     this.buildBranchTabs();
-    this.buildTierRuler();
+    this.buildTierRuler(false);
     this.bindEvents();
+  }
+
+  isAdminUnlocked() {
+    const adm = this.ui?.adminPanel;
+    const p = this.engine?.player;
+    return !!(
+      (adm && (adm.isOpen || adm.openedOnce))
+      || (p && TANKS[p.classId]?.adminOnly)
+    );
   }
 
   isOpen() {
     return !this.el.modal.hidden;
   }
 
-  open() {
+  open(branchOverride = null) {
+    if (branchOverride) {
+      this.activeBranch = branchOverride;
+      if (branchOverride !== 'all' && branchOverride !== 'special') {
+        this.layoutMode = 'linear';
+      }
+    }
+    this.syncSecretTabVisibility();
     this.el.modal.hidden = false;
     this.render();
+  }
+
+  openAdminSecretTree() {
+    this.open('admin_secret');
   }
 
   close() {
     tooltip.hide();
     this.stopCameraAnim();
+    this.cancelHydration();
     this.el.modal.hidden = true;
     this.el.search.blur();
   }
@@ -157,6 +204,49 @@ export class ClassTreeView {
     const show = typeof force === 'boolean' ? force : this.el.modal.hidden;
     if (show) this.open();
     else this.close();
+  }
+
+  cancelHydration() {
+    this._hydrateGen++;
+    if (this._hydrateRaf !== null) {
+      cancelAnimationFrame(this._hydrateRaf);
+      this._hydrateRaf = null;
+    }
+  }
+
+  // Time-budgeted progressive sprite hydration: paints closest visible icons within ~7ms on frame 0,
+  // then streams remaining offscreen icons in <=7ms chunks per frame so UI stays locked at 60fps!
+  hydrateSprites(items) {
+    this.cancelHydration();
+    if (!items || !items.length) return;
+    const gen = this._hydrateGen;
+    let idx = 0;
+
+    const drainBudget = (budgetMs) => {
+      const start = performance.now();
+      while (idx < items.length) {
+        const it = items[idx++];
+        it.img.src = getTankPreviewDataURL(it.id, it.size);
+        if (idx % 4 === 0 && (performance.now() - start) >= budgetMs) break;
+      }
+    };
+
+    drainBudget(7);
+    if (idx >= items.length) return;
+
+    const step = () => {
+      if (gen !== this._hydrateGen || this.el.modal.hidden) {
+        this._hydrateRaf = null;
+        return;
+      }
+      drainBudget(7);
+      if (idx < items.length) {
+        this._hydrateRaf = requestAnimationFrame(step);
+      } else {
+        this._hydrateRaf = null;
+      }
+    };
+    this._hydrateRaf = requestAnimationFrame(step);
   }
 
   stopCameraAnim() {
@@ -188,7 +278,6 @@ export class ClassTreeView {
     const tick = (now) => {
       const dt = Math.min(0.12, Math.max(0.001, (now - this.lastAnimTime) / 1000));
       this.lastAnimTime = now;
-      // Silky exponential glide (~9.0/s) for calm, smooth zooming without overshoot
       const alpha = 1 - Math.exp(-9.0 * dt);
       this.scale += (this.targetScale - this.scale) * alpha;
       this.panX += (this.targetPanX - this.panX) * alpha;
@@ -219,14 +308,14 @@ export class ClassTreeView {
     for (const tab of BRANCH_TABS) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `tree-btab${tab.id === this.activeBranch ? ' is-active' : ''}`;
+      btn.className = `tree-btab${tab.id === this.activeBranch ? ' is-active' : ''}${tab.secretAdmin ? ' is-secret-admin' : ''}`;
       btn.dataset.branch = tab.id;
       btn.style.setProperty('--bc', tab.color);
       btn.textContent = tab.label;
+      if (tab.secretAdmin) btn.hidden = true;
       btn.addEventListener('click', () => {
         tooltip.hide();
         this.activeBranch = tab.id;
-        // Switching to a specific branch uses clean Upward subtree automatically
         if (tab.id !== 'all' && tab.id !== 'special' && this.layoutMode === 'radial') {
           this.layoutMode = 'linear';
         }
@@ -237,18 +326,37 @@ export class ClassTreeView {
     }
   }
 
-  buildTierRuler() {
+  syncSecretTabVisibility() {
+    const unlocked = this.isAdminUnlocked();
+    const secretBtn = this.el.tabs.querySelector('[data-branch="admin_secret"]');
+    if (secretBtn) secretBtn.hidden = !unlocked;
+    if (!unlocked && this.activeBranch === 'admin_secret') {
+      this.activeBranch = 'all';
+    }
+  }
+
+  buildTierRuler(isAdminTree = false) {
+    const kind = isAdminTree ? 'admin' : 'normal';
+    if (this.rulerKind === kind && this.rulerItems.length) return;
+    this.rulerKind = kind;
     this.el.tierRuler.innerHTML = '';
-    this.rulerItems = TIER_META.map((tm) => {
+    const meta = isAdminTree ? ADMIN_TIER_META : TIER_META;
+    const maxT = isAdminTree ? ADMIN_MAX_TIER : MAX_TIER;
+    const stepY = isAdminTree ? ADMIN_TIER_STEP_Y : TIER_STEP_Y;
+    this.rulerItems = meta.map((tm) => {
       const el = document.createElement('div');
-      el.className = `tree-ruler-col${tm.tier >= 8 ? ' is-mythic' : (tm.tier >= 5 && tm.tier <= 7) ? ' is-apex' : ''}`;
+      const cls = isAdminTree
+        ? (tm.tier >= 16 ? ' is-mythic' : tm.tier >= 10 ? ' is-apex' : '')
+        : (tm.tier >= 8 ? ' is-mythic' : (tm.tier >= 5 && tm.tier <= 7) ? ' is-apex' : '');
+      el.className = `tree-ruler-col${cls}`;
       el.innerHTML = `<span>${tm.title}</span><small>${tm.sub}</small>`;
       this.el.tierRuler.appendChild(el);
-      return { el, stageY: tierStageY(tm.tier) };
+      return { el, stageY: tierStageY(tm.tier, maxT, stepY) };
     });
   }
 
   syncHeaderControls() {
+    this.syncSecretTabVisibility();
     for (const b of this.el.tabs.querySelectorAll('.tree-btab')) {
       b.classList.toggle('is-active', b.dataset.branch === this.activeBranch);
     }
@@ -264,15 +372,17 @@ export class ClassTreeView {
     });
 
     this.el.search.addEventListener('input', () => {
-      this.query = this.el.search.value.trim().toLowerCase();
-      if (this.activeBranch === 'special') {
-        this.renderSpecialGrid();
-      } else {
-        this.applySearchFilter();
-      }
+      clearTimeout(this._searchTimer);
+      this._searchTimer = setTimeout(() => {
+        this.query = this.el.search.value.trim().toLowerCase();
+        if (this.activeBranch === 'special') {
+          this.renderSpecialGrid();
+        } else {
+          this.applySearchFilter();
+        }
+      }, 75);
     });
 
-    // Layout mode toggle: Upward Branching Tree vs 360° Diep Radial Wheel
     this.el.layoutLinearBtn.addEventListener('click', () => {
       tooltip.hide();
       if (this.activeBranch === 'special') this.activeBranch = 'all';
@@ -289,13 +399,11 @@ export class ClassTreeView {
       this.render();
     });
 
-    // Gentle smooth zoom toolbar buttons
     this.el.zoomInBtn.addEventListener('click', () => this.zoomBy(1.14));
     this.el.zoomOutBtn.addEventListener('click', () => this.zoomBy(1 / 1.14));
     this.el.zoomResetBtn.addEventListener('click', () => this.focusSmart(0.85, true));
     this.el.zoomFitBtn.addEventListener('click', () => this.fitAll(true));
 
-    // Drag to pan inside viewport (immediate 1:1 tracking for crisp feel)
     const vp = this.el.viewport;
     vp.addEventListener('mousedown', (e) => {
       if (e.button !== 0 || this.activeBranch === 'special') return;
@@ -334,7 +442,6 @@ export class ClassTreeView {
       this.fitAll(true);
     });
 
-    // Smooth, slow, delta-proportional wheel/trackpad zoom anchored cleanly to pointer position
     vp.addEventListener('wheel', (e) => {
       if (this.activeBranch === 'special') return;
       e.preventDefault();
@@ -368,16 +475,17 @@ export class ClassTreeView {
   }
 
   applyTransform() {
-    this.el.stage.style.transform = `translate(${this.panX.toFixed(1)}px, ${this.panY.toFixed(1)}px) scale(${this.scale.toFixed(4)})`;
+    this.el.stage.style.transform = `translate3d(${this.panX.toFixed(1)}px, ${this.panY.toFixed(1)}px, 0) scale(${this.scale.toFixed(4)})`;
     this.el.zoomResetBtn.textContent = `${Math.round(this.scale * 100)}%`;
 
     const isLinear = !(this.layoutMode === 'radial' && this.activeBranch === 'all');
     this.el.tierRuler.hidden = !isLinear;
     this.el.tierRuler.classList.toggle('is-compact', this.scale < 0.34);
     if (isLinear) {
-      for (const item of this.rulerItems) {
+      for (let i = 0; i < this.rulerItems.length; i++) {
+        const item = this.rulerItems[i];
         const vy = this.panY + item.stageY * this.scale;
-        item.el.style.transform = `translate(0, ${vy.toFixed(1)}px) translateY(-50%)`;
+        item.el.style.transform = `translate3d(0, ${vy.toFixed(1)}px, 0) translateY(-50%)`;
       }
     }
   }
@@ -403,24 +511,38 @@ export class ClassTreeView {
     const rect = this.el.viewport.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    // 360° Radial mode or individual branch tabs: fit the entire clean tree cleanly on screen!
+    if (this.activeBranch === 'admin_secret' && !preferredScale) {
+      // Focus cleanly on the bottom Seed -> Stage 8 view (or current Admin tank!) at readable scale
+      const leftPad = 104;
+      const nextScale = 0.56;
+      const curId = this.engine.player?.classId;
+      const targetNode = (curId && this.nodeMap.get(curId)) || this.nodeMap.get('admin_s01_seed');
+      const centerX = leftPad + (rect.width - leftPad) * 0.5;
+      const nextPanX = targetNode ? (centerX - targetNode.x * nextScale) : (centerX - this.stageW * 0.5 * nextScale);
+      const anchorY = targetNode === this.nodeMap.get('admin_s01_seed') ? rect.height * 0.85 : rect.height * 0.5;
+      const nextPanY = targetNode ? (anchorY - targetNode.y * nextScale) : 14;
+      if (animate) this.animateCameraTo(nextScale, nextPanX, nextPanY);
+      else this.setCameraImmediate(nextScale, nextPanX, nextPanY);
+      return;
+    }
+
     if ((this.activeBranch !== 'all' || this.layoutMode === 'radial') && !preferredScale) {
       this.fitAll(animate);
       return;
     }
 
-    // For Full Tree (Upward), fit all 7 tiers vertically from Tank (bottom) to Final (top), centered on Tank / current class!
     const leftPad = 104;
     const fitHScale = (rect.height - 26) / this.stageH;
     const nextScale = preferredScale || Math.max(0.42, Math.min(0.86, fitHScale));
     const curId = this.engine.player?.classId;
-    const targetNode = (curId && this.nodeMap.get(curId)) || this.nodeMap.get('tank');
+    const rootId = this.activeBranch === 'admin_secret' ? 'admin_s01_seed' : 'tank';
+    const targetNode = (curId && this.nodeMap.get(curId)) || this.nodeMap.get(rootId);
     const centerX = leftPad + (rect.width - leftPad) * 0.5;
     let nextPanX, nextPanY;
     if (targetNode) {
       nextPanX = centerX - targetNode.x * nextScale;
       if (preferredScale) {
-        const anchorY = targetNode === this.nodeMap.get('tank') ? rect.height * 0.84 : rect.height * 0.5;
+        const anchorY = targetNode === this.nodeMap.get(rootId) ? rect.height * 0.84 : rect.height * 0.5;
         nextPanY = anchorY - targetNode.y * nextScale;
       } else {
         nextPanY = (rect.height - this.stageH * nextScale) * 0.5;
@@ -447,8 +569,10 @@ export class ClassTreeView {
 
   // ==================== GRAPH SPANNING TREE ====================
   buildSpanningGraph(branchKey) {
-    const visible = new Set(['tank']);
-    const branchOf = new Map([['tank', 'tank']]);
+    const isAdminTree = branchKey === 'admin_secret';
+    const rootNodeId = isAdminTree ? 'admin_s01_seed' : 'tank';
+    const visible = new Set([rootNodeId]);
+    const branchOf = new Map([[rootNodeId, rootNodeId]]);
     const primaryParent = new Map();
     const primaryChildren = new Map();
 
@@ -457,21 +581,25 @@ export class ClassTreeView {
       primaryChildren.get(p).push(c);
     };
 
-    const ignoreRoots = TANKS.tank.ignoreUpgrades
-      ? Object.values(TANKS.tank.ignoreUpgrades).flat()
-      : [];
-    const roots = branchKey === 'all'
-      ? [...TANKS.tank.upgrades, ...ignoreRoots.filter((id) => !TANKS.tank.upgrades.includes(id))]
-      : TANKS[branchKey] ? [branchKey] : [];
+    let roots;
+    if (isAdminTree) {
+      roots = [...(TANKS.admin_s01_seed?.upgrades || [])];
+    } else {
+      const ignoreRoots = TANKS.tank.ignoreUpgrades
+        ? Object.values(TANKS.tank.ignoreUpgrades).flat()
+        : [];
+      roots = branchKey === 'all'
+        ? [...TANKS.tank.upgrades, ...ignoreRoots.filter((id) => !TANKS.tank.upgrades.includes(id))]
+        : TANKS[branchKey] ? [branchKey] : [];
+    }
 
-    // Tier-by-tier BFS assigns every reachable tank ONE clean primary parent (no duplicate nodes)
     const queue = [];
     for (const rId of roots) {
       if (!TANKS[rId]) continue;
       visible.add(rId);
       branchOf.set(rId, rId);
-      primaryParent.set(rId, 'tank');
-      addChild('tank', rId);
+      primaryParent.set(rId, rootNodeId);
+      addChild(rootNodeId, rId);
       queue.push(rId);
     }
 
@@ -481,7 +609,8 @@ export class ClassTreeView {
       if (!def) continue;
       for (const childId of def.upgrades) {
         const cDef = TANKS[childId];
-        if (!cDef || typeof cDef.tier !== 'number') continue;
+        if (!cDef) continue;
+        if (isAdminTree ? !cDef.adminOnly : typeof cDef.tier !== 'number') continue;
         if (!visible.has(childId)) {
           visible.add(childId);
           branchOf.set(childId, branchOf.get(id));
@@ -492,69 +621,72 @@ export class ClassTreeView {
       }
     }
 
-    // Collect ALL edges (both solid primary tree branches & subtle dashed Lv 20 / cross-branch links)
     const edges = [];
     for (const id of visible) {
       const def = TANKS[id];
+      const fromTier = isAdminTree ? (def.adminStage || 1) : def.tier;
       for (const childId of def.upgrades) {
         if (!visible.has(childId)) continue;
         edges.push({
           from: id,
           to: childId,
-          fromTier: def.tier,
+          fromTier,
           isPrimary: primaryParent.get(childId) === id || !!TANKS[childId]?.convergeBoss,
           branchRoot: branchOf.get(childId) || branchOf.get(id),
         });
       }
-      // Skip-Lv-15 -> Lv 20 dashed secret branch links (Scavenger & Brawler/Melee)
-      if (def.ignoreUpgrades) {
+      if (!isAdminTree && def.ignoreUpgrades) {
         for (const list of Object.values(def.ignoreUpgrades)) {
           for (const childId of list) {
             if (visible.has(childId)) {
-              edges.push({ from: id, to: childId, fromTier: def.tier, isPrimary: true, isSecret: true, branchRoot: branchOf.get(childId) || childId });
+              edges.push({ from: id, to: childId, fromTier, isPrimary: true, isSecret: true, branchRoot: branchOf.get(childId) || childId });
             }
           }
         }
       }
     }
 
-    return { visible, branchOf, primaryParent, primaryChildren, edges };
+    return { rootNodeId, isAdminTree, visible, branchOf, primaryParent, primaryChildren, edges };
   }
 
-  // ==================== LAYOUT 1: UPWARD BRANCHING TREE (TANK AT BOTTOM -> FINAL AT TOP) ====================
+  // ==================== LAYOUT 1: UPWARD BRANCHING TREE ====================
   computeLinearLayout(branchKey) {
-    const { branchOf, primaryChildren, edges } = this.buildSpanningGraph(branchKey);
-    const pos = new Map(); // id -> { x, y, tier, branchRoot }
-    const branchRoots = primaryChildren.get('tank') || [];
+    const { rootNodeId, isAdminTree, branchOf, primaryChildren, edges } = this.buildSpanningGraph(branchKey);
+    const maxT = isAdminTree ? ADMIN_MAX_TIER : MAX_TIER;
+    const stepY = isAdminTree ? ADMIN_TIER_STEP_Y : TIER_STEP_Y;
+    const pos = new Map();
+    const branchRoots = primaryChildren.get(rootNodeId) || [];
+
+    const getNodeTier = (def) => (isAdminTree ? (def.adminStage || 1) : def.tier);
 
     let cursorX = PAD_LEFT + NODE_W * 0.5;
-
     const place = (id) => {
       const def = TANKS[id];
+      const t = getNodeTier(def);
       const kids = primaryChildren.get(id) || [];
-      const y = tierStageY(def.tier);
+      const y = tierStageY(t, maxT, stepY);
       if (!kids.length) {
         const x = cursorX;
         cursorX += LEAF_STEP_X;
-        pos.set(id, { x, y, tier: def.tier, branchRoot: branchOf.get(id) });
+        pos.set(id, { x, y, tier: t, branchRoot: branchOf.get(id) });
         return x;
       }
       const xs = [];
       for (let i = 0; i < kids.length; i++) {
         xs.push(place(kids[i]));
-        if (id === 'tank' && i < kids.length - 1) {
+        if (id === rootNodeId && i < kids.length - 1) {
           cursorX += BRANCH_GAP_X;
         }
       }
       const midX = (xs[0] + xs[xs.length - 1]) * 0.5;
-      pos.set(id, { x: midX, y, tier: def.tier, branchRoot: branchOf.get(id) });
+      pos.set(id, { x: midX, y, tier: t, branchRoot: branchOf.get(id) });
       return midX;
     };
 
-    place('tank');
+    place(rootNodeId);
 
-    // Enforce strict per-tier-row horizontal non-overlap safety pass
-    for (let t = 1; t <= MAX_TIER; t++) {
+    // Per-row horizontal non-overlap pass
+    for (let t = 1; t <= maxT; t++) {
       const row = Array.from(pos.entries())
         .filter(([, p]) => p.tier === t)
         .sort((a, b) => a[1].x - b[1].x);
@@ -562,14 +694,13 @@ export class ClassTreeView {
         const prev = row[i - 1][1];
         const cur = row[i][1];
         const minGap = prev.branchRoot !== cur.branchRoot ? LEAF_STEP_X + 18 : LEAF_STEP_X;
-        if (cur.x < prev.x + minGap) {
-          cur.x = prev.x + minGap;
-        }
+        if (cur.x < prev.x + minGap) cur.x = prev.x + minGap;
       }
     }
 
-    // Center multi-parent convergence nodes (Tiers 8-10 Sovereign, Titan & Final Megaship) cleanly above ALL converging parents!
-    for (let t = 8; t <= MAX_TIER; t++) {
+    // Center multi-parent convergence rows cleanly above ALL converging parents!
+    const convStart = isAdminTree ? 4 : 8;
+    for (let t = convStart; t <= maxT; t++) {
       for (const [id, p] of pos.entries()) {
         if (p.tier !== t) continue;
         let minPx = Infinity;
@@ -587,29 +718,24 @@ export class ClassTreeView {
           p.x = (minPx + maxPx) * 0.5;
         }
       }
-      // Re-enforce horizontal separation on this tier after centering so cards NEVER overlap!
       const row = Array.from(pos.entries())
         .filter(([, p]) => p.tier === t)
         .sort((a, b) => a[1].x - b[1].x);
       for (let i = 1; i < row.length; i++) {
         const prev = row[i - 1][1];
         const cur = row[i][1];
-        const minGap = t === MAX_TIER
+        const minGap = t === maxT
           ? (LEAF_STEP_X + 54)
           : (prev.branchRoot !== cur.branchRoot ? LEAF_STEP_X + 18 : LEAF_STEP_X);
-        if (cur.x < prev.x + minGap) {
-          cur.x = prev.x + minGap;
-        }
+        if (cur.x < prev.x + minGap) cur.x = prev.x + minGap;
       }
     }
 
-    // Re-center root 'tank' neatly beneath its Tier 2 children midpoint
     const t2Kids = branchRoots.map((id) => pos.get(id)).filter(Boolean);
-    if (t2Kids.length) {
-      pos.get('tank').x = (t2Kids[0].x + t2Kids[t2Kids.length - 1].x) * 0.5;
+    if (t2Kids.length && pos.has(rootNodeId)) {
+      pos.get(rootNodeId).x = (t2Kids[0].x + t2Kids[t2Kids.length - 1].x) * 0.5;
     }
 
-    // Compute exact bounding X-bands per major branch AFTER non-overlap pass!
     const branchBands = [];
     for (const rootId of branchRoots) {
       let minX = Infinity;
@@ -635,9 +761,9 @@ export class ClassTreeView {
     let maxX = 0;
     for (const p of pos.values()) maxX = Math.max(maxX, p.x);
     const width = Math.max(640, maxX + NODE_W * 0.5 + PAD_RIGHT);
-    const height = tierStageY(1) + NODE_H * 0.5 + PAD_BOTTOM;
+    const height = tierStageY(1, maxT, stepY) + NODE_H * 0.5 + PAD_BOTTOM;
 
-    return { pos, edges, branchBands, width, height, mode: 'linear' };
+    return { pos, edges, branchBands, width, height, mode: 'linear', isAdminTree, rootNodeId, maxT, stepY };
   }
 
   // ==================== LAYOUT 2: 360° DIEP.IO RADIAL TREE ====================
@@ -648,7 +774,6 @@ export class ClassTreeView {
     const cx = size * 0.5;
     const cy = size * 0.5;
 
-    // Count spanning-tree leaves in each subtree to allocate proportional angular sectors
     const leafCount = new Map();
     const countLeaves = (id) => {
       const kids = primaryChildren.get(id) || [];
@@ -667,7 +792,7 @@ export class ClassTreeView {
     const totalWeight = totalLeaves + branchRoots.length * gapWeight;
 
     const angleMap = new Map();
-    let cursor = -Math.PI * 0.5 + 0.075; // Leave a clean 12-o'clock corridor for the concentric Tier labels!
+    let cursor = -Math.PI * 0.5 + 0.075;
 
     const assignAngles = (id) => {
       const kids = primaryChildren.get(id) || [];
@@ -680,9 +805,7 @@ export class ClassTreeView {
       const childAngles = [];
       for (let i = 0; i < kids.length; i++) {
         childAngles.push(assignAngles(kids[i]));
-        if (id === 'tank') {
-          cursor += (gapWeight / totalWeight) * Math.PI * 2;
-        }
+        if (id === 'tank') cursor += (gapWeight / totalWeight) * Math.PI * 2;
       }
       const midA = (childAngles[0] + childAngles[childAngles.length - 1]) * 0.5;
       angleMap.set(id, midA);
@@ -690,7 +813,6 @@ export class ClassTreeView {
     };
     assignAngles('tank');
 
-    // Angular non-overlap pass per ring (guarantees 0 overlapping nodes across all 358+ tanks!)
     const pos = new Map();
     pos.set('tank', { x: cx, y: cy, tier: 1, angle: 0, branchRoot: 'tank' });
 
@@ -702,7 +824,6 @@ export class ClassTreeView {
       const minStep = (Math.hypot(NODE_W, NODE_H) + 8) / r;
       const angles = ringIds.map((id) => angleMap.get(id));
 
-      // 80-pass circular relaxation guarantees strictly 0 overlapping cards on every ring!
       for (let pass = 0; pass < 80; pass++) {
         for (let i = 0; i < angles.length; i++) {
           const j = (i + 1) % angles.length;
@@ -728,11 +849,12 @@ export class ClassTreeView {
       });
     }
 
-    return { pos, edges, cx, cy, width: size, height: size, mode: 'radial' };
+    return { pos, edges, cx, cy, width: size, height: size, mode: 'radial', isAdminTree: false, rootNodeId: 'tank', maxT: MAX_TIER, stepY: TIER_STEP_Y };
   }
 
-  // ==================== RENDERING ====================
+  // ==================== RENDERING (ULTRA-FAST CACHED SPRITES!) ====================
   render() {
+    this.cancelHydration();
     this.syncHeaderControls();
 
     if (this.activeBranch === 'special') {
@@ -751,34 +873,42 @@ export class ClassTreeView {
       ? this.computeRadialLayout()
       : this.computeLinearLayout(this.activeBranch);
 
-    const { pos, edges, width, height } = layout;
+    const { pos, edges, width, height, isAdminTree, rootNodeId, maxT, stepY } = layout;
+    this.buildTierRuler(isAdminTree);
+
     this.stageW = width;
     this.stageH = height;
     this.nodeMap.clear();
     this.edgeEls = [];
+    this._litEls = [];
+    this._matchEls = [];
 
     const stage = this.el.stage;
     stage.innerHTML = '';
+    stage.classList.remove('has-lineage', 'has-search');
     stage.classList.toggle('is-radial', isRadial);
+    stage.classList.toggle('is-admin-tree', !!isAdminTree);
     stage.style.width = `${width}px`;
     stage.style.height = `${height}px`;
 
     const svgNS = 'http://www.w3.org/2000/svg';
 
-    // 1. Background Guides (Horizontal Tier Rows + Vertical Branch Zones in Upward Tree, Concentric Rings in Radial)
+    // 1. Background Guides
     if (!isRadial) {
-      // Subtle horizontal Tier guide bands (Tier 1 Tank at bottom -> Tier 10 Final Megaship crown at top!)
-      for (const tm of TIER_META) {
+      const meta = isAdminTree ? ADMIN_TIER_META : TIER_META;
+      for (const tm of meta) {
         const guide = document.createElement('div');
-        guide.className = `tree-col-guide${tm.tier >= 8 ? ' is-mythic' : (tm.tier >= 5 && tm.tier <= 7) ? ' is-apex' : ''}`;
-        guide.style.top = `${tierStageY(tm.tier)}px`;
+        const cls = isAdminTree
+          ? (tm.tier >= 16 ? ' is-mythic' : tm.tier >= 10 ? ' is-apex' : '')
+          : (tm.tier >= 8 ? ' is-mythic' : (tm.tier >= 5 && tm.tier <= 7) ? ' is-apex' : '');
+        guide.className = `tree-col-guide${cls}`;
+        guide.style.top = `${tierStageY(tm.tier, maxT, stepY)}px`;
         guide.style.width = `${width}px`;
         stage.appendChild(guide);
       }
 
-      // Color-tinted vertical branch canopy zones in Full Tree mode so all 9 boughs read cleanly!
-      if (this.activeBranch === 'all' && layout.branchBands) {
-        const laneBottom = tierStageY(2) + NODE_H * 0.5 + 18;
+      if ((this.activeBranch === 'all' || isAdminTree) && layout.branchBands) {
+        const laneBottom = tierStageY(2, maxT, stepY) + NODE_H * 0.5 + 18;
         const laneHeight = Math.max(140, laneBottom - 26);
         for (const band of layout.branchBands) {
           const col = BRANCH_COLORS[band.rootId] || '#94a3b8';
@@ -801,7 +931,6 @@ export class ClassTreeView {
     svg.setAttribute('height', String(height));
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
-    // Radial concentric Tier rings + sector labels
     if (isRadial) {
       const { cx, cy } = layout;
       for (let t = 2; t <= MAX_TIER; t++) {
@@ -823,7 +952,6 @@ export class ClassTreeView {
       }
     }
 
-    // Draw secondary cross-branch edges underneath primary solid tree limbs
     const sortedEdges = [...edges].sort((a, b) => Number(a.isPrimary) - Number(b.isPrimary));
     const portDots = [];
 
@@ -846,7 +974,6 @@ export class ClassTreeView {
         const c2y = cy + Math.sin(a2) * rMid;
         d = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
       } else {
-        // Bottom-to-top upward Bézier curve: parent top-center -> child bottom-center!
         const x1 = p1.x;
         const y1 = p1.y - NODE_H * 0.5;
         const x2 = p2.x;
@@ -874,7 +1001,6 @@ export class ClassTreeView {
       this.edgeEls.push({ from: edge.from, to: edge.to, isPrimary: edge.isPrimary, el: path });
     }
 
-    // Add crisp branch-graft socket dots on primary tree connections in Linear view
     if (!isRadial && portDots.length) {
       const seen = new Set();
       for (const pt of portDots) {
@@ -893,35 +1019,54 @@ export class ClassTreeView {
 
     stage.appendChild(svg);
 
-    // 3. Tank Nodes Layer (every node is a crisp Diep vector miniature card)
+    // 3. Tank Nodes Layer (lightweight <img> sprites hydrated progressively from shared preview cache — ZERO live <canvas> lag!)
     const currentId = this.engine.player?.classId || 'tank';
     const frag = document.createDocumentFragment();
+    const toHydrate = [];
+
     for (const [id, p] of pos.entries()) {
       const def = TANKS[id];
-      const col = BRANCH_COLORS[p.branchRoot] || '#00b2e1';
+      const col = def.adminOnly
+        ? (def.bodyColor || BRANCH_COLORS[p.branchRoot] || '#facc15')
+        : (BRANCH_COLORS[p.branchRoot] || '#00b2e1');
+      const isCrown = !!def.convergeBoss;
+      const tierClass = isCrown
+        ? ' is-boss-crown'
+        : def.adminOnly
+        ? (def.adminStage >= 16 ? ' is-mythic' : def.adminStage >= 10 ? ' is-apex' : '')
+        : (def.tier >= 7 ? ' is-mythic' : (def.tier === 5 || def.tier === 6) ? ' is-apex' : '');
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `tree-node${id === 'tank' ? ' is-root' : ''}${id === currentId ? ' is-current' : ''}${def.convergeBoss ? ' is-boss-crown' : def.tier >= 7 ? ' is-mythic' : (def.tier === 5 || def.tier === 6) ? ' is-apex' : ''}`;
+      btn.className = `tree-node${id === rootNodeId ? ' is-root' : ''}${id === currentId ? ' is-current' : ''}${tierClass}`;
       btn.dataset.tankId = id;
       btn.style.left = `${p.x}px`;
       btn.style.top = `${p.y}px`;
       btn.style.setProperty('--bc', col);
 
-      const cv = document.createElement('canvas');
-      cv.width = def.convergeBoss ? 140 : 104;
-      cv.height = def.convergeBoss ? 140 : 104;
-      renderTankPreview(cv, id, -0.55);
+      const img = document.createElement('img');
+      img.className = 'tree-node-img';
+      img.alt = def.name;
+      img.decoding = 'async';
+      img.draggable = false;
+      const spriteSize = isCrown ? 112 : 76;
+      toHydrate.push({ img, id, size: spriteSize, x: p.x, y: p.y });
 
       const nameEl = document.createElement('span');
       nameEl.className = 'tree-node-name';
       nameEl.textContent = def.name;
 
-      btn.append(cv, nameEl);
+      btn.append(img, nameEl);
 
       if (id === currentId) {
         const tag = document.createElement('span');
         tag.className = 'tree-node-badge is-you';
         tag.textContent = 'YOU';
+        btn.appendChild(tag);
+      } else if (def.adminOnly) {
+        const tag = document.createElement('span');
+        tag.className = `tree-node-badge ${def.adminStage >= 16 ? 'is-mythic' : 'is-apex'}`;
+        tag.textContent = def.adminStage === 20 ? 'GODHEAD' : `S${def.adminStage}`;
         btn.appendChild(tag);
       } else if (def.convergeBoss || def.tier === 10) {
         const tag = document.createElement('span');
@@ -987,12 +1132,20 @@ export class ClassTreeView {
     }
     stage.appendChild(frag);
 
-    this.setInspector(this.nodeMap.has(currentId) ? currentId : 'tank');
+    const anchorId = this.nodeMap.has(currentId) ? currentId : rootNodeId;
+    const anchorPos = this.nodeMap.get(anchorId);
+    if (anchorPos) {
+      toHydrate.sort((a, b) => Math.hypot(a.x - anchorPos.x, a.y - anchorPos.y) - Math.hypot(b.x - anchorPos.x, b.y - anchorPos.y));
+    }
+
+    this.setInspector(anchorId);
     this.focusSmart();
     if (this.query) this.applySearchFilter();
+    this.hydrateSprites(toHydrate);
   }
 
   renderSpecialGrid() {
+    this.cancelHydration();
     const specials = ALL_TANK_LIST.filter((def) => {
       if (def.tier !== 'special') return false;
       if (!this.query) return true;
@@ -1004,22 +1157,26 @@ export class ClassTreeView {
     head.textContent = `Bosses, Dominators, Mothership & Admin OP (${specials.length})`;
     const grid = document.createElement('div');
     grid.className = 'tree-cards';
+    const toHydrate = [];
 
     for (const def of specials) {
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'tree-card';
-      const cv = document.createElement('canvas');
-      cv.width = 132;
-      cv.height = 132;
-      renderTankPreview(cv, def.id, -0.55);
+      const img = document.createElement('img');
+      img.className = 'tree-card-img';
+      img.alt = def.name;
+      img.decoding = 'async';
+      img.draggable = false;
+      toHydrate.push({ img, id: def.id, size: 120 });
+
       const nameEl = document.createElement('div');
       nameEl.className = 'tree-card-name';
       nameEl.textContent = def.name;
       const pathEl = document.createElement('div');
       pathEl.className = 'tree-card-path';
       pathEl.textContent = def.desc;
-      card.append(cv, nameEl, pathEl);
+      card.append(img, nameEl, pathEl);
       card.addEventListener('mouseenter', (ev) => {
         this.setInspector(def.id);
         tooltip.showTank(card, def.id, {
@@ -1041,16 +1198,24 @@ export class ClassTreeView {
       grid.appendChild(card);
     }
     this.el.specialView.append(head, grid);
+    this.hydrateSprites(toHydrate);
   }
 
   handleNodeClick(def) {
     const canEquip = this.engine.mode.id === 'sandbox'
       || (this.ui.adminPanel && (this.ui.adminPanel.isOpen || this.ui.adminPanel.openedOnce));
+    if (def.adminOnly && !(this.ui.adminPanel && (this.ui.adminPanel.isOpen || this.ui.adminPanel.openedOnce))) {
+      this.ui.pushToast('Secret Admin Path requires the Admin Panel [L]!', 'is-apex');
+      return;
+    }
     if (canEquip) {
       this.ui.ensurePlayingForAdmin();
+      if (def.adminOnly && def.unlockLevel && this.engine.player.level < def.unlockLevel) {
+        this.engine.setPlayerLevel(def.unlockLevel);
+      }
       this.engine.setTankClass(this.engine.player, def.id);
       this.close();
-      this.ui.pushToast(`Equipped ${def.name}!`, def.tier >= 5 || def.tier === 'special' ? 'is-apex' : '');
+      this.ui.pushToast(`Equipped ${def.name}!`, def.adminOnly || def.tier >= 5 || def.tier === 'special' ? 'is-apex' : '');
       if (this.ui.adminPanel) this.ui.adminPanel.syncFromEngine();
     } else {
       const chain = this.findSamplePathTo(def.id);
@@ -1060,16 +1225,18 @@ export class ClassTreeView {
   }
 
   findSamplePathTo(targetId) {
-    if (targetId === 'tank') return ['tank'];
-    const visited = new Set(['tank']);
-    const queue = [['tank']];
+    const isAdmin = !!TANKS[targetId]?.adminOnly;
+    const startId = isAdmin ? 'admin_s01_seed' : 'tank';
+    if (targetId === startId) return [startId];
+    const visited = new Set([startId]);
+    const queue = [[startId]];
     while (queue.length) {
       const path = queue.shift();
       const last = path[path.length - 1];
       const def = TANKS[last];
       if (!def) continue;
       const kids = [...(def.upgrades || [])];
-      if (def.ignoreUpgrades) {
+      if (!isAdmin && def.ignoreUpgrades) {
         for (const list of Object.values(def.ignoreUpgrades)) kids.push(...list);
       }
       for (const next of kids) {
@@ -1083,12 +1250,12 @@ export class ClassTreeView {
     return [targetId];
   }
 
-  // ==================== LINEAGE & SEARCH HIGHLIGHTING ====================
+  // ==================== O(LINEAGE) FAST HOVER & SEARCH HIGHLIGHTING ====================
   highlightLineage(focusId) {
+    this.clearLineage(false);
     const ancestors = new Set([focusId]);
     const descendants = new Set([focusId]);
 
-    // Walk backwards to Tank
     const upQ = [focusId];
     while (upQ.length) {
       const cur = upQ.shift();
@@ -1099,7 +1266,6 @@ export class ClassTreeView {
         }
       }
     }
-    // Walk forwards to Tier 6 Mythic
     const dnQ = [focusId];
     while (dnQ.length) {
       const cur = dnQ.shift();
@@ -1111,51 +1277,59 @@ export class ClassTreeView {
       }
     }
 
-    const active = new Set([...ancestors, ...descendants]);
-    for (const [id, node] of this.nodeMap.entries()) {
-      node.el.classList.toggle('is-lit', active.has(id));
-      node.el.classList.toggle('is-dim', !active.has(id));
+    this.el.stage.classList.add('has-lineage');
+    const lit = [];
+    for (const id of ancestors) {
+      const n = this.nodeMap.get(id);
+      if (n) { n.el.classList.add('is-lit'); lit.push(n.el); }
     }
-    for (const e of this.edgeEls) {
-      const onAnc = ancestors.has(e.from) && ancestors.has(e.to);
-      const onDesc = descendants.has(e.from) && descendants.has(e.to);
-      const lit = onAnc || onDesc;
-      e.el.classList.toggle('is-lit', lit);
-      e.el.classList.toggle('is-dim', !lit);
+    for (const id of descendants) {
+      if (ancestors.has(id)) continue;
+      const n = this.nodeMap.get(id);
+      if (n) { n.el.classList.add('is-lit'); lit.push(n.el); }
     }
+    for (let i = 0; i < this.edgeEls.length; i++) {
+      const e = this.edgeEls[i];
+      if ((ancestors.has(e.from) && ancestors.has(e.to)) || (descendants.has(e.from) && descendants.has(e.to))) {
+        e.el.classList.add('is-lit');
+        lit.push(e.el);
+      }
+    }
+    this._litEls = lit;
   }
 
-  clearLineage() {
-    for (const node of this.nodeMap.values()) {
-      node.el.classList.remove('is-lit', 'is-dim');
+  clearLineage(reapplySearch = true) {
+    this.el.stage.classList.remove('has-lineage');
+    for (let i = 0; i < this._litEls.length; i++) {
+      this._litEls[i].classList.remove('is-lit');
     }
-    for (const e of this.edgeEls) {
-      e.el.classList.remove('is-lit', 'is-dim');
-    }
-    if (this.query) this.applySearchFilter(false);
+    this._litEls = [];
+    if (reapplySearch && this.query) this.applySearchFilter(false);
   }
 
   applySearchFilter(autoPan = true) {
+    for (let i = 0; i < this._matchEls.length; i++) {
+      this._matchEls[i].classList.remove('is-match', 'is-lit');
+    }
+    this._matchEls = [];
+
     if (!this.query) {
-      for (const node of this.nodeMap.values()) {
-        node.el.classList.remove('is-match', 'is-dim');
-      }
-      for (const e of this.edgeEls) e.el.classList.remove('is-dim', 'is-lit');
+      this.el.stage.classList.remove('has-search');
       return;
     }
 
     let bestMatch = null;
     let bestRank = 99;
     const matchedIds = new Set();
+    const matchedEls = [];
 
     for (const [id, node] of this.nodeMap.entries()) {
       const def = TANKS[id];
       const nameL = def.name.toLowerCase();
       const hay = `${def.name} ${def.branch || ''} ${def.desc || ''}`.toLowerCase();
-      const matched = hay.includes(this.query);
-      node.el.classList.toggle('is-match', matched);
-      node.el.classList.toggle('is-dim', !matched);
-      if (matched) {
+      if (hay.includes(this.query)) {
+        node.el.classList.add('is-match');
+        matchedEls.push(node.el);
         matchedIds.add(id);
         const rank = nameL === this.query ? 0 : nameL.startsWith(this.query) ? 1 : nameL.includes(this.query) ? 2 : 3;
         if (rank < bestRank) {
@@ -1164,11 +1338,16 @@ export class ClassTreeView {
         }
       }
     }
-    for (const e of this.edgeEls) {
-      const bothMatched = matchedIds.has(e.from) && matchedIds.has(e.to);
-      e.el.classList.toggle('is-lit', bothMatched);
-      e.el.classList.toggle('is-dim', !bothMatched);
+    for (let i = 0; i < this.edgeEls.length; i++) {
+      const e = this.edgeEls[i];
+      if (matchedIds.has(e.from) && matchedIds.has(e.to)) {
+        e.el.classList.add('is-lit');
+        matchedEls.push(e.el);
+      }
     }
+    this.el.stage.classList.add('has-search');
+    this._matchEls = matchedEls;
+
     if (bestMatch) {
       this.setInspector(bestMatch);
       if (autoPan) this.panToNode(bestMatch);
@@ -1190,25 +1369,37 @@ export class ClassTreeView {
     const capPill = (def.smasher || def.cap12) ? '<span class="tree-insp-pill">Cap 12</span>' : '';
 
     insp.innerHTML = '';
-    const cv = document.createElement('canvas');
-    cv.width = 92;
-    cv.height = 92;
-    cv.className = 'tree-insp-icon';
-    renderTankPreview(cv, tankId, -0.55);
+    const img = document.createElement('img');
+    img.className = 'tree-insp-icon';
+    img.alt = def.name;
+    img.src = getTankPreviewDataURL(tankId, 92);
 
     const textWrap = document.createElement('div');
     textWrap.className = 'tree-insp-info';
 
     const top = document.createElement('div');
     top.className = 'tree-insp-top';
-    const tierLabel = def.tier === 7 ? 'Final · Lv 125' : typeof def.tier === 'number' ? `Tier ${def.tier} · Lv ${reqLv}` : def.branch;
-    top.innerHTML = `<strong>${def.name}</strong><span class="tree-insp-pill">${tierLabel}</span>${spPill}${capPill}<span class="tree-insp-chain">${chain.join(' → ')}</span>`;
+    const tierLabel = def.adminOnly
+      ? (def.adminStage === 20 ? '★ Admin Stage 20 · GODHEAD (Lv 200)' : `★ Admin Stage ${def.adminStage}/20 · Lv ${reqLv}`)
+      : def.tier === 10
+      ? 'Final Megaship · Lv 200'
+      : def.tier === 9
+      ? 'Tier 9 Titan · Lv 175'
+      : def.tier === 8
+      ? 'Tier 8 Sovereign · Lv 150'
+      : def.tier === 7
+      ? 'Tier 7 Mythic · Lv 125'
+      : typeof def.tier === 'number'
+      ? `Tier ${def.tier} · Lv ${reqLv}`
+      : def.branch;
+    const shownChain = chain.length > 7 ? [...chain.slice(0, 3), '…', ...chain.slice(-3)] : chain;
+    top.innerHTML = `<strong>${def.name}</strong><span class="tree-insp-pill">${tierLabel}</span>${spPill}${capPill}<span class="tree-insp-chain">${shownChain.join(' → ')}</span>`;
 
     const desc = document.createElement('div');
     desc.className = 'tree-insp-desc';
     desc.textContent = `${def.desc}${nexts.length ? `  •  Upgrades to: ${nexts.join(', ')}` : ''}`;
 
     textWrap.append(top, desc);
-    insp.append(cv, textWrap);
+    insp.append(img, textWrap);
   }
 }

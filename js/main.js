@@ -1,13 +1,13 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=27';
-import { TANKS } from './tanks.js?v=27';
-import { GameEngine } from './engine.js?v=27';
-import { ArenaRenderer } from './renderer.js?v=27';
-import { GameUI } from './ui.js?v=27';
-import { AdminPanel } from './admin.js?v=27';
-import { sfx } from './audio.js?v=27';
-import { OnlineSession } from './net.js?v=27';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=28';
+import { TANKS } from './tanks.js?v=28';
+import { GameEngine } from './engine.js?v=28';
+import { ArenaRenderer } from './renderer.js?v=28';
+import { GameUI } from './ui.js?v=28';
+import { AdminPanel } from './admin.js?v=28';
+import { sfx } from './audio.js?v=28';
+import { OnlineSession } from './net.js?v=28';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -180,7 +180,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // K — Classic Diep Sandbox instant +1 Level (+5 with Shift+K, up to Lv 125 Final!)
+  // K — Classic Diep Sandbox instant +1 Level (+5 with Shift+K, up to Lv 200 Final!)
   if (e.code === 'KeyK') {
     if (engine.mode.id === 'sandbox' || admin.isOpen || admin.openedOnce) {
       const delta = e.shiftKey ? 5 : 1;
@@ -266,6 +266,7 @@ let accumulator = 0;
 let lastTime = performance.now();
 let lastHudTime = 0;
 let lastPreviewTime = 0;
+let lastBgRenderTime = 0;
 let fpsFrames = 0;
 let fpsLastSample = performance.now();
 
@@ -273,14 +274,17 @@ function frame(nowMs) {
   const rawDt = Math.min(0.1, Math.max(0, (nowMs - lastTime) / 1000));
   lastTime = nowMs;
   const nowSec = nowMs / 1000;
+  const treeOpen = ui.isTreeOpen();
 
   // Keep player movement continuously synced with held keys
   syncMovementInput();
 
   // Accumulate elapsed real time and advance simulation in crisp fixed delta-time steps
+  // When Class Tree is open offline, throttle background simulation slightly so panning/zooming stays 60fps locked!
   accumulator += rawDt;
+  const maxSteps = (treeOpen && !net.isOnline()) ? 1 : 5;
   let substeps = 0;
-  while (accumulator >= FIXED_DT && substeps < 5) {
+  while (accumulator >= FIXED_DT && substeps < maxSteps) {
     if (net.isGuest()) {
       engine.stepRemoteClient(FIXED_DT);
     } else {
@@ -290,21 +294,27 @@ function frame(nowMs) {
     accumulator -= FIXED_DT;
     substeps++;
   }
-  if (substeps === 5 && accumulator > FIXED_DT) {
-    accumulator = 0; // Drop spiral-of-death backlog cleanly after tab wake
+  if (substeps === maxSteps && accumulator > FIXED_DT) {
+    accumulator = 0;
   }
 
-  renderer.render(engine, nowSec);
-  ui.updateBloatHud();
+  // Pause 60fps full-arena redraw behind fullscreen Class Tree modal (redraw at ~4fps only!) — eliminates upgrade screen lag!
+  if (!treeOpen) {
+    renderer.render(engine, nowSec);
+    ui.updateBloatHud();
 
-  // Smooth rotating miniature vector icons in upgrade cards (throttled to ~24fps to save 2D canvas draw calls!)
-  if (nowMs - lastPreviewTime >= 42) {
-    ui.animateUpgradePreviews(nowSec);
-    lastPreviewTime = nowMs;
+    // Smooth rotating miniature vector icons in top-left upgrade cards (~16fps saves 2D canvas CPU!)
+    if (nowMs - lastPreviewTime >= 62) {
+      ui.animateUpgradePreviews(nowSec);
+      lastPreviewTime = nowMs;
+    }
+  } else if (nowMs - lastBgRenderTime >= 250) {
+    renderer.render(engine, nowSec);
+    lastBgRenderTime = nowMs;
   }
 
   // Throttled HUD refresh (~10Hz) + instant refresh on stat/upgrade events
-  if (hudDirty || nowMs - lastHudTime > 100) {
+  if (!treeOpen && (hudDirty || nowMs - lastHudTime > 100)) {
     ui.updateHud();
     hudDirty = false;
     lastHudTime = nowMs;

@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>liep.io</title>
-  <meta name="description" content="liep.io — Online vector tank arena inspired by Diep.io with 358 unique playable classes across 10 tiers up to Level 200 Final Megaships, Shotgun, Bloated, Smol, Scavenger &amp; Stratagier paths, real-time online rooms, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
+  <meta name="description" content="liep.io — Online vector tank arena inspired by Diep.io with 358 unique playable classes across 10 tiers up to Level 200 Final Megaships, a Secret 20-Tier Admin Path, live corner kill feed, real-time online rooms, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='30' y='21' width='28' height='22' rx='2' fill='%23999999' stroke='%23555555' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='28' cy='32' r='18' fill='%2300b2e1' stroke='%23555555' stroke-width='4'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=27" />
+  <link rel="stylesheet" href="styles.css?v=28" />
 </head>
 <body>
   <!-- Fullscreen Vector Arena Canvas -->
@@ -113,7 +113,7 @@
       </div>
     </div>
 
-    <!-- Top-Center: Kill Feed & Boss Banners -->
+    <!-- Top-Center: System Toasts & Boss Banners -->
     <div id="toastFeed" class="toast-feed" aria-live="polite"></div>
 
     <!-- Top-Right: Leaderboard + Quick Controls -->
@@ -157,8 +157,9 @@
       </div>
     </div>
 
-    <!-- Bottom-Right: Live Minimap -->
+    <!-- Bottom-Right: Live Corner Kill Feed + Live Minimap -->
     <div class="hud-bottom-right">
+      <div id="killFeed" class="kill-feed" aria-live="polite" aria-label="Recent kills"></div>
       <div class="minimap-meta">
         <span id="hudModePill" class="minimap-tag">FFA</span>
         <span id="hudFps" class="minimap-tag">60 FPS</span>
@@ -220,14 +221,28 @@
       <button type="button" class="admin-tab" data-atab="powers">Powers</button>
       <button type="button" class="admin-tab" data-atab="spawn">Spawn</button>
       <button type="button" class="admin-tab" data-atab="physics">Physics</button>
+      <button type="button" class="admin-tab" data-atab="world">World</button>
     </nav>
 
-    <!-- TAB 1: CLASS SWITCHER (ALL 358 PLAYABLE TANKS + BOSSES + ADMIN OP) -->
+    <!-- TAB 1: CLASS SWITCHER (ALL 358 PLAYABLE + 96 SECRET ADMIN 20-TIER + BOSSES) -->
     <div class="admin-pane is-active" id="adminPane-classes">
+      <div class="admin-secret-banner">
+        <div class="admin-secret-head">
+          <span class="admin-secret-badge">★ SECRET ADMIN PATH</span>
+          <span class="admin-secret-meta">20 Tiers · 96 OP Classes</span>
+        </div>
+        <div class="admin-secret-actions">
+          <button type="button" class="adm-btn adm-btn--gold" data-adm-act="enterAdminPath">Start Stage 1</button>
+          <button type="button" class="adm-btn adm-btn--apex" data-adm-act="jumpAdminGodhead">Stage 20 Godhead</button>
+          <button type="button" class="adm-btn adm-btn--accent" data-adm-act="openAdminTree">20-Tier Tree</button>
+        </div>
+      </div>
+
       <div class="admin-search-row">
-        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Shotgun, Giga Megaship, Cataclysm, Devourer...)" />
+        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search 467 tanks (Admin Seed, Shotgun, Megaship...)" />
         <select id="adminTierFilter" class="panel-select" aria-label="Filter by tier">
           <option value="all">All Tiers</option>
+          <option value="admin_secret">★ Secret Admin (20T)</option>
           <option value="1">Tier 1 (Lv 1)</option>
           <option value="2">Tier 2 (Lv 15)</option>
           <option value="3">Tier 3 (Lv 20–30)</option>
@@ -238,7 +253,7 @@
           <option value="8">Tier 8 Sovereign (Lv 150)</option>
           <option value="9">Tier 9 Titan (Lv 175)</option>
           <option value="10">Final Megaship (Lv 200)</option>
-          <option value="special">Boss &amp; Admin OP</option>
+          <option value="special">Boss &amp; Special OP</option>
         </select>
       </div>
       <div id="adminClassGrid" class="admin-class-grid"></div>
@@ -246,10 +261,13 @@
 
     <!-- TAB 2: GOD MODE, LEVELING, OVERCLOCKED STATS, ARENA ACTIONS -->
     <div class="admin-pane" id="adminPane-powers">
-      <div class="admin-section-label">Toggles</div>
+      <div class="admin-section-label">God &amp; Combat Toggles</div>
       <div class="admin-toggle-grid">
         <label class="toggle-chip"><input type="checkbox" id="admGodMode" /><span>God Mode</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admInfReload" /><span>Hyper Reload</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admOneShot" /><span>One-Shot (10×)</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admShieldAura" /><span>Shield Aura</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admMagnetAll" /><span>Magnet Vacuum</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admNoRecoil" /><span>Zero Recoil</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admInvisible" /><span>Stealth Ghost</span></label>
         <label class="toggle-chip"><input type="checkbox" id="admOverclock" /><span>Overclock (15)</span></label>
@@ -263,6 +281,7 @@
         <input type="range" id="admLevelSlider" min="1" max="200" value="1" />
       </div>
       <div class="admin-btn-grid">
+        <button type="button" class="adm-btn" data-adm-act="lvlPlus10">+10 Levels</button>
         <button type="button" class="adm-btn" data-adm-act="lvl15">Lv 15</button>
         <button type="button" class="adm-btn" data-adm-act="lvl30">Lv 30</button>
         <button type="button" class="adm-btn" data-adm-act="lvl45">Lv 45</button>
@@ -273,6 +292,7 @@
         <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl175">Lv 175</button>
         <button type="button" class="adm-btn adm-btn--gold" data-adm-act="lvl200">Lv 200 Megaship</button>
         <button type="button" class="adm-btn" data-adm-act="addXp">+50k XP</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-act="addXp500k">+500k XP</button>
         <button type="button" class="adm-btn" data-adm-act="maxStats8">Max Stats (8/12)</button>
         <button type="button" class="adm-btn adm-btn--gold" data-adm-act="maxStats15">Overclock (15)</button>
         <button type="button" class="adm-btn" data-adm-act="resetStats">Reset Stats</button>
@@ -301,6 +321,7 @@
         <button type="button" class="adm-btn adm-btn--boss" data-spawn="boss:fallen_booster">Fallen Booster</button>
         <button type="button" class="adm-btn adm-btn--boss" data-spawn="boss:fallen_overlord">Fallen Overlord</button>
         <button type="button" class="adm-btn adm-btn--apex" data-spawn="boss:void_sovereign">Void Sovereign</button>
+        <button type="button" class="adm-btn adm-btn--danger" data-spawn="boss:rush">★ Boss Rush (All 6!)</button>
       </div>
 
       <div class="admin-section-label">Polygons, Octagons, Rare 3D &amp; 4D Shapes</div>
@@ -316,6 +337,7 @@
         <button type="button" class="adm-btn adm-btn--boss" data-spawn="poly:tetra3d">3D Triangle</button>
         <button type="button" class="adm-btn adm-btn--accent" data-spawn="poly:octa3d">3D Octagon</button>
         <button type="button" class="adm-btn adm-btn--apex" data-spawn="poly:tesseract4d">4D Tesseract</button>
+        <button type="button" class="adm-btn adm-btn--gold" data-spawn="poly:tesseract10">10× Tesseracts</button>
       </div>
 
       <div class="admin-section-label">AI Rival Bots</div>
@@ -324,6 +346,7 @@
         <button type="button" class="adm-btn" data-spawn="bot:45">+ Bot (Lv 45)</button>
         <button type="button" class="adm-btn adm-btn--accent" data-spawn="bot:60">+ Apex Bot (Lv 60)</button>
         <button type="button" class="adm-btn adm-btn--gold" data-spawn="bot:god">+ God AI Bot</button>
+        <button type="button" class="adm-btn adm-btn--apex" data-spawn="bot:megaship">+ Lv 200 Megaship</button>
         <button type="button" class="adm-btn" data-spawn="bot:wave5">5× Rival Wave</button>
       </div>
     </div>
@@ -341,6 +364,10 @@
       <div class="admin-slider-row">
         <label>Reload Speed: <strong id="admReloadVal">1.0×</strong></label>
         <input type="range" id="admReloadSlider" min="0.3" max="5.0" step="0.1" value="1.0" />
+      </div>
+      <div class="admin-slider-row">
+        <label>Damage Mult: <strong id="admDmgVal">1.0×</strong></label>
+        <input type="range" id="admDmgSlider" min="0.5" max="10.0" step="0.5" value="1.0" />
       </div>
       <div class="admin-slider-row">
         <label>Bullet Speed: <strong id="admBspdVal">1.0×</strong></label>
@@ -370,14 +397,56 @@
         <button type="button" class="adm-btn" data-adm-act="resetPhysics">Reset All</button>
       </div>
     </div>
+
+    <!-- TAB 5: WORLD CHAOS, CLONES, LIVE RENAME & MODE SWITCHER -->
+    <div class="admin-pane" id="adminPane-world">
+      <div class="admin-section-label">Time &amp; World Physics</div>
+      <div class="admin-slider-row">
+        <label>Time Scale: <strong id="admTimeVal">1.00×</strong></label>
+        <input type="range" id="admTimeSlider" min="0.2" max="2.5" step="0.05" value="1.0" />
+      </div>
+      <div class="admin-toggle-grid">
+        <label class="toggle-chip"><input type="checkbox" id="admFreezeBots" /><span>Freeze Bots</span></label>
+        <label class="toggle-chip"><input type="checkbox" id="admIcePhysics" /><span>Ice Arena</span></label>
+      </div>
+
+      <div class="admin-section-label">Clone Yourself (Exact Class, Level &amp; Stats)</div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-act="cloneAlly">+ Clone Ally Bot</button>
+        <button type="button" class="adm-btn adm-btn--boss" data-adm-act="cloneRival">+ Clone Rival Bot</button>
+      </div>
+
+      <div class="admin-section-label">Live Tank Rename</div>
+      <div class="admin-search-row">
+        <input type="text" id="admRenameInput" class="panel-input" maxlength="18" placeholder="New tank name..." autocomplete="off" spellcheck="false" />
+        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="renamePlayer">Apply</button>
+      </div>
+
+      <div class="admin-section-label">Instant Mode Switch (Keeps Your Tank!)</div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn" data-adm-mode="ffa">FFA</button>
+        <button type="button" class="adm-btn" data-adm-mode="2tdm">2 Teams</button>
+        <button type="button" class="adm-btn" data-adm-mode="4tdm">4 Teams</button>
+        <button type="button" class="adm-btn" data-adm-mode="maze">Maze</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-mode="sandbox">Sandbox</button>
+      </div>
+
+      <div class="admin-section-label">Arena &amp; Feed Tools</div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn" data-adm-act="refillPolys">Refill Shapes</button>
+        <button type="button" class="adm-btn adm-btn--danger" data-adm-act="clearPolys">Clear Shapes</button>
+        <button type="button" class="adm-btn" data-adm-act="clearKillFeed">Clear Kill Feed</button>
+        <button type="button" class="adm-btn" data-adm-act="resetPhysics">Reset All Mods</button>
+      </div>
+    </div>
   </aside>
 
   <!-- Floating Rich Tooltip (Stats, Evolution Cards & Skill Tree) -->
   <div id="liepTooltip" class="liep-tooltip" role="tooltip" hidden></div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v27</div>
+  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v28</div>
 
-  <script type="module" src="js/main.js?v=27"></script>
+  <script type="module" src="js/main.js?v=28"></script>
 </body>
 </html>
