@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=30';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=30';
-import { renderTankPreview } from './renderer.js?v=30';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=31';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=31';
+import { renderTankPreview } from './renderer.js?v=31';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -494,6 +494,13 @@ class LiepTooltip {
       traits.push({ label: 'Pressure Bar · Cluster Spurts (Slow Empty)', cls: 'is-cyan' });
     }
     if (def.scavenger) traits.push({ label: 'Vacuum & Rear Typed Shots', cls: 'is-cyan' });
+    const projSet = new Set((def.barrels || []).filter((br) => !br.decorative).map((br) => br.proj));
+    if (projSet.has('skimmerShell')) traits.push({ label: 'Skimmer Spinning Shells', cls: 'is-orange' });
+    if (projSet.has('gliderShell')) traits.push({ label: 'Glider V-Wake Rockets', cls: 'is-cyan' });
+    if (projSet.has('sidewinderShell')) traits.push({ label: 'Sidewinder Weaving Rockets', cls: 'is-orange' });
+    if (projSet.has('autoShell')) traits.push({ label: 'Auto-Shell Turret Bullets', cls: 'is-gold' });
+    if (projSet.has('trapShell')) traits.push({ label: 'Trap-Shell Wall Layer', cls: 'is-cyan' });
+    if (projSet.has('swarmPod')) traits.push({ label: 'Swarm-Pod Carrier Shells', cls: 'is-violet' });
     if (def.smasher || def.cap12) traits.push({ label: '12/12 Stat Cap', cls: 'is-gold' });
     if (def.meleeDash) traits.push({ label: 'Click: Melee Dash', cls: 'is-orange' });
     if (def.mimicCannon) traits.push({ label: 'Fake Cannon Bait', cls: 'is-gold' });

@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=30';
-import { TANKS } from './tanks.js?v=30';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=31';
+import { TANKS } from './tanks.js?v=31';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -3113,85 +3113,69 @@ export class ArenaRenderer {
         ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'splitShell') {
-        // Stratagier / Grand Stratagier large splitting shell with primed diagonal chevron seam!
+        // Pure Diep.io Rocket-style Splitting Shell: two angled front grey mini-barrels + solid owner-colored shell!
         const timeLeft = Math.max(0, (p.splitDelay || 2.0) - (p.age || 0));
-        const pulse = timeLeft < 0.45 ? (0.5 + 0.5 * Math.sin(nowSec * 36)) : 0;
+        const pulse = timeLeft < 0.42 && Math.sin(nowSec * 36) > 0;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        ctx.fillStyle = pulse > 0.5 ? lightenHex(pCol, 0.25) : pCol;
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.rotate(side * 0.56);
+          ctx.beginPath();
+          ctx.rect(p.radius * 0.25, -p.radius * 0.30, p.radius * 1.10, p.radius * 0.60);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = pulse ? lightenHex(pCol, 0.24) : pCol;
         ctx.strokeStyle = pStroke;
-        ctx.lineWidth = 3.0;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        // Diagonal split-seam chevron mark showing the incoming V-split!
-        ctx.strokeStyle = pulse > 0.5 ? '#ffffff' : lightenHex(pCol, 0.58);
-        ctx.lineWidth = Math.max(2.0, p.radius * 0.14);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-p.radius * 0.35, -p.radius * 0.48);
-        ctx.lineTo(p.radius * 0.48, 0);
-        ctx.lineTo(-p.radius * 0.35, p.radius * 0.48);
-        ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'splitDart') {
-        // Stratagier small sharp pointy diagonal dart bullet!
+        // Stratagier sleek Diep pointed triangle-dart bullet (pure geometry, no painted interior icon!)
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
         ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
         ctx.lineWidth = 2.4;
-        ctx.lineJoin = 'miter';
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(p.radius * 1.95, 0);
-        ctx.lineTo(-p.radius * 1.15, -p.radius * 0.88);
+        ctx.moveTo(p.radius * 1.85, 0);
+        ctx.lineTo(-p.radius * 1.10, -p.radius * 0.88);
         ctx.lineTo(-p.radius * 0.62, 0);
-        ctx.lineTo(-p.radius * 1.15, p.radius * 0.88);
+        ctx.lineTo(-p.radius * 1.10, p.radius * 0.88);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        // Crisp bright nose-ridge highlight for sharp pointy read
-        ctx.fillStyle = lightenHex(pCol, 0.52);
-        ctx.beginPath();
-        ctx.moveTo(p.radius * 1.28, 0);
-        ctx.lineTo(-p.radius * 0.42, -p.radius * 0.30);
-        ctx.lineTo(-p.radius * 0.18, 0);
-        ctx.lineTo(-p.radius * 0.42, p.radius * 0.30);
-        ctx.closePath();
-        ctx.fill();
         ctx.restore();
       } else if (p.kind === 'gateShell') {
-        // Electric Gate large 2.0s splitting shell (matches Stratagier splitShell + electric capacitor core!)
+        // Pure Diep.io Rocket-style Electric Gate Shell: two lateral grey pylon-ejector barrels + owner-colored hull!
         const timeLeft = Math.max(0, (p.splitDelay || 2.0) - (p.age || 0));
-        const pulse = timeLeft < 0.45 ? (0.5 + 0.5 * Math.sin(nowSec * 36)) : 0;
+        const pulse = timeLeft < 0.42 && Math.sin(nowSec * 36) > 0;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        ctx.fillStyle = pulse > 0.5 ? '#bae6fd' : pCol;
-        ctx.strokeStyle = pulse > 0.5 ? '#0284c7' : pStroke;
-        ctx.lineWidth = 3.0;
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        ctx.rect(-p.radius * 0.32, -p.radius * 1.38, p.radius * 0.64, p.radius * 2.76);
         ctx.fill();
         ctx.stroke();
-        // Cyan electric chevron + twin-node arc bar telegraphing the incoming electric fence split!
-        ctx.strokeStyle = pulse > 0.5 ? '#ffffff' : '#38bdf8';
-        ctx.lineWidth = Math.max(2.2, p.radius * 0.14);
-        ctx.lineCap = 'round';
+        ctx.fillStyle = pulse ? lightenHex(pCol, 0.24) : pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.moveTo(-p.radius * 0.34, -p.radius * 0.48);
-        ctx.lineTo(p.radius * 0.44, 0);
-        ctx.lineTo(-p.radius * 0.34, p.radius * 0.48);
-        ctx.stroke();
-        ctx.fillStyle = '#e0f2fe';
-        ctx.strokeStyle = '#0369a1';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(-p.radius * 0.34, -p.radius * 0.46, Math.max(2.5, p.radius * 0.18), 0, Math.PI * 2);
-        ctx.arc(-p.radius * 0.34, p.radius * 0.46, Math.max(2.5, p.radius * 0.18), 0, Math.PI * 2);
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
@@ -3389,20 +3373,187 @@ export class ArenaRenderer {
         ctx.beginPath(); ctx.arc(0, 0, p.radius * 0.42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'missile') {
+        // Authentic Diep.io Rocketeer Missile: flared grey rear thruster barrel + owner-colored bullet hull!
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
         ctx.fillStyle = theme.barrel;
         ctx.strokeStyle = theme.stroke;
         ctx.lineWidth = 2.2;
-        ctx.fillRect(-p.radius * 1.35, -p.radius * 0.45, p.radius * 0.9, p.radius * 0.9);
-        ctx.strokeRect(-p.radius * 1.35, -p.radius * 0.45, p.radius * 0.9, p.radius * 0.9);
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-p.radius * 0.45, -p.radius * 0.44);
+        ctx.lineTo(-p.radius * 1.48, -p.radius * 0.66);
+        ctx.lineTo(-p.radius * 1.48, p.radius * 0.66);
+        ctx.lineTo(-p.radius * 0.45, p.radius * 0.44);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'skimmerShell') {
+        // Authentic Diep.io Skimmer Shell: 2/3/4 spinning grey mini-barrels + owner-colored bullet hull!
+        const nB = p.subBarrels || 2;
+        const sa = p.spinAngle ?? p.angle;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = 'round';
+        for (let sb = 0; sb < nB; sb++) {
+          ctx.save();
+          ctx.rotate(sa + (sb * Math.PI * 2) / nB);
+          ctx.beginPath();
+          ctx.rect(0, -p.radius * 0.36, p.radius * 1.52, p.radius * 0.72);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'gliderShell') {
+        // Authentic Diep.io Glider Shell: twin angled rear V-wing grey thruster barrels + owner-colored bullet hull!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = 'round';
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.rotate(side * 2.48); // ±142° classic Glider angled thrusters
+          ctx.beginPath();
+          ctx.moveTo(0, -p.radius * 0.34);
+          ctx.lineTo(p.radius * 1.48, -p.radius * 0.48);
+          ctx.lineTo(p.radius * 1.48, p.radius * 0.48);
+          ctx.lineTo(0, p.radius * 0.34);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'sidewinderShell') {
+        // Authentic Sidewinder Rocket: tapered grey nozzle + sleek twin side stabilizer fins + owner-colored hull!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.1;
+        ctx.lineJoin = 'round';
+        // Twin swept stabilizer fins
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(-p.radius * 0.10, side * p.radius * 0.65);
+          ctx.lineTo(-p.radius * 1.18, side * p.radius * 1.12);
+          ctx.lineTo(-p.radius * 1.05, side * p.radius * 0.42);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        // Rear rocket thruster nozzle
+        ctx.beginPath();
+        ctx.moveTo(-p.radius * 0.42, -p.radius * 0.40);
+        ctx.lineTo(-p.radius * 1.56, -p.radius * 0.56);
+        ctx.lineTo(-p.radius * 1.56, p.radius * 0.56);
+        ctx.lineTo(-p.radius * 0.42, p.radius * 0.40);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'autoShell') {
+        // Authentic Diep.io Auto-Shell: owner-colored heavy bullet topped with a live tracking grey mini Auto-Turret!
+        const ta = p.turretAngle ?? p.angle;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Mounted live-aiming grey mini Auto-Turret!
+        ctx.rotate(ta);
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.rect(0, -p.radius * 0.28, p.radius * 1.24, p.radius * 0.56);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'trapShell') {
+        // Authentic Diep.io Trap-Shell: rear flared grey Trapper mouth + owner-colored bullet hull!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle + Math.PI);
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -p.radius * 0.40);
+        ctx.lineTo(p.radius * 1.04, -p.radius * 0.40);
+        ctx.lineTo(p.radius * 1.52, -p.radius * 0.78);
+        ctx.lineTo(p.radius * 1.52, p.radius * 0.78);
+        ctx.lineTo(p.radius * 1.04, p.radius * 0.40);
+        ctx.lineTo(0, p.radius * 0.40);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'swarmPod') {
+        // Authentic Diep.io Carrier Swarm-Pod: twin angled flared grey Drone bays + owner-colored hull!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = 'round';
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.rotate(side * 2.20);
+          ctx.beginPath();
+          ctx.moveTo(0, -p.radius * 0.32);
+          ctx.lineTo(p.radius * 1.44, -p.radius * 0.64);
+          ctx.lineTo(p.radius * 1.44, p.radius * 0.64);
+          ctx.lineTo(0, p.radius * 0.32);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
         ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'scavHoming') {
-        // Scavenger Pink Crasher Homing Bullet: sleek pink homing triangle-orb pointing along flight vector!
+        // Scavenger Pink Crasher Homing Bullet: sleek pink Diep Crasher triangle!
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
@@ -3418,13 +3569,9 @@ export class ArenaRenderer {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#fce7f3';
-        ctx.beginPath();
-        ctx.arc(p.radius * 0.14, 0, p.radius * 0.30, 0, Math.PI * 2);
-        ctx.fill();
         ctx.restore();
       } else if (p.kind === 'caltropTrap') {
-        // Spiky slowing caltrop star trap
+        // Pure Diep spiky 4-point caltrop star trap + metallic grey rivet cap
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
@@ -3434,13 +3581,16 @@ export class ArenaRenderer {
         drawStarPoly(ctx, 0, 0, p.radius * 1.28, p.radius * 0.56, 4, 0);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = p.accent || '#fbbf24';
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(0, 0, p.radius * 0.34, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'tripwireNode') {
-        // Amber tripwire stake pylon
+        // Pure Diep diamond stake pylon + grey hub cap
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.fillStyle = pCol;
@@ -3449,23 +3599,23 @@ export class ArenaRenderer {
         drawRegularPoly(ctx, 0, 0, p.radius * 1.10, 4, Math.PI * 0.25);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = p.gateState === 'armed' ? '#fb923c' : '#fef3c7';
-        ctx.strokeStyle = '#9a3412';
-        ctx.lineWidth = 1.6;
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 0.44, 0, Math.PI * 2);
+        ctx.arc(0, 0, p.radius * 0.42, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'springMine') {
-        // Armed proximity Spring Mine with subtle radar pulse ring
+        // Pure Diep Smasher-style proximity mine with grey hub cap
         ctx.save();
         ctx.translate(p.x, p.y);
         if (p.mineArmed) {
           const pulse = 0.5 + 0.5 * Math.sin(nowSec * 7 + p.id);
           ctx.save();
           ctx.globalAlpha = (p.alpha ?? 1) * (0.14 + pulse * 0.14);
-          ctx.strokeStyle = p.accent || '#f59e0b';
+          ctx.strokeStyle = pStroke;
           ctx.lineWidth = 2;
           ctx.setLineDash([6, 6]);
           ctx.beginPath();
@@ -3475,16 +3625,23 @@ export class ArenaRenderer {
           ctx.restore();
         }
         ctx.rotate(p.angle);
-        ctx.fillStyle = darkenHex(pCol, 0.12);
+        ctx.fillStyle = theme.stroke;
+        drawRegularPoly(ctx, 0, 0, p.radius * 1.22, 6, 0);
+        ctx.fill();
+        ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
-        ctx.lineWidth = 2.5;
-        drawRegularPoly(ctx, 0, 0, p.radius * 1.15, 6, 0);
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.92, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = p.mineArmed && Math.sin(nowSec * 14 + p.id) > 0 ? '#fef3c7' : (p.accent || '#f59e0b');
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 0.44, 0, Math.PI * 2);
+        ctx.arc(0, 0, p.radius * 0.40, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'decoyMine') {
         // Bait Mine disguised as a tempting golden Square or blue Pentagon!
@@ -3515,102 +3672,93 @@ export class ArenaRenderer {
         ctx.stroke();
         ctx.restore();
       } else if (p.kind === 'caltropShell' || p.kind === 'ricochetShell' || p.kind === 'tripwireShell' || p.kind === 'stasisGateShell') {
-        // Primed tactical splitter shell with accent core ring!
+        // Pure Diep.io tactical canister shells with grey mechanical ejector barrels (ZERO painted neon dots!)
         const timeLeft = Math.max(0, (p.splitDelay || 1.9) - (p.age || 0));
         const pulse = timeLeft < 0.42 && Math.sin(nowSec * 36) > 0;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
-        ctx.fillStyle = pulse ? lightenHex(pCol, 0.26) : pCol;
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.rect(-p.radius * 0.28, -p.radius * 1.28, p.radius * 0.56, p.radius * 2.56);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = pulse ? lightenHex(pCol, 0.24) : pCol;
         ctx.strokeStyle = pStroke;
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2.5;
         if (p.kind === 'caltropShell') {
-          drawStarPoly(ctx, 0, 0, p.radius * 1.18, p.radius * 0.72, 4, 0);
+          drawStarPoly(ctx, 0, 0, p.radius * 1.16, p.radius * 0.72, 4, 0);
         } else if (p.kind === 'stasisGateShell') {
-          drawRegularPoly(ctx, 0, 0, p.radius * 1.08, 6, 0);
+          drawRegularPoly(ctx, 0, 0, p.radius * 1.06, 6, 0);
         } else {
           ctx.beginPath();
           ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
         }
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = p.accent || '#38f2c2';
-        ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 0.42, 0, Math.PI * 2);
-        ctx.fill();
         ctx.restore();
       } else if (p.kind === 'bouncePellet') {
-        // Diep Ricochet Pellet: crisp circular bullet + bright metallic bounce ring inside!
+        // Pure Diep.io Ricochet Bumper Slug: Smasher-style dark-grey octagonal bumper collar + solid bullet circle (NO neon ring!)
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = theme.stroke;
+        drawRegularPoly(ctx, 0, 0, p.radius * 1.22, 8, nowSec * 5.2 + p.id);
+        ctx.fill();
         ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.arc(0, 0, p.radius * 0.94, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-
-        ctx.strokeStyle = p.accent || '#38f2c2';
-        ctx.lineWidth = Math.max(1.5, p.radius * 0.20);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(2, p.radius * 0.52), 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.restore();
       } else if (p.kind === 'shrapnelPellet') {
+        // Pure Diep.io Shrapnel Trap Pellet: crisp Diep mini-triangle in flight -> spiky Diep Trap star when armed (NO colored dot!)
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.2;
         if (p.shrapnelArmed) {
-          // Armed hovering spiky Diep mini-caltrop mine!
-          ctx.fillStyle = pCol;
-          ctx.strokeStyle = pStroke;
-          ctx.lineWidth = 2.2;
-          drawStarPoly(ctx, p.x, p.y, p.radius * 1.24, p.radius * 0.62, 6, p.angle);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = p.accent || '#4ade80';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(2, p.radius * 0.34), 0, Math.PI * 2);
-          ctx.fill();
+          drawTrapShape(ctx, p.radius * 1.12, 0);
         } else {
-          ctx.fillStyle = pCol;
-          ctx.strokeStyle = pStroke;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = p.accent || '#4ade80';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(2, p.radius * 0.36), 0, Math.PI * 2);
-          ctx.fill();
+          drawRegularPoly(ctx, 0, 0, p.radius * 1.18, 3, 0);
         }
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       } else if (p.kind === 'curvePellet') {
+        // Pure Diep.io Rocketeer-style Curved Pellet: mini grey rear steering thruster + solid owner-colored bullet (NO chevron symbol!)
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
         if (p.shrapnelArmed) {
           ctx.fillStyle = pCol;
           ctx.strokeStyle = pStroke;
           ctx.lineWidth = 2.2;
-          drawStarPoly(ctx, p.x, p.y, p.radius * 1.22, p.radius * 0.64, 6, p.angle);
+          drawTrapShape(ctx, p.radius * 1.12, 0);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = p.accent || '#c084fc';
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(2, p.radius * 0.34), 0, Math.PI * 2);
-          ctx.fill();
         } else {
-          // Sleek Diep Pincer-Arc orb with directional chevron accent!
-          ctx.save();
-          ctx.translate(p.x, p.y);
-          ctx.rotate(p.angle);
+          ctx.fillStyle = theme.barrel;
+          ctx.strokeStyle = theme.stroke;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.rect(-p.radius * 1.38, -p.radius * 0.36, p.radius * 0.86, p.radius * 0.72);
+          ctx.fill();
+          ctx.stroke();
           ctx.fillStyle = pCol;
           ctx.strokeStyle = pStroke;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          ctx.fillStyle = p.accent || '#c084fc';
-          ctx.beginPath();
-          ctx.moveTo(p.radius * 0.62, 0);
-          ctx.lineTo(-p.radius * 0.36, -p.radius * 0.44);
-          ctx.lineTo(-p.radius * 0.14, 0);
-          ctx.lineTo(-p.radius * 0.36, p.radius * 0.44);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
         }
+        ctx.restore();
       } else if (p.kind === 'gojoBlue') {
         // Gojo Lapse: Blue — radiant azure singularity with rotating inward suction vortex arcs!
         ctx.save();

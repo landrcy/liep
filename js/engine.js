@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=30';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=30';
-import { initBotBrain, updateBotAI } from './ai.js?v=30';
-import { sfx } from './audio.js?v=30';
+} from './config.js?v=31';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=31';
+import { initBotBrain, updateBotAI } from './ai.js?v=31';
+import { sfx } from './audio.js?v=31';
 
 let NEXT_ID = 1;
 
@@ -1910,7 +1910,13 @@ export class GameEngine {
       mineShell: 12.0,
       decoyMine: 14.0,
       vortexOrb: tank.isBoss ? 2.15 : 3.8,
-      missile: 2.6,
+      missile: 2.75,
+      skimmerShell: 3.15,
+      gliderShell: 3.10,
+      sidewinderShell: 3.25,
+      autoShell: 3.35,
+      trapShell: 3.10,
+      swarmPod: 3.15,
       trap: 10.5 * (1 + spTrap * 0.22),
       swarm: 3.4,
       drone: 999,
@@ -1962,6 +1968,7 @@ export class GameEngine {
         }
       }
 
+      const waveSign = actualKind === 'sidewinderShell' ? (tank._waveFlip = -(tank._waveFlip || 1)) : 1;
       const proj = {
         id: NEXT_ID++,
         kind: actualKind,
@@ -1976,6 +1983,12 @@ export class GameEngine {
         vx: Math.cos(shotAngle) * shotSpd,
         vy: Math.sin(shotAngle) * shotSpd,
         angle: shotAngle,
+        baseAngle: shotAngle,
+        spinAngle: shotAngle,
+        turretAngle: shotAngle,
+        waveSign,
+        cruiseSpd: shotSpd,
+        subBarrels: barrel.subBarrels || 2,
         radius: shotSize,
         hp: penHp * bloatPelletDmgScale * bloatChargePower,
         maxHp: penHp * bloatPelletDmgScale * bloatChargePower,
@@ -1999,7 +2012,7 @@ export class GameEngine {
         vortexRadiusMult: 1 + spVortex * 0.15,
         bladeBonus: spBlade,
         railBonus: spRail,
-        subFireTimer: 0.25,
+        subFireTimer: actualKind === 'trapShell' ? 0.20 : 0.14,
         hitCooldowns: barrel.proj === 'railSlug' || barrel.proj === 'boomerang' || barrel.proj === 'vortexOrb' ? new Map() : null,
         returnPhase: false,
         age: 0,
@@ -6376,36 +6389,280 @@ export class GameEngine {
           this.spawnRingFx(p.x, p.y, p.radius, pullR * 0.65, p.color);
         }
       } else if (p.kind === 'missile') {
-        // Accelerate forward + eject small propulsion bullets backward!
+        // Authentic Diep.io Rocketeer: accelerates forward + fires rapid propulsion bullets out its rear grey thruster!
         p.angle = Math.atan2(p.vy, p.vx);
-        p.vx += Math.cos(p.angle) * 260 * dt;
-        p.vy += Math.sin(p.angle) * 260 * dt;
+        const curSpd = Math.hypot(p.vx, p.vy);
+        if (curSpd < 880) {
+          p.vx += Math.cos(p.angle) * 270 * dt;
+          p.vy += Math.sin(p.angle) * 270 * dt;
+        }
         p.subFireTimer -= dt;
-        if (p.subFireTimer <= 0) {
-          p.subFireTimer = 0.17;
-          const back = p.angle + Math.PI + (Math.random() - 0.5) * 0.4;
+        if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
+          p.subFireTimer = 0.15;
+          const back = p.angle + Math.PI + (Math.random() - 0.5) * 0.34;
           this.projectiles.push({
             id: NEXT_ID++,
             kind: 'bullet',
             ownerId: p.ownerId,
             ownerName: p.ownerName,
+            ownerClass: p.ownerClass,
             team: p.team,
             color: p.color,
-            x: p.x + Math.cos(back) * p.radius,
-            y: p.y + Math.sin(back) * p.radius,
-            vx: Math.cos(back) * 260,
-            vy: Math.sin(back) * 260,
+            x: p.x + Math.cos(back) * p.radius * 1.15,
+            y: p.y + Math.sin(back) * p.radius * 1.15,
+            vx: Math.cos(back) * 270,
+            vy: Math.sin(back) * 270,
             angle: back,
-            radius: Math.max(5, p.radius * 0.42),
-            hp: p.maxHp * 0.2,
-            maxHp: p.maxHp * 0.2,
+            radius: Math.max(4.5, p.radius * 0.42),
+            hp: p.maxHp * 0.22,
+            maxHp: p.maxHp * 0.22,
             dmg: p.dmg * 0.28,
-            kbPower: (p.kbPower || 1) * 0.45,
-            life: 0.75,
-            maxLife: 0.75,
+            kbPower: (p.kbPower || 1) * 0.42,
+            life: 0.72,
+            maxLife: 0.72,
             alpha: 1,
             age: 0,
           });
+        }
+      } else if (p.kind === 'skimmerShell') {
+        // Authentic Diep.io Skimmer: spins mounted grey side barrels (2/3/4) spraying spiral flank bullets mid-flight!
+        p.vx *= Math.pow(0.996, dt * 60);
+        p.vy *= Math.pow(0.996, dt * 60);
+        const nB = p.subBarrels || 2;
+        p.spinAngle = (p.spinAngle ?? p.angle) + (nB >= 3 ? 5.6 : 6.4) * dt;
+        p.angle = p.spinAngle;
+        p.subFireTimer -= dt;
+        if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
+          p.subFireTimer = nB >= 4 ? 0.19 : nB >= 3 ? 0.17 : 0.14;
+          for (let sb = 0; sb < nB; sb++) {
+            const ba = p.spinAngle + (sb * Math.PI * 2) / nB;
+            const c = Math.cos(ba), s = Math.sin(ba);
+            this.projectiles.push({
+              id: NEXT_ID++,
+              kind: 'bullet',
+              ownerId: p.ownerId,
+              ownerName: p.ownerName,
+              ownerClass: p.ownerClass,
+              team: p.team,
+              color: p.color,
+              x: p.x + c * p.radius * 1.25,
+              y: p.y + s * p.radius * 1.25,
+              vx: p.vx * 0.28 + c * 330,
+              vy: p.vy * 0.28 + s * 330,
+              angle: ba,
+              radius: Math.max(4.5, p.radius * 0.40),
+              hp: p.maxHp * 0.22,
+              maxHp: p.maxHp * 0.22,
+              dmg: p.dmg * 0.26,
+              kbPower: (p.kbPower || 1) * 0.36,
+              life: 0.72,
+              maxLife: 0.72,
+              alpha: 1,
+              age: 0,
+            });
+          }
+        }
+      } else if (p.kind === 'gliderShell') {
+        // Authentic Diep.io Glider: accelerates smoothly while twin angled rear thruster barrels fire a crisp V-wake!
+        p.angle = Math.atan2(p.vy, p.vx);
+        const curSpd = Math.hypot(p.vx, p.vy);
+        if (curSpd < 740) {
+          p.vx += Math.cos(p.angle) * 215 * dt;
+          p.vy += Math.sin(p.angle) * 215 * dt;
+        }
+        p.subFireTimer -= dt;
+        if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
+          p.subFireTimer = 0.16;
+          for (const side of [-1, 1]) {
+            const ba = p.angle + side * 2.48; // ±142° classic Glider angled thrusters
+            const c = Math.cos(ba), s = Math.sin(ba);
+            this.projectiles.push({
+              id: NEXT_ID++,
+              kind: 'bullet',
+              ownerId: p.ownerId,
+              ownerName: p.ownerName,
+              ownerClass: p.ownerClass,
+              team: p.team,
+              color: p.color,
+              x: p.x + c * p.radius * 1.22,
+              y: p.y + s * p.radius * 1.22,
+              vx: c * 310,
+              vy: s * 310,
+              angle: ba,
+              radius: Math.max(4.5, p.radius * 0.38),
+              hp: p.maxHp * 0.20,
+              maxHp: p.maxHp * 0.20,
+              dmg: p.dmg * 0.25,
+              kbPower: (p.kbPower || 1) * 0.36,
+              life: 0.76,
+              maxLife: 0.76,
+              alpha: 1,
+              age: 0,
+            });
+          }
+        }
+      } else if (p.kind === 'sidewinderShell') {
+        // Authentic Sidewinder Rocket: surges forward while weaving in a crisp sinusoidal S-curve & blasting exhaust bullets!
+        const bAng = p.baseAngle ?? p.angle;
+        const fwd = Math.min(720, (p.cruiseSpd || 380) + p.age * 165);
+        const lat = Math.cos(p.age * 7.2) * 255 * (p.waveSign || 1);
+        const cf = Math.cos(bAng), sf = Math.sin(bAng);
+        p.vx = cf * fwd - sf * lat;
+        p.vy = sf * fwd + cf * lat;
+        p.angle = Math.atan2(p.vy, p.vx);
+        p.subFireTimer -= dt;
+        if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
+          p.subFireTimer = 0.15;
+          const back = p.angle + Math.PI + (Math.random() - 0.5) * 0.22;
+          this.projectiles.push({
+            id: NEXT_ID++,
+            kind: 'bullet',
+            ownerId: p.ownerId,
+            ownerName: p.ownerName,
+            ownerClass: p.ownerClass,
+            team: p.team,
+            color: p.color,
+            x: p.x + Math.cos(back) * p.radius * 1.20,
+            y: p.y + Math.sin(back) * p.radius * 1.20,
+            vx: Math.cos(back) * 250,
+            vy: Math.sin(back) * 250,
+            angle: back,
+            radius: Math.max(4.5, p.radius * 0.40),
+            hp: p.maxHp * 0.21,
+            maxHp: p.maxHp * 0.21,
+            dmg: p.dmg * 0.26,
+            kbPower: (p.kbPower || 1) * 0.40,
+            life: 0.68,
+            maxLife: 0.68,
+            alpha: 1,
+            age: 0,
+          });
+        }
+      } else if (p.kind === 'autoShell') {
+        // Diep Auto-Bullet / Turret Shell: cruises smoothly while its mounted roof mini-turret tracks & shoots nearby enemies!
+        p.vx *= Math.pow(0.996, dt * 60);
+        p.vy *= Math.pow(0.996, dt * 60);
+        p.angle = Math.atan2(p.vy, p.vx);
+        const scanR = 320;
+        const scanR2 = scanR * scanR;
+        let target = null;
+        let bestD2 = scanR2;
+        for (const t of this.tanks) {
+          if (!t.alive || t.id === p.ownerId || (p.team && t.team === p.team) || (t.stealthAlpha ?? 1) < 0.22) continue;
+          const d2 = (t.x - p.x) ** 2 + (t.y - p.y) ** 2;
+          if (d2 < bestD2) { bestD2 = d2; target = t; }
+        }
+        if (!target) {
+          for (const sh of this.polygons) {
+            if (sh.hp <= 0) continue;
+            const d2 = (sh.x - p.x) ** 2 + (sh.y - p.y) ** 2;
+            if (d2 < bestD2) { bestD2 = d2; target = sh; }
+          }
+        }
+        if (target) {
+          const wantA = Math.atan2(target.y - p.y, target.x - p.x);
+          const diff = Math.atan2(Math.sin(wantA - (p.turretAngle ?? p.angle)), Math.cos(wantA - (p.turretAngle ?? p.angle)));
+          p.turretAngle = (p.turretAngle ?? p.angle) + diff * Math.min(1, dt * 14);
+        } else {
+          p.turretAngle = (p.turretAngle ?? p.angle) + 2.4 * dt;
+        }
+        p.subFireTimer -= dt;
+        if (target && p.subFireTimer <= 0 && this.projectiles.length < 950) {
+          p.subFireTimer = 0.24;
+          const ta = p.turretAngle;
+          const c = Math.cos(ta), s = Math.sin(ta);
+          this.projectiles.push({
+            id: NEXT_ID++,
+            kind: 'bullet',
+            ownerId: p.ownerId,
+            ownerName: p.ownerName,
+            ownerClass: p.ownerClass,
+            team: p.team,
+            color: p.color,
+            x: p.x + c * p.radius * 1.15,
+            y: p.y + s * p.radius * 1.15,
+            vx: p.vx * 0.22 + c * 490,
+            vy: p.vy * 0.22 + s * 490,
+            angle: ta,
+            radius: Math.max(4.5, p.radius * 0.38),
+            hp: p.maxHp * 0.24,
+            maxHp: p.maxHp * 0.24,
+            dmg: p.dmg * 0.30,
+            kbPower: (p.kbPower || 1) * 0.34,
+            life: 0.90,
+            maxLife: 0.90,
+            alpha: 1,
+            age: 0,
+          });
+        }
+      } else if (p.kind === 'trapShell') {
+        // Diep Trap-Shell: cruises smoothly while its rear flared Trapper barrel drops interlocking mini Diep Traps!
+        p.vx *= Math.pow(0.995, dt * 60);
+        p.vy *= Math.pow(0.995, dt * 60);
+        p.angle = Math.atan2(p.vy, p.vx);
+        p.subFireTimer -= dt;
+        if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
+          p.subFireTimer = 0.26;
+          const back = p.angle + Math.PI + (Math.random() - 0.5) * 0.45;
+          this.projectiles.push({
+            id: NEXT_ID++,
+            kind: 'trap',
+            ownerId: p.ownerId,
+            ownerName: p.ownerName,
+            ownerClass: p.ownerClass,
+            team: p.team,
+            color: p.color,
+            x: p.x + Math.cos(back) * p.radius * 1.15,
+            y: p.y + Math.sin(back) * p.radius * 1.15,
+            vx: Math.cos(back) * 145,
+            vy: Math.sin(back) * 145,
+            angle: Math.random() * Math.PI * 2,
+            radius: Math.max(7.5, p.radius * 0.62),
+            hp: p.maxHp * 0.42,
+            maxHp: p.maxHp * 0.42,
+            dmg: p.dmg * 0.36,
+            kbPower: (p.kbPower || 1) * 0.45,
+            life: 5.2,
+            maxLife: 5.2,
+            alpha: 1,
+            age: 0,
+          });
+        }
+      } else if (p.kind === 'swarmPod') {
+        // Diep Carrier Swarm-Pod: cruises forward while its twin angled side Drone bays hatch homing mini Swarm triangles!
+        p.vx *= Math.pow(0.996, dt * 60);
+        p.vy *= Math.pow(0.996, dt * 60);
+        p.angle = Math.atan2(p.vy, p.vx);
+        p.subFireTimer -= dt;
+        if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
+          p.subFireTimer = 0.30;
+          for (const side of [-1, 1]) {
+            const ba = p.angle + side * 2.20;
+            const c = Math.cos(ba), s = Math.sin(ba);
+            this.projectiles.push({
+              id: NEXT_ID++,
+              kind: 'swarm',
+              ownerId: p.ownerId,
+              ownerName: p.ownerName,
+              ownerClass: p.ownerClass,
+              team: p.team,
+              color: p.color,
+              x: p.x + c * p.radius * 1.18,
+              y: p.y + s * p.radius * 1.18,
+              vx: c * 320,
+              vy: s * 320,
+              angle: ba,
+              radius: Math.max(5.5, p.radius * 0.44),
+              hp: p.maxHp * 0.24,
+              maxHp: p.maxHp * 0.24,
+              dmg: p.dmg * 0.28,
+              kbPower: (p.kbPower || 1) * 0.32,
+              life: 2.35,
+              maxLife: 2.35,
+              alpha: 1,
+              age: 0,
+            });
+          }
         }
       } else if (p.kind === 'clusterBomb') {
         p.angle += 2.2 * dt;

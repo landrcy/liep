@@ -3,10 +3,10 @@
 // + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
 // Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=30';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=30';
-import { getTankPreviewDataURL } from './renderer.js?v=30';
-import { tooltip } from './tooltip.js?v=30';
+import { SPECIAL_STAT_DEFS } from './config.js?v=31';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=31';
+import { getTankPreviewDataURL } from './renderer.js?v=31';
+import { tooltip } from './tooltip.js?v=31';
 
 export const BRANCH_TABS = [
   { id: 'all',          label: 'Full Tree',             color: '#ffffff' },
@@ -43,13 +43,13 @@ const BRANCH_COLORS = {
 };
 
 const BRANCH_LABELS = {
-  twin: 'TWIN & SHOTGUN BRANCH',
+  twin: 'TWIN, SHOTGUN & LAUNCHER',
   sniper: 'SNIPER, DRONE & JAVELIN',
-  machine_gun: 'MACHINE GUN, DESTROYER & BLOATED',
-  flank_guard: 'FLANK & TRI-ANGLE',
-  artificer: 'ARTIFICER (LIEP)',
-  stratagier: 'STRATAGIER & TRAPS (LIEP)',
-  scavenger: 'SCAVENGER (LV 20 SKIP)',
+  machine_gun: 'MACHINE GUN, LAUNCHER & BLOATED',
+  flank_guard: 'FLANK, TRI-ANGLE & AUTO',
+  artificer: 'ARTIFICER & DYNAMO',
+  stratagier: 'STRATAGIER & SAPPER',
+  scavenger: 'SCAVENGER & HARVESTER',
   smol: 'SMOL SQUAD (LV 25 SKIP)',
   brawler: 'MELEE & SMASHER (LV 20)',
   admin_s02_hellfire: 'I · BULLET HELL',
@@ -92,7 +92,7 @@ const PAD_LEFT = 76;
 const PAD_RIGHT = 76;
 const LEAF_STEP_X = 126;
 const BRANCH_GAP_X = 52;
-const MIN_ZOOM = 0.05;
+const MIN_ZOOM = 0.04;
 const MAX_ZOOM = 1.55;
 
 function tierStageY(tier, maxTier = MAX_TIER, stepY = TIER_STEP_Y) {
@@ -100,9 +100,9 @@ function tierStageY(tier, maxTier = MAX_TIER, stepY = TIER_STEP_Y) {
   return tier === 1 ? base + TRUNK_LIFT : base;
 }
 
-// Concentric ring radii for 360° Radial Tree mode (guaranteed 0 overlaps across all 358 playable tanks!)
-const RADIAL_R = [0, 0, 270, 610, 1220, 1540, 1800, 2100, 2360, 2600, 2860];
-const RADIAL_PAD = 165;
+// Concentric ring radii for 360° Radial Tree mode (guaranteed 0 overlaps across all ~568 playable tanks!)
+const RADIAL_R = [0, 0, 310, 740, 1520, 1980, 2320, 2680, 3000, 3290, 3580];
+const RADIAL_PAD = 185;
 
 export class ClassTreeView {
   constructor(engine, ui) {
@@ -479,9 +479,10 @@ export class ClassTreeView {
     this.el.zoomResetBtn.textContent = `${Math.round(this.scale * 100)}%`;
 
     const isLinear = !(this.layoutMode === 'radial' && this.activeBranch === 'all');
-    this.el.tierRuler.hidden = !isLinear;
+    const showRuler = isLinear && this.scale >= 0.14;
+    this.el.tierRuler.hidden = !showRuler;
     this.el.tierRuler.classList.toggle('is-compact', this.scale < 0.34);
-    if (isLinear) {
+    if (showRuler) {
       for (let i = 0; i < this.rulerItems.length; i++) {
         const item = this.rulerItems[i];
         const vy = this.panY + item.stageY * this.scale;
@@ -494,7 +495,8 @@ export class ClassTreeView {
     const rect = this.el.viewport.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const isRadial = this.layoutMode === 'radial' && this.activeBranch === 'all';
-    const leftPad = isRadial ? 18 : 104;
+    const estScale = Math.min((rect.width - 36) / this.stageW, (rect.height - 28) / this.stageH);
+    const leftPad = (isRadial || estScale < 0.14) ? 18 : 104;
     const rightPad = 18;
     const availW = Math.max(120, rect.width - leftPad - rightPad);
     const availH = Math.max(120, rect.height - 28);
@@ -567,6 +569,54 @@ export class ClassTreeView {
     this.animateCameraTo(nextScale, nextPanX, nextPanY);
   }
 
+  // ==================== CANONICAL BRANCH OWNERSHIP ====================
+  getCanonicalBranchMap() {
+    if (this._canonicalBranchMap) return this._canonicalBranchMap;
+    const home = new Map(Object.entries({
+      twin: 'twin', triple_shot: 'twin', twin_flank: 'twin', shotgun: 'twin', twin_launcher: 'twin',
+      sniper: 'sniper', assassin: 'sniper', hunter: 'sniper', overseer: 'sniper', trapper: 'sniper', javelin: 'sniper',
+      machine_gun: 'machine_gun', destroyer: 'machine_gun', gunner: 'machine_gun', sprayer: 'machine_gun', bloated: 'machine_gun', launcher: 'machine_gun',
+      flank_guard: 'flank_guard', tri_angle: 'flank_guard', quad_tank: 'flank_guard', auto_3: 'flank_guard', hexa_tank: 'flank_guard', jet_guard: 'flank_guard',
+      artificer: 'artificer', arc_coil: 'artificer', prism: 'artificer', graviton: 'artificer', dynamo: 'artificer', propulsor: 'artificer',
+      stratagier: 'stratagier', grand_stratagier: 'stratagier', electric_gate: 'stratagier', snare_layer: 'stratagier', sapper: 'stratagier', tactician: 'stratagier',
+      scavenger: 'scavenger', gulper: 'scavenger', recycler: 'scavenger', siphon: 'scavenger', combustor: 'scavenger', harvester: 'scavenger',
+      brawler: 'brawler', smasher: 'brawler', charger: 'brawler', vanguard: 'brawler', rocket_ram: 'brawler', aegis_ram: 'brawler',
+      smol: 'smol',
+      megaship_twin: 'twin', megaship_sniper: 'sniper', megaship_mg: 'machine_gun', megaship_flank: 'flank_guard',
+      megaship_artificer: 'artificer', megaship_stratagier: 'stratagier', megaship_scavenger: 'scavenger',
+      megaship_melee: 'brawler', smol_final_boss: 'smol',
+      zeus: 'artificer', arc_monarch: 'artificer', storm_archon: 'artificer',
+    }));
+
+    for (const [id, def] of Object.entries(TANKS)) {
+      if (def.adminOnly || typeof def.tier !== 'number') continue;
+      if (def.treeBranch) home.set(id, def.treeBranch);
+      else if (id.startsWith('twin_t')) home.set(id, 'twin');
+      else if (id.startsWith('sniper_t')) home.set(id, 'sniper');
+      else if (id.startsWith('mg_t')) home.set(id, 'machine_gun');
+      else if (id.startsWith('flank_t')) home.set(id, 'flank_guard');
+      else if (id.startsWith('art_t')) home.set(id, 'artificer');
+      else if (id.startsWith('strat_t')) home.set(id, 'stratagier');
+      else if (id.startsWith('scav_t')) home.set(id, 'scavenger');
+      else if (id.startsWith('melee_t')) home.set(id, 'brawler');
+      else if (id.startsWith('smol_')) home.set(id, 'smol');
+    }
+
+    const q = [...home.keys()].filter((id) => TANKS[id]);
+    while (q.length) {
+      const id = q.shift();
+      const bRoot = home.get(id);
+      for (const u of (TANKS[id]?.upgrades || [])) {
+        if (!home.has(u) && TANKS[u] && !TANKS[u].adminOnly && typeof TANKS[u].tier === 'number') {
+          home.set(u, bRoot);
+          q.push(u);
+        }
+      }
+    }
+    this._canonicalBranchMap = home;
+    return home;
+  }
+
   // ==================== GRAPH SPANNING TREE ====================
   buildSpanningGraph(branchKey) {
     const isAdminTree = branchKey === 'admin_secret';
@@ -575,6 +625,7 @@ export class ClassTreeView {
     const branchOf = new Map([[rootNodeId, rootNodeId]]);
     const primaryParent = new Map();
     const primaryChildren = new Map();
+    const canonical = isAdminTree ? null : this.getCanonicalBranchMap();
 
     const addChild = (p, c) => {
       if (!primaryChildren.has(p)) primaryChildren.set(p, []);
@@ -603,20 +654,58 @@ export class ClassTreeView {
       queue.push(rId);
     }
 
+    // Pass 1: Strict same-branch BFS so every branch cleanly owns its own column & Lv 200 Megaship!
+    const deferredCross = [];
     while (queue.length) {
       const id = queue.shift();
       const def = TANKS[id];
       if (!def) continue;
+      const myBranch = branchOf.get(id);
       for (const childId of def.upgrades) {
         const cDef = TANKS[childId];
         if (!cDef) continue;
         if (isAdminTree ? !cDef.adminOnly : typeof cDef.tier !== 'number') continue;
+        if (!isAdminTree) {
+          const childHome = canonical.get(childId);
+          if (childHome && childHome !== myBranch) {
+            if (branchKey === 'all') deferredCross.push([id, childId]);
+            continue;
+          }
+        }
         if (!visible.has(childId)) {
           visible.add(childId);
-          branchOf.set(childId, branchOf.get(id));
+          branchOf.set(childId, myBranch);
           primaryParent.set(childId, id);
           addChild(id, childId);
           queue.push(childId);
+        }
+      }
+    }
+
+    // Pass 2 (Full Tree safety fallback): attach any node reachable only via cross-branch hop
+    if (branchKey === 'all' && deferredCross.length) {
+      const q2 = [];
+      for (const [pId, childId] of deferredCross) {
+        if (!visible.has(childId)) {
+          visible.add(childId);
+          branchOf.set(childId, canonical?.get(childId) || branchOf.get(pId));
+          primaryParent.set(childId, pId);
+          addChild(pId, childId);
+          q2.push(childId);
+        }
+      }
+      while (q2.length) {
+        const id = q2.shift();
+        for (const childId of (TANKS[id]?.upgrades || [])) {
+          const cDef = TANKS[childId];
+          if (!cDef || typeof cDef.tier !== 'number' || cDef.adminOnly) continue;
+          if (!visible.has(childId)) {
+            visible.add(childId);
+            branchOf.set(childId, canonical?.get(childId) || branchOf.get(id));
+            primaryParent.set(childId, id);
+            addChild(id, childId);
+            q2.push(childId);
+          }
         }
       }
     }
@@ -627,11 +716,12 @@ export class ClassTreeView {
       const fromTier = isAdminTree ? (def.adminStage || 1) : def.tier;
       for (const childId of def.upgrades) {
         if (!visible.has(childId)) continue;
+        const sameBranch = isAdminTree || branchOf.get(childId) === branchOf.get(id);
         edges.push({
           from: id,
           to: childId,
           fromTier,
-          isPrimary: primaryParent.get(childId) === id || !!TANKS[childId]?.convergeBoss,
+          isPrimary: primaryParent.get(childId) === id || (sameBranch && !!TANKS[childId]?.convergeBoss),
           branchRoot: branchOf.get(childId) || branchOf.get(id),
         });
       }
