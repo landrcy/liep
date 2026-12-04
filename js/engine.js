@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=33';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=33';
-import { initBotBrain, updateBotAI } from './ai.js?v=33';
-import { sfx } from './audio.js?v=33';
+} from './config.js?v=34';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=34';
+import { initBotBrain, updateBotAI } from './ai.js?v=34';
+import { sfx } from './audio.js?v=34';
 
 let NEXT_ID = 1;
 
@@ -158,6 +158,14 @@ export class GameEngine {
       barrelColor: null,
     };
 
+    // Netcode v2 (v34): per-peer delta/meta cache, static map versioning, and Guest client-side prediction
+    this._staticVer = 0;
+    this._peerSync = new Map();
+    this._predSeq = 0;
+    this._pendingInputs = [];
+    this._remoteIcePhysics = false;
+    this._remotePolyMap = new Map();
+
     // Callbacks wired by UI/Main
     this.onToast = null;
     this.onPlayerDeath = null;
@@ -286,6 +294,12 @@ export class GameEngine {
     this._remoteLeaderboard = null;
     this._remoteLeader = null;
     this.remoteHumanCount = 1;
+    this._staticVer++;
+    this._peerSync.clear();
+    this._remotePolyMap.clear();
+    this._pendingInputs.length = 0;
+    this._predSeq = 0;
+    this._remoteIcePhysics = false;
     this.player = null;
     this.bossTimer = this.mode.bossInterval * 0.65;
     this.rareShapeTimer = 16 + Math.random() * 14;
@@ -8766,6 +8780,7 @@ export class GameEngine {
   }
 
   removeRemotePlayer(peerId) {
+    this._peerSync.delete(peerId);
     for (let i = this.tanks.length - 1; i >= 0; i--) {
       const t = this.tanks[i];
       if (t.isRemotePlayer && t.peerId === peerId) {
@@ -8779,146 +8794,376 @@ export class GameEngine {
     return this.tanks.find((t) => t.isRemotePlayer && t.peerId === peerId) || null;
   }
 
-  exportSnapshotForPeer(peerId) {
+  resetGuestPrediction() {
+    this._predSeq = 0;
+    this._pendingInputs.length = 0;
+    this._remotePolyMap.clear();
+    if (this.player) {
+      this.player._px = this.player.x;
+      this.player._py = this.player.y;
+      this.player._pvx = this.player.vx || 0;
+      this.player._pvy = this.player.vy || 0;
+      this.player._reconOffX = 0;
+      this.player._reconOffY = 0;
+    }
+  }
+
+  _getPeerSync(peerId) {
+    let st = this._peerSync.get(peerId);
+    if (!st) {
+      st = {
+        staticVer: -1,
+        metaHash: '',
+        polySigs: new Map(),
+        tankMeta: new Map(),
+        snapCount: 0,
+        hadShards: false,
+      };
+      this._peerSync.set(peerId, st);
+    }
+    return st;
+  }
+
+  // Static arena data sent ONCE on join or mode/arena change via reliable channel
+  exportStaticArena() {
+    return {
+      v: this._staticVer,
+      m: this.mode.id,
+      aw: this.arenaW,
+      ah: this.arenaH,
+      w: this.walls.length ? this.walls : null,
+      b: this.teamBases.length ? this.teamBases : null,
+      bp: this.boostPads.length ? this.boostPads : null,
+      pt: this.portals.length ? this.portals : null,
+    };
+  }
+
+  applyRemoteStatic(st) {
+    if (!st) return;
+    if (st.m && this.mode.id !== st.m && GAME_MODES[st.m]) {
+      this.mode = GAME_MODES[st.m];
+    }
+    if (st.aw) this.arenaW = st.aw;
+    if (st.ah) this.arenaH = st.ah;
+    this.walls = st.w || [];
+    this.teamBases = st.b || [];
+    this.boostPads = st.bp || [];
+    this.portals = st.pt || [];
+  }
+
+  // Low-frequency metadata (leaderboard, kill feed, active arena event) sent ONLY when changed via reliable channel
+  exportMetaIfChanged(peerId, force = false) {
+    const sync = this._getPeerSync(peerId);
+    const lb = this.getLeaderboard().map((t) => [
+      t.id, t.name, Math.round(t.score), t.classId, t.team || '', t.color, (t.isPlayer || t.isRemotePlayer) ? 1 : 0,
+    ]);
+    const kf = this.killFeed.length
+      ? this.killFeed.map((k) => [
+          k.id, k.killer, k.killerClass, k.killerColor, k.killerIsBoss ? 1 : 0,
+          k.victim, k.victimClass, k.victimColor, k.victimIsBoss ? 1 : 0,
+          k.killerId || 0, k.victimId || 0,
+        ])
+      : null;
+    const ev = this.activeEvent
+      ? [this.activeEvent.id, Math.round(this.activeEvent.timer || 0), Math.round(this.activeEvent.duration || 30)]
+      : null;
+
+    // Fast lightweight digest so unchanged frames skip serialization & bandwidth completely
+    let hash = `${ev ? ev[0] + ':' + ev[1] : ''}|${kf ? kf.length + ':' + kf[0][0] : ''}|`;
+    for (let i = 0; i < lb.length; i++) {
+      hash += `${lb[i][0]}:${lb[i][2]}:${lb[i][3]};`;
+    }
+    if (!force && hash === sync.metaHash) return null;
+    sync.metaHash = hash;
+    return { lb, kf, ev };
+  }
+
+  applyRemoteMeta(meta, myId = null) {
+    if (!meta) return;
+    const pid = myId || this.player?.id || null;
+    if (meta.lb) {
+      this._remoteLeaderboard = meta.lb.map((e) => ({
+        id: e[0],
+        name: e[1],
+        score: e[2],
+        classId: e[3],
+        team: e[4] || null,
+        color: e[4] ? (TEAM_COLORS[e[4]] || e[5]) : (e[0] === pid ? COLORS.player : COLORS.enemy),
+        isHuman: !!e[6],
+      }));
+    }
+    if (meta.kf !== undefined) {
+      this.killFeed = (meta.kf || []).map((e) => ({
+        id: e[0],
+        killer: e[1],
+        killerClass: e[2],
+        killerColor: e[3],
+        killerIsBoss: !!e[4],
+        killerIsPlayer: !!(pid && e[9] === pid),
+        victim: e[5],
+        victimClass: e[6],
+        victimColor: e[7],
+        victimIsBoss: !!e[8],
+        victimIsPlayer: !!(pid && e[10] === pid),
+        time: this.simTime,
+        ttl: 8.5,
+      }));
+    }
+    if (meta.ev !== undefined) {
+      if (meta.ev && ARENA_EVENT_DEFS[meta.ev[0]]) {
+        const def = ARENA_EVENT_DEFS[meta.ev[0]];
+        this.activeEvent = { ...def, id: meta.ev[0], timer: meta.ev[1], duration: meta.ev[2] };
+      } else {
+        this.activeEvent = null;
+      }
+    }
+    if (this.onHudDirty) this.onHudDirty();
+  }
+
+  exportSnapshotForPeer(peerId, opts = {}) {
     const me = this.getRemotePlayerTank(peerId);
+    const sync = this._getPeerSync(peerId);
+    sync.snapCount++;
+    // Send a full self-healing polygon/meta keyframe on join, packet-loss recovery (nf), or every ~1.2s
+    const isKeyframe = !!opts.forceFull || (sync.snapCount % 36 === 1);
+
     const cx = me ? me.x : this.arenaW * 0.5;
     const cy = me ? me.y : this.arenaH * 0.5;
     const viewX = 1480;
     const viewY = 1080;
 
+    const r0 = Math.round;
     const r1 = (v) => Math.round(v * 10) / 10;
     const r2 = (v) => Math.round(v * 100) / 100;
 
+    // 1. Compact positional tank tuples (caches unchanging name/class/team/color per peer!)
     const tanksOut = [];
+    const seenTankIds = new Set();
     for (let i = 0; i < this.tanks.length; i++) {
       const t = this.tanks[i];
       if (!t.alive) continue;
       if (t !== me && (Math.abs(t.x - cx) > viewX || Math.abs(t.y - cy) > viewY)) continue;
-      tanksOut.push({
-        id: t.id,
-        n: t.name,
-        c: t.classId,
-        tm: t.team,
-        hu: !!(t.isPlayer || t.isRemotePlayer),
-        bs: !!t.isBoss,
-        lv: t.level,
-        sc: Math.round(t.score),
-        x: r1(t.x),
-        y: r1(t.y),
-        vx: r1(t.vx),
-        vy: r1(t.vy),
-        a: r2(t.angle),
-        sa: r2(t.spinAngle),
-        r: r1(t.radius),
-        hp: r1(t.hp),
-        mhp: r1(t.maxHp),
-        col: t.color,
-        bc: t.barrelColor || null,
-        rb: !!t.rainbow,
-        hf: r2(t.hitFlash),
-        iv: r2(t.invuln),
-        st: r2(t.stealthAlpha),
-        ma: r2(t.mimicAlpha || 0),
-        ms: r2(t.mimicSpin || 0),
-        va: !!t.vacuumActive,
-        vr: Math.round(t.vacuumRange || 108),
-        br: t.barrelRecoil.map(r2),
-        ta: t.turretAngles.map(r2),
-        sh: t.shields.length ? t.shields.map((s) => [r1(s.x), r1(s.y), r1(s.radius), r2(s.angle), s.color]) : null,
-        op: t.orbitPods && t.orbitPods.length
-          ? t.orbitPods.map((p) => [r1(p.x), r1(p.y), r1(p.radius), r2(p.turretAngle), r2(p.recoil || 0)])
-          : null,
-        sm: t.stomach && t.stomach.length
-          ? t.stomach.map((e) => [e.color, r2(e.size), r2(e.maxSize)])
-          : null,
-        smc: t.stomachCap || 12,
-        ec: TANKS[t.classId]?.scavenger ? this.getScavengerEatSlots(t) : 0,
-        bl: TANKS[t.classId]?.bloated ? r2(t.bloatCharge || 0) : 0,
-        sg: TANKS[t.classId]?.shotgun ? r2(t.shotgunCharge || 0) : 0,
-        sl: t.slowTimer > 0 ? 1 : 0,
-        ds: t.domainStunned ? 1 : 0,
-        gj: TANKS[t.classId]?.gojo
-          ? [t.gojoDomainActive ? 1 : 0, r1(t.gojoDomainRadius || 0), t.gojoBandanaOff ? 1 : 0, r2(t.gojoPurpleCharge || 0), r2(t.gojoRedCd || 0), r2(t.gojoPurpleCd || 0), r1(t.gojoDomainTimer || 0)]
-          : null,
-        sav: t.smolAnchorVisible !== false ? 1 : 0,
-        su: t.smolUnits && t.smolUnits.length
-          ? t.smolUnits.map((u) => [r1(u.x), r1(u.y), r1(u.radius), r2(u.angle), u.alive ? 1 : 0, r2(u.hp / Math.max(1, u.maxHp)), r2((u.regenCharge || 0) / Math.max(1, u.maxHp)), r2(u.recoil || 0), r2(u.hitFlash || 0), u.bossRole || ''])
-          : null,
-      });
+      seenTankIds.add(t.id);
+
+      const metaKey = `${t.name}|${t.classId}|${t.team || ''}|${t.color}|${t.barrelColor || ''}`;
+      let meta = null;
+      if (isKeyframe || sync.tankMeta.get(t.id) !== metaKey) {
+        sync.tankMeta.set(t.id, metaKey);
+        meta = [t.name, t.classId, t.team || null, t.color, t.barrelColor || null];
+      }
+
+      const flags =
+        ((t.isPlayer || t.isRemotePlayer) ? 1 : 0) |
+        (t.isBoss ? 2 : 0) |
+        (t.rainbow ? 4 : 0) |
+        (t.vacuumActive ? 8 : 0) |
+        (t.slowTimer > 0 ? 16 : 0) |
+        (t.domainStunned ? 32 : 0) |
+        (t.smolAnchorVisible !== false ? 64 : 0);
+
+      // Omit barrelRecoil when every barrel is resting at 0
+      let br = null;
+      if (t.barrelRecoil && t.barrelRecoil.length) {
+        for (let bi = 0; bi < t.barrelRecoil.length; bi++) {
+          if (t.barrelRecoil[bi] > 0.01) {
+            br = t.barrelRecoil.map(r2);
+            break;
+          }
+        }
+      }
+      const ta = (t.turretAngles && t.turretAngles.length) ? t.turretAngles.map(r2) : null;
+
+      // Sparse extras object ONLY when this tank actually uses special abilities/units
+      const def = TANKS[t.classId];
+      let ex = null;
+      const setEx = (k, v) => {
+        if (!ex) ex = {};
+        ex[k] = v;
+      };
+      if (t.mimicAlpha > 0.01) {
+        setEx('ma', r2(t.mimicAlpha));
+        setEx('ms', r2(t.mimicSpin || 0));
+      }
+      if (t.vacuumActive) setEx('vr', r0(t.vacuumRange || 108));
+      if (t.shields && t.shields.length) {
+        setEx('sh', t.shields.map((s) => [r0(s.x), r0(s.y), r1(s.radius), r2(s.angle), s.color]));
+      }
+      if (t.orbitPods && t.orbitPods.length) {
+        setEx('op', t.orbitPods.map((p) => [r0(p.x), r0(p.y), r1(p.radius), r2(p.turretAngle), r2(p.recoil || 0)]));
+      }
+      if (t.stomach && t.stomach.length) {
+        setEx('sm', t.stomach.map((e) => [e.color, r2(e.size), r2(e.maxSize)]));
+        setEx('smc', t.stomachCap || 12);
+      }
+      if (def?.scavenger) setEx('ec', this.getScavengerEatSlots(t));
+      if (def?.bloated && t.bloatCharge > 0.005) setEx('bl', r2(t.bloatCharge));
+      if (def?.shotgun && t.shotgunCharge > 0.005) setEx('sg', r2(t.shotgunCharge));
+      if (def?.gojo) {
+        setEx('gj', [
+          t.gojoDomainActive ? 1 : 0, r0(t.gojoDomainRadius || 0), t.gojoBandanaOff ? 1 : 0,
+          r2(t.gojoPurpleCharge || 0), r2(t.gojoRedCd || 0), r2(t.gojoPurpleCd || 0), r1(t.gojoDomainTimer || 0),
+        ]);
+      }
+      if (t.smolUnits && t.smolUnits.length) {
+        setEx('su', t.smolUnits.map((u) => [
+          r0(u.x), r0(u.y), r1(u.radius), r2(u.angle), u.alive ? 1 : 0,
+          r2(u.hp / Math.max(1, u.maxHp)), r2((u.regenCharge || 0) / Math.max(1, u.maxHp)),
+          r2(u.recoil || 0), r2(u.hitFlash || 0), u.bossRole || '',
+        ]));
+      }
+
+      const row = [
+        t.id, r0(t.x), r0(t.y), r0(t.vx), r0(t.vy), r2(t.angle), r2(t.spinAngle),
+        r1(t.radius), r1(t.hp), r1(t.maxHp), r2(t.hitFlash), r2(t.invuln), r2(t.stealthAlpha),
+        t.level, r0(t.score), flags, br, ta, meta,
+      ];
+      if (ex) row.push(ex);
+      tanksOut.push(row);
+    }
+    for (const tid of sync.tankMeta.keys()) {
+      if (!seenTankIds.has(tid)) sync.tankMeta.delete(tid);
     }
 
-    const polysOut = [];
+    // 2. Delta-encoded Polygons (stationary untouched shapes send 0 bytes on non-keyframe ticks!)
+    const nextPolySigs = new Map();
+    const polyOut = [];
     for (let i = 0; i < this.polygons.length; i++) {
       const p = this.polygons[i];
       if (p.hp <= 0 || Math.abs(p.x - cx) > viewX || Math.abs(p.y - cy) > viewY) continue;
-      polysOut.push([
-        p.id, p.type, r1(p.x), r1(p.y), r1(p.radius), r2(p.angle),
-        r1(p.hp), r1(p.maxHp), r2(p.alpha), r2(p.hitFlash),
-        p.dim >= 3 ? r2(p.rotX) : 0, p.dim >= 3 ? r2(p.rotY) : 0, p.dim >= 4 ? r2(p.rotW) : 0,
-      ]);
+      const px = r0(p.x);
+      const py = r0(p.y);
+      const php = r1(p.hp);
+      const hf = p.hitFlash > 0.02 ? r2(p.hitFlash) : 0;
+      const al = p.alpha < 0.99 ? r2(p.alpha) : 1;
+      const sig = `${px},${py},${php},${hf},${al},${p.dim >= 3 ? r1(p.rotX) : 0}`;
+      nextPolySigs.set(p.id, sig);
+      if (isKeyframe || sync.polySigs.get(p.id) !== sig) {
+        const tuple = [p.id, p.type, px, py, r1(p.radius), r2(p.angle), php, r1(p.maxHp), al, hf];
+        if (p.dim >= 3) tuple.push(r2(p.rotX), r2(p.rotY), p.dim >= 4 ? r2(p.rotW) : 0);
+        polyOut.push(tuple);
+      }
     }
+    let polyRem = null;
+    if (!isKeyframe) {
+      for (const oldId of sync.polySigs.keys()) {
+        if (!nextPolySigs.has(oldId)) {
+          if (!polyRem) polyRem = [];
+          polyRem.push(oldId);
+        }
+      }
+    }
+    sync.polySigs = nextPolySigs;
 
+    // 3. Compact Projectiles (12 core slots + sparse extra ONLY for special projectiles)
     const projsOut = [];
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
       if (p.hp <= 0 || p.life <= 0 || Math.abs(p.x - cx) > viewX || Math.abs(p.y - cy) > viewY) continue;
-      projsOut.push([
-        p.id, p.kind, p.ownerId, p.team, p.color, p.accent,
-        r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r1(p.radius), r2(p.angle), r2(p.alpha ?? 1),
-        p.gateState || null, p.partnerId || 0, r2(p.flashProgress || 0), r2(p.age || 0), r2(p.splitDelay || 2),
-        p.isStasis ? 1 : 0, p.decoyShape || null, (p.mineArmed || p.shrapnelArmed) ? 1 : 0,
-        p.infinityFrozen ? 2 : (p.infinitySlowed ? 1 : 0),
-      ]);
+      const row = [
+        p.id, p.kind, p.ownerId, p.team || null, p.color, p.accent || null,
+        r0(p.x), r0(p.y), r0(p.vx), r0(p.vy), r1(p.radius), r2(p.angle),
+      ];
+      let pex = null;
+      const setPex = (k, v) => {
+        if (!pex) pex = {};
+        pex[k] = v;
+      };
+      if ((p.alpha ?? 1) < 0.99) setPex('al', r2(p.alpha));
+      if (p.gateState) setPex('gs', p.gateState);
+      if (p.partnerId) setPex('pt', p.partnerId);
+      if (p.flashProgress > 0.01) setPex('fp', r2(p.flashProgress));
+      if (p.kind === 'splitter' || p.kind === 'cluster' || p.kind === 'tripwireNode' || p.kind === 'gateNode') {
+        setPex('ag', r2(p.age || 0));
+        if (p.splitDelay && p.splitDelay !== 2) setPex('sd', r2(p.splitDelay));
+      }
+      if (p.isStasis) setPex('st', 1);
+      if (p.decoyShape) setPex('dc', p.decoyShape);
+      if (p.mineArmed || p.shrapnelArmed) setPex('ar', 1);
+      if (p.infinityFrozen || p.infinitySlowed) setPex('inf', p.infinityFrozen ? 2 : 1);
+      if (pex) row.push(pex);
+      projsOut.push(row);
     }
 
+    // 4. Shards (omitted completely when none are visible)
     const shardsOut = [];
     for (let i = 0; i < this.shards.length; i++) {
       const s = this.shards[i];
       if (s.collected || s.life <= 0 || Math.abs(s.x - cx) > viewX || Math.abs(s.y - cy) > viewY) continue;
       shardsOut.push([
-        s.id, s.kind, r1(s.x), r1(s.y), r1(s.radius), r2(s.angle),
-        s.color, r2(s.life), r2(s.maxLife), r2(s.phase || 0),
-        s.cannonShape || null, r1(s.cannonLen || 0), r1(s.cannonWid || 0), s.accent || null, s.barrelColor || null,
+        s.id, s.kind, r0(s.x), r0(s.y), r1(s.radius), r2(s.angle),
+        s.color, r1(s.life), r1(s.maxLife), r1(s.phase || 0),
+        s.cannonShape || null, r0(s.cannonLen || 0), r0(s.cannonWid || 0), s.accent || null, s.barrelColor || null,
         s.dim || 2,
       ]);
     }
 
-    const lb = this.getLeaderboard().map((t) => ({
-      id: t.id, name: t.name, score: Math.round(t.score), classId: t.classId,
-      team: t.team, color: t.color, isHuman: !!(t.isPlayer || t.isRemotePlayer),
-    }));
     const leader = this.getLeader();
-
-    return {
-      m: this.mode.id,
-      aw: this.arenaW,
-      ah: this.arenaH,
+    const snap = {
+      v: 2,
+      s: opts.snapSeq || sync.snapCount,
+      a: opts.ack || 0,
       t: r2(this.simTime),
       myId: me ? me.id : null,
       me: me ? {
-        id: me.id, alive: me.alive, name: me.name, classId: me.classId, team: me.team,
-        level: me.level, xp: Math.round(me.xp), score: Math.round(me.score), kills: me.kills,
+        id: me.id, alive: me.alive, classId: me.classId, team: me.team,
+        level: me.level, xp: r0(me.xp), score: r0(me.score), kills: me.kills,
         skillPoints: me.skillPoints, spentPoints: me.spentPoints, ignoredTier: me.ignoredTier,
         specialKey: me.specialKey, specialLevel: me.specialLevel,
-        stats: { ...me.stats }, stomachCap: me.stomachCap, bloatCharge: r2(me.bloatCharge || 0), shotgunCharge: r2(me.shotgunCharge || 0),
+        stats: { ...me.stats }, stomachCap: me.stomachCap,
+        bloatCharge: r2(me.bloatCharge || 0), shotgunCharge: r2(me.shotgunCharge || 0),
       } : null,
-      tanks: tanksOut,
-      polys: polysOut,
-      projs: projsOut,
-      shards: shardsOut,
-      lb,
-      kf: this.killFeed.length
-        ? this.killFeed.map((k) => [
-            k.id, k.killer, k.killerClass, k.killerColor, k.killerIsBoss ? 1 : 0,
-            k.victim, k.victimClass, k.victimColor, k.victimIsBoss ? 1 : 0,
-            k.killerId || 0, k.victimId || 0,
-          ])
-        : null,
-      ldr: leader ? { id: leader.id, x: r1(leader.x), y: r1(leader.y), name: leader.name } : null,
-      walls: this.walls.length ? this.walls : null,
-      bases: this.teamBases.length ? this.teamBases : null,
+      tk: tanksOut,
+      pj: projsOut,
+      ldr: leader ? [leader.id, r0(leader.x), r0(leader.y), leader.name] : null,
       hum: this.tanks.filter((t) => t.alive && (t.isPlayer || t.isRemotePlayer)).length,
     };
+
+    if (isKeyframe) {
+      snap.pf = 1;
+      snap.po = polyOut;
+    } else {
+      if (polyOut.length) snap.pa = polyOut;
+      if (polyRem && polyRem.length) snap.pr = polyRem;
+    }
+    if (shardsOut.length || sync.hadShards) {
+      snap.sh = shardsOut;
+      sync.hadShards = shardsOut.length > 0;
+    }
+    if (this.admin.icePhysics) snap.ice = 1;
+    if (this.royale) {
+      snap.roy = [
+        r0(this.royale.cx), r0(this.royale.cy), r0(this.royale.radius),
+        r0(this.royale.targetRadius), this.royale.aliveCount || 0, this.royale.phase || 0,
+      ];
+    }
+    return snap;
+  }
+
+  // Exact dt-invariant tank movement step shared by Guest client-side prediction & server reconciliation
+  _predictStepCoords(state, tank, mx, my, dt) {
+    const def = TANKS[tank.classId] || TANKS.tank;
+    const dragK = this._remoteIcePhysics ? 0.95 : 9.05;
+    const dragDecay = Math.exp(-dragK * dt);
+    const spThrust = this.getSpecialLevel(tank, 'thrusterBoost');
+    const spSniper = this.getSpecialLevel(tank, 'sniperZoom');
+    const spSwarmWeight = this.getSpecialLevel(tank, 'necroCap') + this.getSpecialLevel(tank, 'droneCap');
+    const spBloatWeight = this.getSpecialLevel(tank, 'bloatReservoir');
+    const specialSpdMult = (1 + spThrust * 0.05) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight);
+    const lvSlow = Math.max(0.76, 1 - ((tank.level || 1) - 1) * 0.0020);
+    const slowMult = (tank.slowTimer || 0) > 0 ? clamp(tank.slowFactor || 0.55, 0.25, 1) : 1;
+    const moveSpd = tank.stats?.moveSpd || 0;
+    const moveSpeed = (230 + moveSpd * 21) * lvSlow * (def.speedMult || 1) * specialSpdMult * slowMult;
+    const targetVx = mx * moveSpeed * 0.92;
+    const targetVy = my * moveSpeed * 0.92;
+    const prevVx = state.vx;
+    const prevVy = state.vy;
+    state.vx = state.vx * dragDecay + targetVx * (1 - dragDecay);
+    state.vy = state.vy * dragDecay + targetVy * (1 - dragDecay);
+    state.x += (prevVx + state.vx) * 0.5 * dt;
+    state.y += (prevVy + state.vy) * 0.5 * dt;
+    state.x = clamp(state.x, state.radius, this.arenaW - state.radius);
+    state.y = clamp(state.y, state.radius, this.arenaH - state.radius);
+    if (this.walls.length) this.resolveCircleWalls(state);
   }
 
   applyRemoteSnapshot(snap) {
@@ -8926,103 +9171,173 @@ export class GameEngine {
     if (snap.m && this.mode.id !== snap.m && GAME_MODES[snap.m]) {
       this.mode = GAME_MODES[snap.m];
     }
-    this.arenaW = snap.aw || this.arenaW;
-    this.arenaH = snap.ah || this.arenaH;
+    if (snap.aw) this.arenaW = snap.aw;
+    if (snap.ah) this.arenaH = snap.ah;
     this.simTime = snap.t || this.simTime;
     if (snap.walls) this.walls = snap.walls;
-    else if (this.mode.id !== 'maze') this.walls = [];
     if (snap.bases) this.teamBases = snap.bases;
-    else if (!this.mode.teams) this.teamBases = [];
+    this._remoteIcePhysics = !!snap.ice;
+
+    if (snap.roy) {
+      if (!this.royale) {
+        this.royale = {
+          cx: snap.roy[0], cy: snap.roy[1], radius: snap.roy[2],
+          targetRadius: snap.roy[3], aliveCount: snap.roy[4], phase: snap.roy[5],
+          stormDps: 18,
+        };
+      } else {
+        this.royale.cx = snap.roy[0];
+        this.royale.cy = snap.roy[1];
+        this.royale.radius = snap.roy[2];
+        this.royale.targetRadius = snap.roy[3];
+        this.royale.aliveCount = snap.roy[4];
+        this.royale.phase = snap.roy[5];
+      }
+    } else if (!this.mode.royale) {
+      this.royale = null;
+    }
 
     const prevTankMap = new Map(this.tanks.map((t) => [t.id, t]));
     const myId = snap.myId;
-    const myTeam = snap.me?.team || null;
     const nextTanks = [];
     let myTank = null;
+    let missingMeta = false;
 
-    for (const st of (snap.tanks || [])) {
-      const prev = prevTankMap.get(st.id);
-      const isMe = st.id === myId;
-      const col = st.tm
-        ? (TEAM_COLORS[st.tm] || st.col)
-        : st.bs
-        ? st.col
+    const rawTanks = snap.tk || snap.tanks || [];
+    for (let i = 0; i < rawTanks.length; i++) {
+      const row = rawTanks[i];
+      const isCompact = Array.isArray(row);
+      const id = isCompact ? row[0] : row.id;
+      const prev = prevTankMap.get(id);
+      const isMe = id === myId;
+
+      let name, classId, team, rawColor, barrelColor;
+      let sx, sy, svx, svy, sa, spinA, rad, hp, mhp, hf, iv, stAlpha, lv, sc, flags, br, ta, ex;
+      if (isCompact) {
+        sx = row[1]; sy = row[2]; svx = row[3]; svy = row[4];
+        sa = row[5]; spinA = row[6]; rad = row[7]; hp = row[8]; mhp = row[9];
+        hf = row[10]; iv = row[11]; stAlpha = row[12]; lv = row[13]; sc = row[14];
+        flags = row[15] || 0; br = row[16]; ta = row[17];
+        const meta = row[18];
+        ex = row[19] || null;
+        if (meta) {
+          name = meta[0]; classId = meta[1]; team = meta[2]; rawColor = meta[3]; barrelColor = meta[4];
+        } else if (prev) {
+          name = prev.name; classId = prev.classId; team = prev.team; rawColor = prev._rawColor || prev.color; barrelColor = prev.barrelColor;
+        } else {
+          name = 'Player'; classId = 'tank'; team = null; rawColor = COLORS.enemy; barrelColor = null;
+          missingMeta = true;
+        }
+      } else {
+        name = row.n; classId = row.c; team = row.tm; rawColor = row.col; barrelColor = row.bc;
+        sx = row.x; sy = row.y; svx = row.vx; svy = row.vy;
+        sa = row.a; spinA = row.sa; rad = row.r; hp = row.hp; mhp = row.mhp;
+        hf = row.hf; iv = row.iv; stAlpha = row.st; lv = row.lv; sc = row.sc;
+        flags = (row.hu ? 1 : 0) | (row.bs ? 2 : 0) | (row.rb ? 4 : 0) | (row.va ? 8 : 0) | (row.sl ? 16 : 0) | (row.ds ? 32 : 0) | (row.sav !== 0 ? 64 : 0);
+        br = row.br; ta = row.ta;
+        ex = row;
+      }
+
+      const isHuman = !!(flags & 1);
+      const isBoss = !!(flags & 2);
+      const col = team
+        ? (TEAM_COLORS[team] || rawColor)
+        : isBoss
+        ? rawColor
         : isMe
         ? COLORS.player
         : COLORS.enemy;
+
       const tk = prev || {
-        id: st.id,
-        x: st.x,
-        y: st.y,
-        angle: st.a,
+        id,
+        x: sx,
+        y: sy,
+        angle: sa,
         stats: {},
-        input: { mx: 0, my: 0, aimX: st.x + 100, aimY: st.y, fire: false, repel: false },
+        input: { mx: 0, my: 0, aimX: sx + 100, aimY: sy, fire: false, repel: false },
       };
-      tk.name = st.n;
-      tk.classId = st.c;
-      tk.team = st.tm;
+
+      const prevVisX = tk.x;
+      const prevVisY = tk.y;
+
+      tk.name = name;
+      tk.classId = classId;
+      tk.team = team;
+      tk._rawColor = rawColor;
       tk.isPlayer = isMe;
-      tk.isRemotePlayer = !isMe && !!st.hu;
-      tk.isBoss = !!st.bs;
+      tk.isRemotePlayer = !isMe && isHuman;
+      tk.isBoss = isBoss;
       tk.alive = true;
-      tk.level = st.lv;
-      tk.score = st.sc;
-      tk._tx = st.x;
-      tk._ty = st.y;
-      tk._ta = st.a;
-      if (!prev || Math.hypot(st.x - tk.x, st.y - tk.y) > 420) {
-        tk.x = st.x;
-        tk.y = st.y;
-        tk.angle = st.a;
-      }
-      tk.vx = st.vx;
-      tk.vy = st.vy;
-      tk.spinAngle = st.sa;
-      tk.radius = st.r;
-      tk.hp = st.hp;
-      tk.maxHp = st.mhp;
+      tk.level = lv;
+      tk.score = sc;
+      tk.radius = rad;
+      tk.hp = hp;
+      tk.maxHp = mhp;
       tk.color = col;
-      tk.barrelColor = st.bc;
-      tk.rainbow = !!st.rb;
-      tk.hitFlash = st.hf;
-      tk.invuln = st.iv;
-      tk.stealthAlpha = st.st;
-      tk.mimicAlpha = st.ma;
-      tk.mimicSpin = st.ms;
-      tk.vacuumActive = !!st.va;
-      tk.vacuumRange = st.vr;
-      tk.barrelRecoil = st.br || [];
-      tk.turretAngles = st.ta || [];
-      tk.shields = st.sh ? st.sh.map((s) => ({ x: s[0], y: s[1], radius: s[2], angle: s[3], color: s[4] })) : [];
-      tk.orbitPods = st.op ? st.op.map((p) => ({ x: p[0], y: p[1], radius: p[2], turretAngle: p[3], recoil: p[4] })) : [];
-      tk.stomach = st.sm ? st.sm.map((e) => ({ color: e[0], size: e[1], maxSize: e[2] })) : [];
-      tk.stomachCap = st.smc || 12;
-      tk.eatSlots = st.ec || 3;
-      tk.bloatCharge = st.bl || 0;
-      tk.shotgunCharge = st.sg || 0;
-      tk.slowTimer = st.sl ? 0.5 : 0;
-      tk.domainStunned = !!st.ds;
-      if (st.gj) {
-        tk.gojoDomainActive = !!st.gj[0];
-        tk.gojoDomainRadius = st.gj[1] || 0;
-        tk.gojoBandanaOff = !!st.gj[2];
-        tk.gojoPurpleCharge = st.gj[3] || 0;
-        tk.gojoRedCd = st.gj[4] || 0;
-        tk.gojoPurpleCd = st.gj[5] || 0;
-        tk.gojoDomainTimer = st.gj[6] || 0;
+      tk.barrelColor = barrelColor;
+      tk.rainbow = !!(flags & 4);
+      tk.hitFlash = hf;
+      tk.invuln = iv;
+      tk.stealthAlpha = stAlpha;
+      tk.vacuumActive = !!(flags & 8);
+      tk.slowTimer = (flags & 16) ? 0.5 : 0;
+      tk.domainStunned = !!(flags & 32);
+      tk.barrelRecoil = br || [];
+      tk.turretAngles = ta || [];
+
+      tk.mimicAlpha = ex?.ma || 0;
+      tk.mimicSpin = ex?.ms || 0;
+      tk.vacuumRange = ex?.vr || 108;
+      tk.shields = ex?.sh ? ex.sh.map((s) => ({ x: s[0], y: s[1], radius: s[2], angle: s[3], color: s[4] })) : [];
+      tk.orbitPods = ex?.op ? ex.op.map((p) => ({ x: p[0], y: p[1], radius: p[2], turretAngle: p[3], recoil: p[4] })) : [];
+      tk.stomach = ex?.sm ? ex.sm.map((e) => ({ color: e[0], size: e[1], maxSize: e[2] })) : [];
+      tk.stomachCap = ex?.smc || 12;
+      tk.eatSlots = ex?.ec || 3;
+      tk.bloatCharge = ex?.bl || 0;
+      tk.shotgunCharge = ex?.sg || 0;
+      if (ex?.gj) {
+        tk.gojoDomainActive = !!ex.gj[0];
+        tk.gojoDomainRadius = ex.gj[1] || 0;
+        tk.gojoBandanaOff = !!ex.gj[2];
+        tk.gojoPurpleCharge = ex.gj[3] || 0;
+        tk.gojoRedCd = ex.gj[4] || 0;
+        tk.gojoPurpleCd = ex.gj[5] || 0;
+        tk.gojoDomainTimer = ex.gj[6] || 0;
       } else {
         tk.gojoDomainActive = false;
         tk.gojoDomainRadius = 0;
         tk.gojoBandanaOff = false;
         tk.gojoPurpleCharge = 0;
       }
-      if (!isMe || tk.smolAnchorVisible === undefined) tk.smolAnchorVisible = st.sav !== 0;
-      tk.smolUnits = st.su
-        ? st.su.map((u, idx) => ({
-            slotIdx: idx, x: u[0], y: u[1], radius: u[2], angle: u[3],
-            alive: !!u[4], hp: u[5], maxHp: 1, regenCharge: u[6], recoil: u[7], hitFlash: u[8], bossRole: u[9] || null,
-          }))
-        : [];
+      if (!isMe || tk.smolAnchorVisible === undefined) tk.smolAnchorVisible = !!(flags & 64);
+
+      if (ex?.su) {
+        const prevUnits = prev?.smolUnits || [];
+        tk.smolUnits = ex.su.map((u, idx) => {
+          const pu = prevUnits[idx];
+          const snapDist = pu ? Math.hypot(u[0] - pu.x, u[1] - pu.y) : 999;
+          const keepPos = pu && snapDist < 220;
+          return {
+            slotIdx: idx,
+            x: keepPos ? pu.x : u[0],
+            y: keepPos ? pu.y : u[1],
+            _tx: u[0],
+            _ty: u[1],
+            _ta: u[3],
+            radius: u[2],
+            angle: keepPos ? pu.angle : u[3],
+            alive: !!u[4],
+            hp: u[5],
+            maxHp: 1,
+            regenCharge: u[6],
+            recoil: u[7],
+            hitFlash: u[8],
+            bossRole: u[9] || null,
+          };
+        });
+      } else {
+        tk.smolUnits = [];
+      }
 
       if (isMe && snap.me) {
         tk.xp = snap.me.xp;
@@ -9037,7 +9352,72 @@ export class GameEngine {
         tk.bloatCharge = snap.me.bloatCharge ?? tk.bloatCharge ?? 0;
         tk.shotgunCharge = snap.me.shotgunCharge ?? tk.shotgunCharge ?? 0;
         myTank = tk;
+
+        // ---- Client-Side Prediction Server Reconciliation (Zero-Latency Controls!) ----
+        const ack = snap.a || 0;
+        if (ack > 0 && this._pendingInputs.length) {
+          let cut = 0;
+          while (cut < this._pendingInputs.length && this._pendingInputs[cut].seq <= ack) cut++;
+          if (cut > 0) this._pendingInputs.splice(0, cut);
+        }
+
+        const st = { x: sx, y: sy, vx: svx, vy: svy, radius: rad };
+        if (!tk.domainStunned) {
+          for (let pi = 0; pi < this._pendingInputs.length; pi++) {
+            const inp = this._pendingInputs[pi];
+            this._predictStepCoords(st, tk, inp.mx, inp.my, inp.dt);
+          }
+        }
+        tk._px = st.x;
+        tk._py = st.y;
+        tk._pvx = st.vx;
+        tk._pvy = st.vy;
+        tk.vx = st.vx;
+        tk.vy = st.vy;
+
+        if (!prev) {
+          tk._reconOffX = 0;
+          tk._reconOffY = 0;
+          tk.x = st.x;
+          tk.y = st.y;
+          tk.angle = sa;
+          tk.spinAngle = spinA;
+        } else {
+          const errX = prevVisX - st.x;
+          const errY = prevVisY - st.y;
+          const errDist = Math.hypot(errX, errY);
+          if (errDist > 220) {
+            // Hard snap on respawn, portal teleport, or huge displacement
+            tk._reconOffX = 0;
+            tk._reconOffY = 0;
+          } else if (errDist > 1.5) {
+            // Smooth visual blend toward authoritative reconciled state (zero teleport jitter!)
+            tk._reconOffX = errX;
+            tk._reconOffY = errY;
+          } else {
+            tk._reconOffX = 0;
+            tk._reconOffY = 0;
+          }
+          tk.x = tk._px + tk._reconOffX;
+          tk.y = tk._py + tk._reconOffY;
+          if (tk.domainStunned) tk.angle = sa;
+        }
+      } else {
+        // Remote tank: store authoritative target + velocity for smooth 60fps dead-reckoning
+        tk._tx = sx;
+        tk._ty = sy;
+        tk._ta = sa;
+        tk._extrapAge = 0;
+        if (!prev || Math.hypot(sx - tk.x, sy - tk.y) > 420) {
+          tk.x = sx;
+          tk.y = sy;
+          tk.angle = sa;
+          tk.spinAngle = spinA;
+        }
+        tk.vx = svx;
+        tk.vy = svy;
       }
+
       nextTanks.push(tk);
     }
 
@@ -9050,12 +9430,26 @@ export class GameEngine {
       this.player.alive = false;
     }
 
-    // Polygons
-    const prevPolyMap = new Map(this.polygons.map((p) => [p.id, p]));
-    this.polygons = (snap.polys || []).map((a) => {
+    // ---- Polygons: full keyframe (pf) OR delta patch (pa + pr) ----
+    const upsertPoly = (a) => {
       const def = POLYGON_DEFS[a[1]] || POLYGON_DEFS.square;
-      const prev = prevPolyMap.get(a[0]);
-      const p = prev || { id: a[0], x: a[2], y: a[3], angle: a[5], rotX: a[10], rotY: a[11], rotZ: 0, rotW: a[12] };
+      const prev = this._remotePolyMap.get(a[0]);
+      const p = prev || {
+        id: a[0], x: a[2], y: a[3], angle: a[5],
+        rotX: a[10] || 0, rotY: a[11] || 0, rotZ: 0, rotW: a[12] || 0,
+        _vx: 0, _vy: 0, _extrapAge: 0,
+      };
+      if (prev && prev._tx !== undefined) {
+        const dx = a[2] - prev._tx;
+        const dy = a[3] - prev._ty;
+        if (Math.hypot(dx, dy) < 120) {
+          p._vx = dx * 20;
+          p._vy = dy * 20;
+        } else {
+          p._vx = 0;
+          p._vy = 0;
+        }
+      }
       p.type = a[1];
       p.sides = def.sides;
       p.color = def.color;
@@ -9065,21 +9459,56 @@ export class GameEngine {
       p.mesh = def.mesh || null;
       p.label = def.label || null;
       p._tx = a[2]; p._ty = a[3]; p._ta = a[5];
-      if (!prev || Math.hypot(a[2] - p.x, a[3] - p.y) > 240) { p.x = a[2]; p.y = a[3]; p.angle = a[5]; }
+      p._extrapAge = 0;
+      if (!prev || Math.hypot(a[2] - p.x, a[3] - p.y) > 240) {
+        p.x = a[2]; p.y = a[3]; p.angle = a[5];
+      }
       p.radius = a[4];
       p.hp = a[6];
       p.maxHp = a[7];
       p.alpha = a[8];
       p.hitFlash = a[9];
-      p.rotX = a[10]; p.rotY = a[11]; p.rotW = a[12];
+      if (a.length > 10) {
+        p.rotX = a[10]; p.rotY = a[11]; p.rotW = a[12] || 0;
+      }
+      this._remotePolyMap.set(p.id, p);
       return p;
-    });
+    };
 
-    // Projectiles (with Electric Gate & Tripwire partner linking!)
+    if (snap.pf || snap.polys) {
+      const src = snap.po || snap.polys || [];
+      const nextIds = new Set();
+      const nextList = [];
+      for (let i = 0; i < src.length; i++) {
+        const p = upsertPoly(src[i]);
+        nextIds.add(p.id);
+        nextList.push(p);
+      }
+      for (const oldId of this._remotePolyMap.keys()) {
+        if (!nextIds.has(oldId)) this._remotePolyMap.delete(oldId);
+      }
+      this.polygons = nextList;
+    } else {
+      if (snap.pr) {
+        for (let i = 0; i < snap.pr.length; i++) {
+          this._remotePolyMap.delete(snap.pr[i]);
+        }
+      }
+      if (snap.pa) {
+        for (let i = 0; i < snap.pa.length; i++) {
+          upsertPoly(snap.pa[i]);
+        }
+      }
+      this.polygons = Array.from(this._remotePolyMap.values());
+    }
+
+    // ---- Projectiles (compact v2 + partner linking for Electric Gates & Tripwires) ----
     const projById = new Map();
     const prevProjMap = new Map(this.projectiles.map((p) => [p.id, p]));
-    this.projectiles = (snap.projs || []).map((a) => {
+    const rawProjs = snap.pj || snap.projs || [];
+    this.projectiles = rawProjs.map((a) => {
       const prev = prevProjMap.get(a[0]);
+      const pex = (snap.v === 2 && a.length > 12 && a[12] && typeof a[12] === 'object') ? a[12] : null;
       const col = a[3]
         ? (TEAM_COLORS[a[3]] || a[4])
         : (a[1] === 'scavHoming' || a[1] === 'gojoBlue' || a[1] === 'gojoRed' || a[1] === 'gojoPurple')
@@ -9092,23 +9521,42 @@ export class GameEngine {
       p.color = col;
       p.accent = a[5];
       p._tx = a[6]; p._ty = a[7];
-      if (!prev || Math.hypot(a[6] - p.x, a[7] - p.y) > 260) { p.x = a[6]; p.y = a[7]; }
+      p._extrapAge = 0;
+      if (!prev || Math.hypot(a[6] - p.x, a[7] - p.y) > 260) {
+        p.x = a[6]; p.y = a[7];
+      }
       p.vx = a[8]; p.vy = a[9];
       p.radius = a[10];
       p.angle = a[11];
-      p.alpha = a[12];
-      p.gateState = a[13];
-      p.partnerId = a[14] || null;
+      if (snap.v === 2) {
+        p.alpha = pex?.al ?? 1;
+        p.gateState = pex?.gs || null;
+        p.partnerId = pex?.pt || null;
+        p.flashProgress = pex?.fp || 0;
+        p.age = pex?.ag || 0;
+        p.splitDelay = pex?.sd ?? 2;
+        p.isStasis = !!pex?.st;
+        p.decoyShape = pex?.dc || null;
+        p.mineArmed = !!pex?.ar;
+        p.shrapnelArmed = !!pex?.ar;
+        const inf = pex?.inf || 0;
+        p.infinitySlowed = inf >= 1;
+        p.infinityFrozen = inf >= 2;
+      } else {
+        p.alpha = a[12] ?? 1;
+        p.gateState = a[13] || null;
+        p.partnerId = a[14] || null;
+        p.flashProgress = a[15] || 0;
+        p.age = a[16] || 0;
+        p.splitDelay = a[17] ?? 2;
+        p.isStasis = !!a[18];
+        p.decoyShape = a[19] || null;
+        p.mineArmed = !!a[20];
+        p.shrapnelArmed = !!a[20];
+        p.infinitySlowed = (a[21] || 0) >= 1;
+        p.infinityFrozen = (a[21] || 0) >= 2;
+      }
       p._partner = null;
-      p.flashProgress = a[15];
-      p.age = a[16];
-      p.splitDelay = a[17];
-      p.isStasis = !!a[18];
-      p.decoyShape = a[19] || null;
-      p.mineArmed = !!a[20];
-      p.shrapnelArmed = !!a[20];
-      p.infinitySlowed = (a[21] || 0) >= 1;
-      p.infinityFrozen = (a[21] || 0) >= 2;
       p.hp = 10;
       p.life = 10;
       projById.set(p.id, p);
@@ -9120,81 +9568,179 @@ export class GameEngine {
       }
     }
 
-    // Shards & Launched Cannons (deterministic cached jagged verts for guest rendering!)
-    const prevShardMap = new Map(this.shards.map((s) => [s.id, s]));
-    this.shards = (snap.shards || []).map((a) => {
-      const prev = prevShardMap.get(a[0]);
-      let verts = prev?.verts || null;
-      if (a[1] !== 'cannon' && !verts) {
-        const r = a[4];
-        verts = [];
-        for (let k = 0; k < 6; k++) {
-          const ang = (k / 6) * Math.PI * 2;
-          const seed = Math.sin(a[0] * 12.9898 + k * 78.233) * 43758.5453;
-          const frac = seed - Math.floor(seed);
-          const rm = k === 0 ? 0.45 : (0.76 + frac * 0.42);
-          verts.push({ x: Math.cos(ang) * r * rm * 1.15, y: Math.sin(ang) * r * rm * 0.85 });
+    // ---- Shards & Launched Cannons ----
+    const rawShards = snap.sh !== undefined ? snap.sh : snap.shards;
+    if (rawShards !== undefined) {
+      const prevShardMap = new Map(this.shards.map((s) => [s.id, s]));
+      this.shards = (rawShards || []).map((a) => {
+        const prev = prevShardMap.get(a[0]);
+        let verts = prev?.verts || null;
+        if (a[1] !== 'cannon' && !verts) {
+          const r = a[4];
+          verts = [];
+          for (let k = 0; k < 6; k++) {
+            const ang = (k / 6) * Math.PI * 2;
+            const seed = Math.sin(a[0] * 12.9898 + k * 78.233) * 43758.5453;
+            const frac = seed - Math.floor(seed);
+            const rm = k === 0 ? 0.45 : (0.76 + frac * 0.42);
+            verts.push({ x: Math.cos(ang) * r * rm * 1.15, y: Math.sin(ang) * r * rm * 0.85 });
+          }
         }
-      }
-      return {
-        id: a[0], kind: a[1], x: a[2], y: a[3], radius: a[4], angle: a[5],
-        color: a[6], life: a[7], maxLife: a[8], phase: a[9],
-        cannonShape: a[10], cannonLen: a[11], cannonWid: a[12], accent: a[13], barrelColor: a[14],
-        dim: a[15], verts, crack: null, _path: prev?._path || null,
-      };
-    });
+        return {
+          id: a[0], kind: a[1], x: a[2], y: a[3], radius: a[4], angle: a[5],
+          color: a[6], life: a[7], maxLife: a[8], phase: a[9],
+          cannonShape: a[10], cannonLen: a[11], cannonWid: a[12], accent: a[13], barrelColor: a[14],
+          dim: a[15], verts, crack: null, _path: prev?._path || null,
+        };
+      });
+    }
 
-    this._remoteLeaderboard = (snap.lb || []).map((e) => ({
-      ...e,
-      color: e.team ? (TEAM_COLORS[e.team] || e.color) : (e.id === myId ? COLORS.player : COLORS.enemy),
-    }));
-    this.killFeed = (snap.kf || []).map((e) => ({
-      id: e[0],
-      killer: e[1],
-      killerClass: e[2],
-      killerColor: e[3],
-      killerIsBoss: !!e[4],
-      killerIsPlayer: !!(myId && e[9] === myId),
-      victim: e[5],
-      victimClass: e[6],
-      victimColor: e[7],
-      victimIsBoss: !!e[8],
-      victimIsPlayer: !!(myId && e[10] === myId),
-      time: this.simTime,
-      ttl: 8.5,
-    }));
-    this._remoteLeader = snap.ldr || null;
+    // Legacy fallback if lb/kf were embedded directly
+    if (snap.lb) {
+      this._remoteLeaderboard = snap.lb.map((e) => ({
+        ...e,
+        color: e.team ? (TEAM_COLORS[e.team] || e.color) : (e.id === myId ? COLORS.player : COLORS.enemy),
+      }));
+    }
+    if (snap.kf) {
+      this.killFeed = snap.kf.map((e) => ({
+        id: e[0], killer: e[1], killerClass: e[2], killerColor: e[3], killerIsBoss: !!e[4],
+        killerIsPlayer: !!(myId && e[9] === myId),
+        victim: e[5], victimClass: e[6], victimColor: e[7], victimIsBoss: !!e[8],
+        victimIsPlayer: !!(myId && e[10] === myId),
+        time: this.simTime, ttl: 8.5,
+      }));
+    }
+    if (snap.ldr) {
+      this._remoteLeader = Array.isArray(snap.ldr)
+        ? { id: snap.ldr[0], x: snap.ldr[1], y: snap.ldr[2], name: snap.ldr[3] }
+        : snap.ldr;
+    } else {
+      this._remoteLeader = null;
+    }
     this.remoteHumanCount = snap.hum || 1;
     if (this.onHudDirty) this.onHudDirty();
+    return missingMeta;
   }
 
   stepRemoteClient(dt) {
     this.simTime += dt;
     this.updateMouseWorld();
-    const k = 1 - Math.exp(-18 * dt);
-    for (const t of this.tanks) {
-      if (t._tx !== undefined) {
-        t.x += (t._tx - t.x) * k;
-        t.y += (t._ty - t.y) * k;
-        t.angle = wrapAngle(t.angle + wrapAngle(t._ta - t.angle) * k);
+
+    const aimLerp = 1 - Math.exp(-20 * dt);
+    const reconDecay = Math.exp(-15 * dt);
+    const tankLerp = 1 - Math.exp(-18 * dt);
+    const polyLerp = 1 - Math.exp(-16 * dt);
+    const projLerp = 1 - Math.exp(-24 * dt);
+
+    // 1. Local Guest Tank: 0ms Client-Side Movement Prediction + Instant Local Aim!
+    const me = this.player;
+    if (me && me.alive) {
+      const def = TANKS[me.classId] || TANKS.tank;
+      if (me._px === undefined) {
+        me._px = me.x;
+        me._py = me.y;
+        me._pvx = me.vx || 0;
+        me._pvy = me.vy || 0;
+        me._reconOffX = 0;
+        me._reconOffY = 0;
+      }
+      if (!me.domainStunned) {
+        const mx = me.input?.mx || 0;
+        const my = me.input?.my || 0;
+        const seq = ++this._predSeq;
+        this._pendingInputs.push({ seq, dt, mx, my });
+        if (this._pendingInputs.length > 90) {
+          this._pendingInputs.splice(0, this._pendingInputs.length - 90);
+        }
+        const st = { x: me._px, y: me._py, vx: me._pvx, vy: me._pvy, radius: me.radius || 22 };
+        this._predictStepCoords(st, me, mx, my, dt);
+        me._px = st.x;
+        me._py = st.y;
+        me._pvx = st.vx;
+        me._pvy = st.vy;
+        me.vx = st.vx;
+        me.vy = st.vy;
+
+        // Instant zero-delay gun turret rotation
+        if (this.autoSpin) {
+          me.angle = wrapAngle(me.angle + 1.85 * dt);
+        } else {
+          const targetAng = Math.atan2(this.mouseWorld.y - me.y, this.mouseWorld.x - me.x);
+          me.angle = wrapAngle(me.angle + wrapAngle(targetAng - me.angle) * aimLerp);
+        }
+      }
+
+      // Smoothly bleed away any small reconciliation offset
+      me._reconOffX = (me._reconOffX || 0) * reconDecay;
+      me._reconOffY = (me._reconOffY || 0) * reconDecay;
+      if (Math.abs(me._reconOffX) < 0.08) me._reconOffX = 0;
+      if (Math.abs(me._reconOffY) < 0.08) me._reconOffY = 0;
+      me.x = me._px + me._reconOffX;
+      me.y = me._py + me._reconOffY;
+      me.spinAngle = (me.spinAngle || 0) + ((def.body === 'star' || def.body === 'double_star' || def.body === 'phantom_saw') ? 2.8 : 1.15) * dt;
+    }
+
+    // 2. Remote Tanks & Smol Swarms: Velocity Dead-Reckoning + Smooth Interpolation
+    for (let i = 0; i < this.tanks.length; i++) {
+      const t = this.tanks[i];
+      if (t !== me && t._tx !== undefined) {
+        t._extrapAge = (t._extrapAge || 0) + dt;
+        if (t._extrapAge <= 0.14) {
+          t._tx = clamp(t._tx + (t.vx || 0) * dt, t.radius || 20, this.arenaW - (t.radius || 20));
+          t._ty = clamp(t._ty + (t.vy || 0) * dt, t.radius || 20, this.arenaH - (t.radius || 20));
+        }
+        t.x += (t._tx - t.x) * tankLerp;
+        t.y += (t._ty - t.y) * tankLerp;
+        t.angle = wrapAngle(t.angle + wrapAngle(t._ta - t.angle) * tankLerp);
+        t.spinAngle = (t.spinAngle || 0) + 1.15 * dt;
+      }
+      if (t.smolUnits && t.smolUnits.length) {
+        for (let ui = 0; ui < t.smolUnits.length; ui++) {
+          const u = t.smolUnits[ui];
+          if (u._tx !== undefined) {
+            u.x += (u._tx - u.x) * tankLerp;
+            u.y += (u._ty - u.y) * tankLerp;
+            u.angle = wrapAngle(u.angle + wrapAngle(u._ta - u.angle) * tankLerp);
+          }
+        }
       }
     }
-    for (const p of this.polygons) {
+
+    // 3. Polygons: Smooth drift extrapolation + gentle 60fps spin
+    for (let i = 0; i < this.polygons.length; i++) {
+      const p = this.polygons[i];
       if (p._tx !== undefined) {
-        p.x += (p._tx - p.x) * k;
-        p.y += (p._ty - p.y) * k;
-        p.angle = wrapAngle(p.angle + wrapAngle(p._ta - p.angle) * k);
+        p._extrapAge = (p._extrapAge || 0) + dt;
+        if (p._extrapAge <= 0.14 && (p._vx || p._vy)) {
+          p._tx += p._vx * dt;
+          p._ty += p._vy * dt;
+        }
+        p.x += (p._tx - p.x) * polyLerp;
+        p.y += (p._ty - p.y) * polyLerp;
+        p.angle = wrapAngle(p.angle + wrapAngle(p._ta - p.angle) * polyLerp);
+        if (p.dim >= 3) {
+          p.rotX = (p.rotX || 0) + 0.55 * dt;
+          p.rotY = (p.rotY || 0) + 0.42 * dt;
+        }
       }
     }
-    for (const pr of this.projectiles) {
+
+    // 4. Projectiles: Crisp velocity dead-reckoning (bounded so lost frames never overshoot!)
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const pr = this.projectiles[i];
       if (pr._tx !== undefined) {
-        pr._tx += pr.vx * dt;
-        pr._ty += pr.vy * dt;
-        pr.x += (pr._tx - pr.x) * k;
-        pr.y += (pr._ty - pr.y) * k;
+        pr._extrapAge = (pr._extrapAge || 0) + dt;
+        if (pr._extrapAge <= 0.16) {
+          pr._tx += (pr.vx || 0) * dt;
+          pr._ty += (pr.vy || 0) * dt;
+        }
+        pr.x += (pr._tx - pr.x) * projLerp;
+        pr.y += (pr._ty - pr.y) * projLerp;
       }
     }
-    for (const f of this.fx) f.life -= dt;
+
+    for (let i = 0; i < this.fx.length; i++) this.fx[i].life -= dt;
     this.fx = this.fx.filter((f) => f.life > 0);
     this.updateCamera(dt);
   }

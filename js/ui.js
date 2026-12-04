@@ -4,14 +4,14 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=33';
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=33';
-import { renderTankPreview } from './renderer.js?v=33';
-import { sfx } from './audio.js?v=33';
-import { ClassTreeView } from './tree.js?v=33';
-import { tooltip } from './tooltip.js?v=33';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=33';
-import { progression } from './progression.js?v=33';
+} from './config.js?v=34';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=34';
+import { renderTankPreview } from './renderer.js?v=34';
+import { sfx } from './audio.js?v=34';
+import { ClassTreeView } from './tree.js?v=34';
+import { tooltip } from './tooltip.js?v=34';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=34';
+import { progression } from './progression.js?v=34';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -225,15 +225,21 @@ export class GameUI {
     }
     this.el.hudOnlineChip.hidden = false;
     const roleTag = status.role === 'host' ? 'HOST' : 'LIVE';
-    const netTag = status.rtcReady
-      ? 'WebRTC'
+    const hasPing = status.role === 'guest' && typeof status.pingMs === 'number';
+    const netTag = hasPing
+      ? `${status.pingMs}ms`
+      : status.rtcReady
+      ? `WebRTC${status.role === 'host' && status.playerCount > 1 ? ` · ${status.tickHz}Hz` : ''}`
       : status.rtcConnecting
       ? 'Connecting...'
       : 'LAN';
     this.el.hudOnlineText.textContent = `${roleTag} · ${status.playerCount}P · ${status.roomLabel} · ${netTag}`;
     this.el.hudOnlineChip.classList.toggle('is-connecting', !status.rtcReady && !!status.rtcConnecting);
     this.el.hudOnlineChip.classList.toggle('is-lan', !status.rtcReady && !status.rtcConnecting);
-    this.el.hudOnlineChip.title = `Online (${status.transport}) — ${status.playerCount} player(s) in ${status.roomLabel}. Click to copy invite link!`;
+    this.el.hudOnlineChip.classList.toggle('is-ping-med', hasPing && status.pingMs >= 75 && status.pingMs < 150);
+    this.el.hudOnlineChip.classList.toggle('is-ping-high', hasPing && status.pingMs >= 150);
+    const pingNote = hasPing ? ` · ${status.pingMs}ms ping` : ` · ${status.tickHz || 30}Hz delta sync`;
+    this.el.hudOnlineChip.title = `Online (${status.transport}${pingNote}) — ${status.playerCount} player(s) in ${status.roomLabel}. Click to copy invite link!`;
   }
 
   buildShareUrl() {

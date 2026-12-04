@@ -2866,6 +2866,16 @@ button.gojo-pill:hover {
   box-shadow: 0 0 4px #94a3b8;
 }
 
+.hud-chip--online.is-ping-med .online-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 6px #fbbf24;
+}
+
+.hud-chip--online.is-ping-high .online-dot {
+  background: #f87171;
+  box-shadow: 0 0 6px #f87171;
+}
+
 .online-hint {
   margin: -3px 0 0;
   max-width: 440px;

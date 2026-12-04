@@ -1,10 +1,10 @@
 // liep.io Interactive Custom Tank Builder (v33)
 // Snap Diep barrels, auto-turrets, hulls, modules & mechanical projectile types onto your own tank and deploy live!
 
-import { TANKS } from './tanks.js?v=33';
-import { renderTankPreview } from './renderer.js?v=33';
-import { progression } from './progression.js?v=33';
-import { sfx } from './audio.js?v=33';
+import { TANKS } from './tanks.js?v=34';
+import { renderTankPreview } from './renderer.js?v=34';
+import { progression } from './progression.js?v=34';
+import { sfx } from './audio.js?v=34';
 
 const SAVES_KEY = 'liep_custom_tanks_v1';
 const DEG = Math.PI / 180;

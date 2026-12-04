@@ -1,14 +1,13 @@
-// liep.io Serverless Real-Time Online Multiplayer Manager
+// liep.io Serverless Real-Time Online Multiplayer Manager — Netcode v2 (v34)
 // Multi-strategy zero-backend WebRTC DataChannels + local BroadcastChannel bridge:
 //   1. Trystero 0.27 (@trystero-p2p/nostr + @trystero-p2p/mqtt + @trystero-p2p/torrent in parallel!)
-//      Redundant decentralized public relays + multi-STUN ICE traversal so friends connect reliably across the internet.
-//   2. BroadcastChannel bridge — instant <5ms sync across tabs on the same browser / local verification.
-// Features permanent version-independent APP_ID, mode-agnostic private room codes (Guests auto-sync Host mode!),
-// resilient hello retries, deterministic earliest-joiner Host election, automatic Host migration,
-// 20Hz viewport-culled snapshots, Guest input streaming, and reliable stat/upgrade/respawn/Smol RPCs.
+//      Dual-channel transport: reliable 'msg' (control/static/meta) + fast unordered 'fast' (30Hz delta snaps & inputs).
+//   2. BroadcastChannel bridge — instant <2ms sync across tabs on the same browser / local verification.
+// Features 0ms Guest Client-Side Prediction & reconciliation, 30Hz adaptive delta snapshots, static-map & meta caching,
+// packet-loss keyframe self-healing, live RTT ping measurement, single-best-link routing, and background-tab Host yield.
 
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=33';
-import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=33';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=34';
+import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=34';
 
 // Permanent app namespace — NEVER tie to patch numbers so cached & fresh tabs always meet in the same lobby!
 const APP_ID = 'landrcy.github.io/liep';
@@ -100,16 +99,18 @@ export class OnlineSession {
     this.startLevel = 1;
     this.selfId = '';
     this.hostId = null;
+    this.hostPriority = 0; // Lower wins; increments if Host yields while tab is hidden
 
     // Connected remote peers keyed by logical peerId
-    // peer = { id, via, rtcLinks: Map<stratId, rtcPeerId>, lastSeen, nick, modeId, joined }
+    // peer = { id, via, rtcLinks, bestStratId, lastSeen, nick, modeId, joined,
+    //          hidden, hostPriority, lastInputSeq, snapSeq, forceFull, staticSentVer }
     this.peers = new Map();
     // Map `${stratId}:${rtcPeerId}` -> logical peerId
     this.rtcToLogical = new Map();
 
     // Transports
     this.bc = null;
-    this.rtcTransports = []; // [{ id, label, room, send }]
+    this.rtcTransports = []; // [{ id, label, room, send, sendFast }]
     this.rtcReady = false;
     this.rtcConnecting = false;
     this.activeStrategies = [];
@@ -117,14 +118,24 @@ export class OnlineSession {
     this._pendingLeavePromise = Promise.resolve();
     this._retryTimers = new Set();
 
-    // Tick accumulators
+    // Tick accumulators & live telemetry
     this._snapAccum = 0;
+    this._metaAccum = 0;
     this._inputAccum = 0;
     this._hbAccum = 0;
+    this._pingAccum = 0;
     this._lastInputSig = '';
+    this._lastSnapSeq = 0;
+    this._needFullSnap = false;
     this._guestSpawnedOnce = false;
     this._guestJoinedSentTo = null;
     this._sessionNonce = 0;
+    this.pingMs = null; // Smoothed EWMA RTT in ms (Guest)
+
+    // Background-tab Host protection (keeps room ticking + auto-yields if hidden >4s!)
+    this._bgTimer = null;
+    this._bgLastMs = 0;
+    this._hiddenSince = 0;
 
     // Callbacks wired by main.js / ui.js
     this.onStatusChange = null;
@@ -135,7 +146,7 @@ export class OnlineSession {
     // Hook Host-side remote player death notifications
     this.engine.onRemotePlayerDeath = (victim, summary) => {
       if (!this.active || this.role !== 'host' || !victim?.peerId) return;
-      this._sendTo(victim.peerId, 'death', summary);
+      this._sendTo(victim.peerId, 'death', summary, false);
     };
 
     window.addEventListener('beforeunload', () => {
@@ -143,6 +154,10 @@ export class OnlineSession {
         this._broadcast('bye', { id: this.selfId });
       }
     });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => this._handleVisibilityChange());
+    }
   }
 
   isOnline() {
@@ -155,6 +170,13 @@ export class OnlineSession {
 
   isGuest() {
     return this.active && this.role === 'guest';
+  }
+
+  getSnapshotRateHz() {
+    const n = this.peers.size;
+    if (n <= 3) return 30;
+    if (n <= 6) return 24;
+    return 20;
   }
 
   getPlayerCount() {
@@ -177,6 +199,8 @@ export class OnlineSession {
       rtcReady: this.rtcReady,
       rtcConnecting: this.rtcConnecting,
       strategies: [...this.activeStrategies],
+      pingMs: this.pingMs !== null ? Math.round(this.pingMs) : null,
+      tickHz: this.getSnapshotRateHz(),
     };
   }
 
@@ -208,6 +232,70 @@ export class OnlineSession {
     this._retryTimers.clear();
   }
 
+  _stopBgTicker() {
+    if (this._bgTimer) {
+      clearInterval(this._bgTimer);
+      this._bgTimer = null;
+    }
+  }
+
+  _handleVisibilityChange() {
+    if (!this.active) {
+      this._stopBgTicker();
+      return;
+    }
+    const isHidden = typeof document !== 'undefined' && document.hidden;
+    if (isHidden) {
+      this._hiddenSince = performance.now();
+      this._broadcast('hello', this._helloPayload());
+      // Keep Host simulation & snapshot loop running while briefly tabbed away
+      if (this.role === 'host' && !this._bgTimer) {
+        this._bgLastMs = performance.now();
+        this._bgTimer = setInterval(() => {
+          if (!this.active || this.role !== 'host' || !document.hidden) {
+            this._stopBgTicker();
+            return;
+          }
+          const now = performance.now();
+          const dt = Math.min(0.05, Math.max(0.01, (now - this._bgLastMs) / 1000));
+          this._bgLastMs = now;
+          this.engine.step(dt);
+          this.tick(dt);
+          // If Host stays hidden >4s and an active foreground peer exists, smoothly hand off Host!
+          if (now - this._hiddenSince > 4000) {
+            let hasActiveForegroundPeer = false;
+            for (const peer of this.peers.values()) {
+              if (!peer.hidden) {
+                hasActiveForegroundPeer = true;
+                break;
+              }
+            }
+            if (hasActiveForegroundPeer) {
+              this.hostPriority++;
+              this._broadcast('hello', this._helloPayload());
+              this._recomputeHost();
+              this._stopBgTicker();
+            }
+          }
+        }, 33);
+      }
+    } else {
+      this._hiddenSince = 0;
+      this._stopBgTicker();
+      this._broadcast('hello', this._helloPayload());
+    }
+  }
+
+  _helloPayload() {
+    return {
+      id: this.selfId,
+      nick: this.nick,
+      modeId: this.modeId,
+      h: (typeof document !== 'undefined' && document.hidden) ? 1 : 0,
+      hp: this.hostPriority,
+    };
+  }
+
   // ==================== JOIN / LEAVE ====================
   join(modeId, roomCode = '', nick = 'Player', startLevel = 1) {
     this.leave(true);
@@ -223,14 +311,20 @@ export class OnlineSession {
     this.startLevel = Math.max(1, startLevel | 0);
     this.selfId = makeSortablePeerId();
     this.hostId = this.selfId;
+    this.hostPriority = 0;
     this.peers.clear();
     this.rtcToLogical.clear();
     this._snapAccum = 0;
+    this._metaAccum = 0;
     this._inputAccum = 0;
     this._hbAccum = 0;
+    this._pingAccum = 0;
     this._lastInputSig = '';
+    this._lastSnapSeq = 0;
+    this._needFullSnap = false;
     this._guestSpawnedOnce = false;
     this._guestJoinedSentTo = null;
+    this.pingMs = null;
     this.rtcReady = false;
     this.rtcConnecting = true;
     this.activeStrategies = [];
@@ -253,14 +347,10 @@ export class OnlineSession {
     }
 
     // Immediate local discovery ping (+ quick retry for simultaneous opens)
-    this._broadcast('hello', {
-      id: this.selfId,
-      nick: this.nick,
-      modeId: this.modeId,
-    });
+    this._broadcast('hello', this._helloPayload());
     this._scheduleRetry(() => {
       if (!this.active || nonce !== this._sessionNonce) return;
-      this._broadcast('hello', { id: this.selfId, nick: this.nick, modeId: this.modeId });
+      this._broadcast('hello', this._helloPayload());
     }, 350);
     this._notifyStatus();
 
@@ -316,14 +406,34 @@ export class OnlineSession {
       return;
     }
 
-    const sendPacket = (pkt, rtcPeerId = null) => {
+    // Dedicated unordered / unreliable fast channel for 30Hz snapshots & inputs (zero TCP head-of-line blocking!)
+    let fastAction = null;
+    try {
+      fastAction = room.makeAction('fast', { ordered: false, maxRetransmits: 0 });
+    } catch {
+      fastAction = null;
+    }
+    if (!fastAction || typeof fastAction.send !== 'function' || typeof fastAction.onMessage !== 'function') {
+      fastAction = action;
+    }
+
+    const makeSender = (act) => (pkt, rtcPeerId = null) => {
       try {
-        const res = rtcPeerId ? action.send(pkt, { target: rtcPeerId }) : action.send(pkt);
+        const res = rtcPeerId ? act.send(pkt, { target: rtcPeerId }) : act.send(pkt);
         if (res && typeof res.catch === 'function') res.catch(() => {});
       } catch {}
     };
 
-    const transport = { id: strat.id, label: strat.label, room, send: sendPacket };
+    const sendReliable = makeSender(action);
+    const sendFast = fastAction === action ? sendReliable : makeSender(fastAction);
+
+    const transport = {
+      id: strat.id,
+      label: strat.label,
+      room,
+      send: sendReliable,
+      sendFast,
+    };
     this.rtcTransports.push(transport);
     this.rtcReady = true;
     if (!this.activeStrategies.includes(strat.label)) {
@@ -331,23 +441,28 @@ export class OnlineSession {
     }
     this.transportLabel = `WebRTC (${this.activeStrategies.join('+')})`;
 
-    action.onMessage((pkt, ctx) => {
+    const onIncoming = (pkt, ctx) => {
       if (!this.active || nonce !== this._sessionNonce) return;
       const rtcPeerId = typeof ctx === 'string' ? ctx : ctx?.peerId;
       if (!pkt || !pkt.from || pkt.from === this.selfId) return;
       if (pkt.to && pkt.to !== this.selfId) return;
       if (rtcPeerId) this.rtcToLogical.set(`${strat.id}:${rtcPeerId}`, pkt.from);
       this._handleMessage(pkt.from, pkt.t, pkt.d, 'rtc', strat.id, rtcPeerId || null);
-    });
+    };
+
+    action.onMessage(onIncoming);
+    if (fastAction !== action) {
+      fastAction.onMessage(onIncoming);
+    }
 
     const sendHelloToRtcPeer = (rtcPeerId) => {
       if (!this.active || nonce !== this._sessionNonce || !rtcPeerId) return;
-      sendPacket(
+      sendReliable(
         {
           from: this.selfId,
           to: null,
           t: 'hello',
-          d: { id: this.selfId, nick: this.nick, modeId: this.modeId },
+          d: this._helloPayload(),
         },
         rtcPeerId
       );
@@ -378,6 +493,7 @@ export class OnlineSession {
       const peer = this.peers.get(logicalId);
       if (!peer) return;
       peer.rtcLinks.delete(strat.id);
+      if (peer.bestStratId === strat.id) peer.bestStratId = null;
       // Only drop this player if they have NO remaining transport links (neither BroadcastChannel nor another WebRTC strategy!)
       if (peer.via !== 'bc' && peer.rtcLinks.size === 0) {
         this._removePeer(logicalId);
@@ -393,6 +509,7 @@ export class OnlineSession {
     }
     this._sessionNonce++;
     this._clearRetryTimers();
+    this._stopBgTicker();
 
     if (this.bc) {
       try { this.bc.close(); } catch {}
@@ -427,11 +544,16 @@ export class OnlineSession {
     this.active = false;
     this.role = 'solo';
     this.hostId = null;
+    this.hostPriority = 0;
+    this.pingMs = null;
+    this._lastSnapSeq = 0;
+    this._needFullSnap = false;
     this._guestSpawnedOnce = false;
     this._guestJoinedSentTo = null;
     this.engine._remoteLeaderboard = null;
     this.engine._remoteLeader = null;
     this.engine.remoteHumanCount = 1;
+    this.engine.resetGuestPrediction();
     if (!silent) this._notifyStatus();
   }
 
@@ -446,42 +568,68 @@ export class OnlineSession {
     }
   }
 
-  _sendTo(targetPeerId, type, data) {
+  _sendTo(targetPeerId, type, data, fast = false) {
     const peer = this.peers.get(targetPeerId);
     const pkt = { from: this.selfId, to: targetPeerId, t: type, d: data };
+
+    // Prefer <2ms BroadcastChannel if peer is on same browser
     if (peer?.via === 'bc' && this.bc) {
       try { this.bc.postMessage(pkt); } catch {}
       return;
     }
+
+    // Single-best-link WebRTC routing (never spam duplicate snapshots across all 3 relays!)
     if (peer?.rtcLinks && peer.rtcLinks.size > 0) {
+      if (peer.bestStratId && peer.rtcLinks.has(peer.bestStratId)) {
+        const bestTr = this.rtcTransports.find((tr) => tr.id === peer.bestStratId);
+        if (bestTr) {
+          const rtcPeerId = peer.rtcLinks.get(bestTr.id);
+          if (fast) bestTr.sendFast(pkt, rtcPeerId);
+          else bestTr.send(pkt, rtcPeerId);
+          return;
+        }
+      }
       for (let i = 0; i < this.rtcTransports.length; i++) {
         const tr = this.rtcTransports[i];
         const rtcPeerId = peer.rtcLinks.get(tr.id);
         if (rtcPeerId) {
-          tr.send(pkt, rtcPeerId);
+          peer.bestStratId = tr.id;
+          if (fast) tr.sendFast(pkt, rtcPeerId);
+          else tr.send(pkt, rtcPeerId);
           return;
         }
       }
     }
+
     // Fallback broadcast if peer link map isn't populated yet
     if (this.bc) {
       try { this.bc.postMessage(pkt); } catch {}
     }
     for (let i = 0; i < this.rtcTransports.length; i++) {
-      this.rtcTransports[i].send(pkt, null);
+      if (fast) this.rtcTransports[i].sendFast(pkt, null);
+      else this.rtcTransports[i].send(pkt, null);
     }
   }
 
   // ==================== PEER & HOST ELECTION ====================
-  _touchPeer(peerId, via, stratId, rtcPeerId, nick = null, modeId = null) {
+  _touchPeer(peerId, via, stratId, rtcPeerId, data = null) {
     const existing = this.peers.get(peerId);
     const now = performance.now();
+    const nick = data?.nick || null;
+    const modeId = data?.modeId || null;
+    const hasHidden = data && data.h !== undefined;
+    const hasPrio = data && typeof data.hp === 'number';
     if (existing) {
       existing.lastSeen = now;
       if (via === 'bc') existing.via = 'bc'; // Prefer instant local BroadcastChannel if same browser
-      if (stratId && rtcPeerId) existing.rtcLinks.set(stratId, rtcPeerId);
+      if (stratId && rtcPeerId) {
+        existing.rtcLinks.set(stratId, rtcPeerId);
+        if (!existing.bestStratId) existing.bestStratId = stratId;
+      }
       if (nick) existing.nick = nick;
       if (modeId && GAME_MODES[modeId]) existing.modeId = modeId;
+      if (hasHidden) existing.hidden = !!data.h;
+      if (hasPrio) existing.hostPriority = data.hp;
       return false;
     }
     const rtcLinks = new Map();
@@ -490,10 +638,17 @@ export class OnlineSession {
       id: peerId,
       via,
       rtcLinks,
+      bestStratId: stratId || null,
       lastSeen: now,
       nick: nick || 'Player',
       modeId: (modeId && GAME_MODES[modeId]) ? modeId : null,
       joined: false,
+      hidden: hasHidden ? !!data.h : false,
+      hostPriority: hasPrio ? data.hp : 0,
+      lastInputSeq: 0,
+      snapSeq: 0,
+      forceFull: true,
+      staticSentVer: -1,
     });
     return true;
   }
@@ -523,11 +678,21 @@ export class OnlineSession {
     }
   }
 
+  _compareHostRank(idA, prioA, idB, prioB) {
+    if (prioA !== prioB) return prioA - prioB;
+    return idA < idB ? -1 : idA > idB ? 1 : 0;
+  }
+
   _recomputeHost() {
     if (!this.active) return;
     let bestId = this.selfId;
-    for (const id of this.peers.keys()) {
-      if (id < bestId) bestId = id;
+    let bestPrio = this.hostPriority;
+    for (const [id, peer] of this.peers.entries()) {
+      const p = peer.hostPriority || 0;
+      if (this._compareHostRank(id, p, bestId, bestPrio) < 0) {
+        bestId = id;
+        bestPrio = p;
+      }
     }
 
     const prevRole = this.role;
@@ -536,8 +701,9 @@ export class OnlineSession {
 
     if (bestId === this.selfId) {
       this.role = 'host';
+      this.pingMs = null;
       if (prevRole === 'guest') {
-        // Host left — seamlessly promote this client to authoritative Arena Host!
+        // Host left or yielded — seamlessly promote this client to authoritative Arena Host!
         const prevLv = this.engine.player?.level || this.startLevel || 1;
         const prevClass = this.engine.player?.classId || 'tank';
         this.engine.initArena(this.modeId, false);
@@ -547,10 +713,13 @@ export class OnlineSession {
         }
         this._guestSpawnedOnce = false;
         this._guestJoinedSentTo = null;
-        if (this.onToast) this.onToast('Previous host left — you are now the Arena Host!', 'is-online');
+        this._lastSnapSeq = 0;
+        this._needFullSnap = false;
+        if (this.onToast) this.onToast('You are now the Arena Host!', 'is-online');
       }
     } else {
       this.role = 'guest';
+      this._stopBgTicker();
       const hostPeer = this.peers.get(bestId);
       if (hostPeer?.modeId) {
         this._syncGuestModeFromHost(hostPeer.modeId);
@@ -560,11 +729,38 @@ export class OnlineSession {
         this._guestSpawnedOnce = false;
         this._guestJoinedSentTo = bestId;
         this._lastInputSig = '';
+        this._lastSnapSeq = 0;
+        this._needFullSnap = true;
+        this.pingMs = null;
+        this.engine.resetGuestPrediction();
         this._sendTo(bestId, 'join', {
           nick: this.nick,
           startLevel: this.startLevel,
-        });
+        }, false);
+        this._sendTo(bestId, 'ping', { t: performance.now() }, false);
       }
+    }
+  }
+
+  _sendHostSyncToPeer(peerId, peer, forceFull = false) {
+    if (!peer) return;
+    // 1. Send static arena geometry ONCE (or whenever arena resets) on reliable channel
+    if (peer.staticSentVer !== this.engine._staticVer) {
+      peer.staticSentVer = this.engine._staticVer;
+      this._sendTo(peerId, 'static', this.engine.exportStaticArena(), false);
+    }
+    // 2. Send compact delta (or keyframe) snapshot on fast unordered channel
+    const snap = this.engine.exportSnapshotForPeer(peerId, {
+      ack: peer.lastInputSeq || 0,
+      snapSeq: ++peer.snapSeq,
+      forceFull: forceFull || peer.forceFull,
+    });
+    peer.forceFull = false;
+    this._sendTo(peerId, 'snap', snap, true);
+    // 3. Send metadata (leaderboard/killFeed/event) on reliable channel ONLY if changed
+    if (forceFull) {
+      const meta = this.engine.exportMetaIfChanged(peerId, true);
+      if (meta) this._sendTo(peerId, 'meta', meta, false);
     }
   }
 
@@ -577,15 +773,16 @@ export class OnlineSession {
       return;
     }
 
-    const isNew = this._touchPeer(fromId, via, stratId, rtcPeerId, data?.nick || null, data?.modeId || null);
+    const prevPrio = this.peers.get(fromId)?.hostPriority;
+    const isNew = this._touchPeer(fromId, via, stratId, rtcPeerId, type === 'hello' ? data : null);
+    const peer = this.peers.get(fromId);
 
-    // If a brand-new peer or a peer with an earlier host ID appears on ANY packet (hello or hb), sync immediately!
-    if (isNew || (this.hostId && fromId < this.hostId)) {
-      this._sendTo(fromId, 'hello', {
-        id: this.selfId,
-        nick: this.nick,
-        modeId: this.modeId,
-      });
+    // Re-elect Host if a new peer joins, someone yields priority, or an earlier host appears
+    const prioChanged = type === 'hello' && prevPrio !== undefined && peer && peer.hostPriority !== prevPrio;
+    if (isNew || prioChanged || (this.hostId && peer && this._compareHostRank(fromId, peer.hostPriority || 0, this.hostId, this.hostId === this.selfId ? this.hostPriority : (this.peers.get(this.hostId)?.hostPriority || 0)) < 0)) {
+      if (isNew) {
+        this._sendTo(fromId, 'hello', this._helloPayload(), false);
+      }
       this._recomputeHost();
       this._notifyStatus();
     }
@@ -601,28 +798,48 @@ export class OnlineSession {
       return;
     }
 
+    // RTT ping/pong (low-overhead live latency telemetry!)
+    if (type === 'ping') {
+      this._sendTo(fromId, 'pong', { t: data?.t || 0 }, false);
+      return;
+    }
+    if (type === 'pong') {
+      if (this.role === 'guest' && fromId === this.hostId && typeof data?.t === 'number') {
+        const rtt = Math.max(1, Math.min(999, performance.now() - data.t));
+        this.pingMs = this.pingMs === null ? rtt : (this.pingMs * 0.72 + rtt * 0.28);
+        this._notifyStatus();
+      }
+      return;
+    }
+
     // ---- HOST-ONLY HANDLERS ----
     if (this.role === 'host') {
       if (type === 'join') {
         const nick = data?.nick || 'Player';
         const lv = Math.max(1, Math.min(MAX_LEVEL, data?.startLevel || 1));
-        const peer = this.peers.get(fromId);
-        const alreadyJoined = !!(peer && peer.joined);
         if (peer) {
           peer.nick = nick;
           peer.joined = true;
+          peer.lastInputSeq = 0;
+          peer.forceFull = true;
+          peer.staticSentVer = -1;
         }
         this.engine.spawnRemotePlayer(fromId, nick, lv);
-        if (!alreadyJoined && this.onToast) {
-          this.onToast(`${nick} joined the arena!`, 'is-online');
-        }
-        // Push an immediate snapshot so Guest sees themselves with minimal latency
-        this._sendTo(fromId, 'snap', this.engine.exportSnapshotForPeer(fromId));
+        // Push static map + full initial keyframe + meta immediately so Guest spawns crisply
+        this._sendHostSyncToPeer(fromId, peer, true);
         this._notifyStatus();
         return;
       }
 
       if (type === 'input') {
+        // Drop stale/out-of-order inputs arriving over unordered fast channel
+        if (peer && Number.isFinite(data?.s)) {
+          if (data.s <= peer.lastInputSeq) return;
+          peer.lastInputSeq = data.s;
+        }
+        if (peer && data?.nf) {
+          peer.forceFull = true;
+        }
         const tk = this.engine.getRemotePlayerTank(fromId);
         if (!tk || !tk.alive) return;
         tk.input.mx = Math.max(-1, Math.min(1, Number(data?.mx) || 0));
@@ -644,14 +861,37 @@ export class OnlineSession {
 
     // ---- GUEST-ONLY HANDLERS ----
     if (this.role === 'guest' && fromId === this.hostId) {
+      if (type === 'static') {
+        if (data?.m) this._syncGuestModeFromHost(data.m);
+        this.engine.applyRemoteStatic(data);
+        return;
+      }
+
+      if (type === 'meta') {
+        this.engine.applyRemoteMeta(data, this.engine.player?.id || null);
+        return;
+      }
+
       if (type === 'snap') {
+        // Drop out-of-order / duplicate snapshots cleanly!
+        if (Number.isFinite(data?.s)) {
+          if (data.s <= this._lastSnapSeq) return;
+          // If a delta packet was dropped in transit, request an immediate keyframe on the very next input!
+          if (this._lastSnapSeq > 0 && data.s > this._lastSnapSeq + 1 && !data.pf) {
+            this._needFullSnap = true;
+          }
+          this._lastSnapSeq = data.s;
+          if (data.pf) this._needFullSnap = false;
+        }
         if (data?.m) this._syncGuestModeFromHost(data.m);
         const hadPlayer = !!(this.engine.player && this.engine.player.alive);
-        this.engine.applyRemoteSnapshot(data);
+        const missingMeta = this.engine.applyRemoteSnapshot(data);
+        if (missingMeta) this._needFullSnap = true;
         if (!this._guestSpawnedOnce && this.engine.player && this.engine.player.alive) {
           this._guestSpawnedOnce = true;
           this.engine.camera.x = this.engine.player.x;
           this.engine.camera.y = this.engine.player.y;
+          this._sendTo(this.hostId, 'ping', { t: performance.now() }, false);
           if (!hadPlayer && this.onToast) {
             const modeLabel = GAME_MODES[this.modeId]?.label || this.modeId.toUpperCase();
             this.onToast(`Connected online (${this.getPlayerCount()}P · ${modeLabel})!`, 'is-online');
@@ -665,6 +905,7 @@ export class OnlineSession {
         if (this.engine.player) this.engine.player.alive = false;
         this.engine.lastDeathLevel = data?.level || 1;
         this._guestSpawnedOnce = false;
+        this.engine.resetGuestPrediction();
         if (this.onGuestDeath) this.onGuestDeath(data);
         return;
       }
@@ -673,11 +914,16 @@ export class OnlineSession {
 
   _handleHostAction(fromId, act) {
     if (!act || !act.kind) return;
+    const peer = this.peers.get(fromId);
     if (act.kind === 'respawn') {
-      const nick = act.nick || this.peers.get(fromId)?.nick || 'Player';
+      const nick = act.nick || peer?.nick || 'Player';
       const lv = Math.max(1, Math.min(MAX_LEVEL, act.startLevel || 1));
+      if (peer) {
+        peer.lastInputSeq = 0;
+        peer.forceFull = true;
+      }
       this.engine.spawnRemotePlayer(fromId, nick, lv);
-      this._sendTo(fromId, 'snap', this.engine.exportSnapshotForPeer(fromId));
+      this._sendHostSyncToPeer(fromId, peer, true);
       return;
     }
 
@@ -729,14 +975,19 @@ export class OnlineSession {
       const needed = Math.max(0, (LEVEL_XP[targetLv] || 0) - tk.xp);
       if (needed > 0) this.engine.grantXp(tk, needed);
     }
-    // Immediate snapshot reply so Guest UI updates crisply
-    this._sendTo(fromId, 'snap', this.engine.exportSnapshotForPeer(fromId));
+    // Immediate delta snapshot reply so Guest UI updates crisply
+    this._sendHostSyncToPeer(fromId, peer, false);
   }
 
   // ==================== GUEST ACTION RPC HELPERS ====================
   sendAction(kind, payload = {}) {
     if (!this.isGuest() || !this.hostId) return false;
-    this._sendTo(this.hostId, 'act', { kind, ...payload });
+    if (kind === 'respawn') {
+      this.engine.resetGuestPrediction();
+      this._lastSnapSeq = 0;
+      this._needFullSnap = true;
+    }
+    this._sendTo(this.hostId, 'act', { kind, ...payload }, false);
     return true;
   }
 
@@ -744,15 +995,11 @@ export class OnlineSession {
   tick(dt) {
     if (!this.active) return;
 
-    // 1. Periodic hello heartbeat & stale peer cleanup (always carries id + nick + modeId so lost handshakes self-heal!)
+    // 1. Periodic hello heartbeat & stale peer cleanup
     this._hbAccum += dt;
     if (this._hbAccum >= 1.8) {
       this._hbAccum = 0;
-      this._broadcast('hello', {
-        id: this.selfId,
-        nick: this.nick,
-        modeId: this.modeId,
-      });
+      this._broadcast('hello', this._helloPayload());
       const now = performance.now();
       for (const [peerId, peer] of [...this.peers.entries()]) {
         if (now - peer.lastSeen > 7500) {
@@ -764,26 +1011,43 @@ export class OnlineSession {
         this._sendTo(this.hostId, 'join', {
           nick: this.nick,
           startLevel: this.startLevel,
-        });
+        }, false);
       }
     }
 
-    // 2. Host: push 20Hz tailored viewport-culled snapshots to every joined Guest
+    // 2. Host: push adaptive 30Hz (20–30Hz) compact delta snapshots + low-frequency reliable metadata
     if (this.role === 'host') {
+      const snapInterval = 1 / this.getSnapshotRateHz();
       this._snapAccum += dt;
-      if (this._snapAccum >= 0.05) {
+      if (this._snapAccum >= snapInterval) {
         this._snapAccum = 0;
         for (const [peerId, peer] of this.peers.entries()) {
           if (!peer.joined && !this.engine.getRemotePlayerTank(peerId)) continue;
-          const snap = this.engine.exportSnapshotForPeer(peerId);
-          this._sendTo(peerId, 'snap', snap);
+          this._sendHostSyncToPeer(peerId, peer, false);
+        }
+      }
+
+      // Check leaderboard / kill feed / arena event changes at ~3Hz (sends 0 bytes when unchanged!)
+      this._metaAccum += dt;
+      if (this._metaAccum >= 0.34) {
+        this._metaAccum = 0;
+        for (const [peerId, peer] of this.peers.entries()) {
+          if (!peer.joined && !this.engine.getRemotePlayerTank(peerId)) continue;
+          const meta = this.engine.exportMetaIfChanged(peerId, false);
+          if (meta) this._sendTo(peerId, 'meta', meta, false);
         }
       }
       return;
     }
 
-    // 3. Guest: stream inputs at 20Hz (and immediately whenever fire/repel/keys flip!)
+    // 3. Guest: periodic RTT ping (1.5s) + 30Hz input streaming (instant on button/WASD flip!)
     if (this.role === 'guest' && this.hostId) {
+      this._pingAccum += dt;
+      if (this._pingAccum >= 1.5) {
+        this._pingAccum = 0;
+        this._sendTo(this.hostId, 'ping', { t: performance.now() }, false);
+      }
+
       const p = this.engine.player;
       if (!p || !p.alive) return;
       const mx = p.input?.mx || 0;
@@ -796,10 +1060,15 @@ export class OnlineSession {
       const as = !!this.engine.autoSpin;
       const sig = `${mx.toFixed(2)},${my.toFixed(2)},${f ? 1 : 0},${r ? 1 : 0},${af ? 1 : 0},${as ? 1 : 0}`;
       this._inputAccum += dt;
-      if (sig !== this._lastInputSig || this._inputAccum >= 0.05) {
+      if (sig !== this._lastInputSig || this._inputAccum >= 0.033 || this._needFullSnap) {
         this._lastInputSig = sig;
         this._inputAccum = 0;
-        this._sendTo(this.hostId, 'input', { mx, my, ax, ay, f, r, af, as });
+        const pkt = { s: this.engine._predSeq, mx, my, ax, ay, f: f ? 1 : 0, r: r ? 1 : 0, af: af ? 1 : 0, as: as ? 1 : 0 };
+        if (this._needFullSnap) {
+          pkt.nf = 1;
+          this._needFullSnap = false;
+        }
+        this._sendTo(this.hostId, 'input', pkt, true);
       }
     }
   }
