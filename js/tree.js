@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=25';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=25';
-import { renderTankPreview } from './renderer.js?v=25';
-import { tooltip } from './tooltip.js?v=25';
+import { SPECIAL_STAT_DEFS } from './config.js?v=26';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=26';
+import { renderTankPreview } from './renderer.js?v=26';
+import { tooltip } from './tooltip.js?v=26';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -38,7 +38,7 @@ const BRANCH_COLORS = {
 const BRANCH_LABELS = {
   twin: 'TWIN BRANCH',
   sniper: 'SNIPER, DRONE & JAVELIN',
-  machine_gun: 'MACHINE GUN & DESTROYER',
+  machine_gun: 'MACHINE GUN, DESTROYER & BLOATED',
   flank_guard: 'FLANK & TRI-ANGLE',
   artificer: 'ARTIFICER (LIEP)',
   stratagier: 'STRATAGIER & TRAPS (LIEP)',

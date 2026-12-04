@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=25';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=25';
-import { renderTankPreview } from './renderer.js?v=25';
-import { sfx } from './audio.js?v=25';
-import { ClassTreeView } from './tree.js?v=25';
-import { tooltip } from './tooltip.js?v=25';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=25';
+} from './config.js?v=26';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=26';
+import { renderTankPreview } from './renderer.js?v=26';
+import { sfx } from './audio.js?v=26';
+import { ClassTreeView } from './tree.js?v=26';
+import { tooltip } from './tooltip.js?v=26';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=26';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -87,6 +87,9 @@ export class GameUI {
       statBars: document.getElementById('statBars'),
 
       hudPlayerName: document.getElementById('hudPlayerName'),
+      bloatHudWrap: document.getElementById('bloatHudWrap'),
+      bloatFill: document.getElementById('bloatFill'),
+      bloatText: document.getElementById('bloatText'),
       scoreFill: document.getElementById('scoreFill'),
       scoreText: document.getElementById('scoreText'),
       levelFill: document.getElementById('levelFill'),
@@ -914,10 +917,35 @@ export class GameUI {
     }
   }
 
+  updateBloatHud() {
+    const wrap = this.el.bloatHudWrap;
+    if (!wrap) return;
+    const p = this.engine.player;
+    const def = p && p.alive ? TANKS[p.classId] : null;
+    if (!def?.bloated) {
+      if (!wrap.hidden) wrap.hidden = true;
+      return;
+    }
+    if (wrap.hidden) wrap.hidden = false;
+    const ratio = Math.max(0, Math.min(1, p.bloatCharge || 0));
+    const pct = Math.round(ratio * 100);
+    const col = def.bloated.color || '#38bdf8';
+    this.el.bloatFill.style.setProperty('--bloat-col', col);
+    this.el.bloatFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+    wrap.classList.toggle('is-full', ratio >= 0.98);
+    wrap.classList.toggle('is-empty', ratio <= 0.01);
+    this.el.bloatText.textContent = ratio >= 0.98
+      ? 'PRESSURE FULL — SHOOT TO BURST!'
+      : ratio <= 0.01
+      ? 'Empty (Slow Fire) — Pause to Fill'
+      : `Pressure: ${pct}%`;
+  }
+
   // ==================== SCOREBOARD & BOTTOM BARS ====================
   updateHud() {
     const p = this.engine.player;
     this.syncQuickChips();
+    this.updateBloatHud();
 
     if (p && p.alive) {
       const def = TANKS[p.classId] || TANKS.tank;

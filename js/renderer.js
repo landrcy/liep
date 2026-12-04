@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=25';
-import { TANKS } from './tanks.js?v=25';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=26';
+import { TANKS } from './tanks.js?v=26';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -363,7 +363,7 @@ function draw4DTesseract(ctx, poly, baseColor) {
   }
 }
 
-export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strokeColor, lineWidth = 2.8) {
+export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strokeColor, lineWidth = 2.8, bloatCharge = 0.55) {
   const len = barrel.length * radius;
   const wid = barrel.width * radius;
   const hw = wid * 0.5;
@@ -630,6 +630,43 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+  } else if (barrel.shape === 'bloat') {
+    // Bulbous pressurized bladder-flask nozzle: swells clearly past the hull radius + glowing pressure gauge band!
+    const bc = Math.max(0, Math.min(1, bloatCharge ?? 0.55));
+    const visStart = Math.min(len * 0.54, radius * 0.92);
+    const bulgeX = visStart + (len - visStart) * 0.44;
+    const neckX = visStart + (len - visStart) * 0.78;
+    const belly = hw * (1.20 + bc * 0.18);
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.72);
+    ctx.lineTo(visStart, -hw * 0.76);
+    ctx.quadraticCurveTo(bulgeX, -belly, neckX, -hw * 0.78);
+    ctx.lineTo(len, -hw * 1.06);
+    ctx.lineTo(len, hw * 1.06);
+    ctx.lineTo(neckX, hw * 0.78);
+    ctx.quadraticCurveTo(bulgeX, belly, visStart, hw * 0.76);
+    ctx.lineTo(0, hw * 0.72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing pressure-gauge chamber band clearly visible on the exposed bulging belly
+    const acc = barrel.accent || '#38bdf8';
+    const bandW = Math.max(radius * 0.16, (len - visStart) * 0.28);
+    const bandX = bulgeX - bandW * 0.52;
+    const bandH = belly * 1.38;
+    ctx.fillStyle = bc >= 0.92 ? lightenHex(acc, 0.35) : acc;
+    ctx.beginPath();
+    ctx.roundRect(bandX, -bandH * 0.5, bandW, bandH, Math.max(2, hw * 0.24));
+    ctx.fill();
+    ctx.stroke();
+
+    // Reinforced neck collar ring just before the flared nozzle lip
+    ctx.fillStyle = darkenHex(barrelColor, 0.20);
+    ctx.beginPath();
+    ctx.rect(neckX - Math.max(2, (len - visStart) * 0.08), -hw * 0.88, Math.max(3, (len - visStart) * 0.13), wid * 0.88);
+    ctx.fill();
+    ctx.stroke();
   } else {
     // Classic Diep.io crisp rectangle barrel
     ctx.beginPath();
@@ -656,6 +693,7 @@ export function drawTankVector(ctx, opts) {
     turretAngles = null,
     stomach = null,
     stomachCap = 12,
+    bloatCharge = def?.bloated ? 0.55 : 0,
     alpha = 1,
     hitFlash = 0,
     lineWidth = 3,
@@ -1005,6 +1043,41 @@ export function drawTankVector(ctx, opts) {
     drawStarPoly(ctx, 0, 0, 16, radius * 1.15, radius * 0.96, -spinAngle * 0.45);
     ctx.fill();
     ctx.restore();
+  } else if (def.body === 'bloated_sac') {
+    // Plump 10-lobe pressurized bladder cushion ring behind the body
+    ctx.save();
+    const bc = Math.max(0, Math.min(1, bloatCharge || 0));
+    const outerR = radius * (1.13 + bc * 0.05);
+    const innerR = radius * 1.01;
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath();
+    const lobes = 10;
+    for (let i = 0; i < lobes * 2; i++) {
+      const a = spinAngle * 0.25 + (i * Math.PI) / lobes;
+      const r = i % 2 === 0 ? outerR : innerR;
+      const px = Math.cos(a) * r;
+      const py = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'bloated_core') {
+    // Heavy 8-sided bolted containment armor frame behind pressurized siege hulls
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.17, 8, spinAngle * 0.30);
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'neptunus_hull') {
+    // Regal 12-point oceanic pressure crown behind Tier 7 Neptunus!
+    ctx.save();
+    const bc = Math.max(0, Math.min(1, bloatCharge || 0));
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, 12, radius * (1.19 + bc * 0.04), radius * 1.01, spinAngle * 0.35);
+    ctx.fill();
+    ctx.restore();
   }
 
   // 2. Barrels (oriented to tank aim angle)
@@ -1012,7 +1085,7 @@ export function drawTankVector(ctx, opts) {
   ctx.rotate(angle);
   for (let i = 0; i < def.barrels.length; i++) {
     const rec = recoilArr ? (recoilArr[i] || 0) * radius * 0.26 : 0;
-    drawBarrel(ctx, def.barrels[i], radius, rec, barrelColor, strokeColor, lineWidth);
+    drawBarrel(ctx, def.barrels[i], radius, rec, barrelColor, strokeColor, lineWidth, bloatCharge);
   }
   ctx.restore();
 
@@ -1065,6 +1138,34 @@ export function drawTankVector(ctx, opts) {
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.restore();
+  } else if (def.body === 'neptunus_hull') {
+    // Regal 12-faceted crystalline oceanic hull + charge-reactive glowing Trident Core!
+    const bc = Math.max(0, Math.min(1, bloatCharge || 0));
+    const acc = def.bloated?.color || '#38bdf8';
+    drawRegularPoly(ctx, 0, 0, radius * 1.03, 12, angle);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * (0.44 + bc * 0.14), 0, Math.PI * 2);
+    ctx.fillStyle = darkenHex(fillCol, 0.16);
+    ctx.strokeStyle = bc >= 0.92 ? '#e0f2fe' : acc;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * (0.18 + bc * 0.16), 0, Math.PI * 2);
+    ctx.fillStyle = bc >= 0.92 ? '#e0f2fe' : acc;
+    ctx.fill();
+
+    // Subtle gleaming oceanic bubble highlight
+    ctx.beginPath();
+    ctx.arc(-radius * 0.10, -radius * 0.10, radius * 0.09, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.fill();
+    ctx.restore();
   } else if (def.body === 'octagon' || def.body === 'behemoth_oct') {
     drawRegularPoly(ctx, 0, 0, radius * 1.05, 8, angle);
     ctx.fill();
@@ -1089,6 +1190,51 @@ export function drawTankVector(ctx, opts) {
       ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);
       ctx.fill();
       ctx.stroke();
+    } else if (def.body === 'bloated_sac') {
+      // Expanding pressurized inner liquid sac ring that visually fills with bloatCharge!
+      const bc = Math.max(0, Math.min(1, bloatCharge || 0));
+      const acc = def.bloated?.color || '#38bdf8';
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * (0.30 + bc * 0.28), 0, Math.PI * 2);
+      ctx.fillStyle = bc >= 0.92 ? lightenHex(acc, 0.30) : acc;
+      ctx.globalAlpha *= (0.42 + bc * 0.45);
+      ctx.fill();
+      ctx.strokeStyle = bodyStroke;
+      ctx.lineWidth = Math.max(1.6, lineWidth * 0.65);
+      ctx.stroke();
+      ctx.restore();
+    } else if (def.body === 'bloated_core') {
+      // Armored pressure chamber core with glowing expanding inner valve!
+      const bc = Math.max(0, Math.min(1, bloatCharge || 0));
+      const acc = def.bloated?.color || '#38bdf8';
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.52, 0, Math.PI * 2);
+      ctx.fillStyle = darkenHex(fillCol, 0.20);
+      ctx.strokeStyle = bodyStroke;
+      ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * (0.18 + bc * 0.20), 0, Math.PI * 2);
+      ctx.fillStyle = bc >= 0.92 ? lightenHex(acc, 0.35) : acc;
+      ctx.fill();
+      ctx.restore();
+    } else if (def.bloated) {
+      // Subtle clean pressurized core gauge dot on circular Bloated hulls (Bloated, Geyser, Burst Pod, Rupture, Monsoon, Deluge)
+      const bc = Math.max(0, Math.min(1, bloatCharge || 0));
+      if (bc > 0.04) {
+        const acc = def.bloated.color || '#38bdf8';
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * (0.16 + bc * 0.26), 0, Math.PI * 2);
+        ctx.fillStyle = bc >= 0.92 ? lightenHex(acc, 0.35) : acc;
+        ctx.globalAlpha *= (0.28 + bc * 0.45);
+        ctx.fill();
+        ctx.restore();
+      }
     }
   }
 
@@ -2713,12 +2859,14 @@ export class ArenaRenderer {
           }
         }
       } else {
+        const bloatRatio = def.bloated ? Math.max(0, Math.min(1, tank.bloatCharge || 0)) : 0;
+        const visualRadius = def.bloated ? tank.radius * (1 + bloatRatio * (def.bloated.maxSwell ?? 0.14)) : tank.radius;
         if (visAlpha >= 0.03) {
           drawTankVector(ctx, {
             def,
             x: tank.x,
             y: tank.y,
-            radius: tank.radius,
+            radius: visualRadius,
             angle: tank.angle,
             spinAngle: tank.spinAngle,
             color: bodyColor,
@@ -2726,10 +2874,24 @@ export class ArenaRenderer {
             strokeColor: theme.stroke,
             recoilArr: tank.barrelRecoil,
             turretAngles: tank.turretAngles,
+            bloatCharge: bloatRatio,
             alpha: visAlpha,
             hitFlash: tank.hitFlash,
-            lineWidth: tank.radius > 42 ? 4 : 3,
+            lineWidth: visualRadius > 42 ? 4 : 3,
           });
+        }
+
+        // Full-pressure pulsing halo ring when Bloated bar reaches 100%!
+        if (def.bloated && bloatRatio >= 0.96 && visAlpha >= 0.08) {
+          ctx.save();
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 9.0 + tank.id);
+          ctx.globalAlpha = visAlpha * (0.42 + pulse * 0.36);
+          ctx.strokeStyle = lightenHex(def.bloated.color || '#38bdf8', 0.25);
+          ctx.lineWidth = 2.6 + pulse * 1.2;
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, visualRadius + 5.5 + pulse * 2.2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
 
         // Mimic Fake Collectible XP Cannon ("Food Mode"): appears right above cloaked Mimic while standing still, vanishes when moving!
@@ -2872,9 +3034,17 @@ export class ArenaRenderer {
             this.drawSegmentedHealthBar(ctx, tank.x, tank.y + labelOffsetR + 12, barW, tank.smolUnits);
           }
         } else {
+          const bloatRatio = def.bloated ? Math.max(0, Math.min(1, tank.bloatCharge || 0)) : 0;
+          const barAnchorR = def.bloated ? tank.radius * (1 + bloatRatio * (def.bloated.maxSwell ?? 0.14)) : tank.radius;
           const showHp = tank.hp < tank.maxHp || tank.isBoss;
           if (showHp) {
-            this.drawHealthBar(ctx, tank.x, tank.y + tank.radius + 11, Math.max(38, tank.radius * 1.9), tank.hp / tank.maxHp);
+            this.drawHealthBar(ctx, tank.x, tank.y + barAnchorR + 11, Math.max(38, tank.radius * 1.9), tank.hp / tank.maxHp);
+          }
+          // Pressurized Bloat / Charge Bar right beneath Bloated tanks (fills when idle, drains on burst!)
+          if (def.bloated) {
+            const bw = Math.max(46, tank.radius * 2.15);
+            const by = tank.y + barAnchorR + (showHp ? 21 : 11);
+            this.drawBloatBar(ctx, tank.x, by, bw, bloatRatio, def.bloated.color || '#38bdf8', nowSec);
           }
           // Clean Multi-Colored Stomach Storage Bar below Scavenger (first eatSlots items actively digesting, extras queued!)
           if (def.scavenger && tank.stomach && tank.stomach.length > 0) {
@@ -2963,6 +3133,41 @@ export class ArenaRenderer {
       ctx.beginPath();
       ctx.roundRect(x, y, width * r, h, 3);
       ctx.fill();
+    }
+  }
+
+  // Dedicated Pressurized Bloat Bar (fills smoothly while idle, drains during cluster spurts, shows spurt-zone notches!)
+  drawBloatBar(ctx, cx, y, width, ratio, accent = '#38bdf8', nowSec = 0) {
+    const r = Math.max(0, Math.min(1, ratio));
+    const h = 6.5;
+    const x = cx - width * 0.5;
+    const isFull = r >= 0.98;
+    const pulse = isFull ? (0.5 + 0.5 * Math.sin(nowSec * 10)) : 0;
+
+    ctx.fillStyle = '#2d333f';
+    ctx.beginPath();
+    ctx.roundRect(x - 1.5, y - 1.5, width + 3, h + 3, 4);
+    ctx.fill();
+
+    if (r > 0.005) {
+      ctx.fillStyle = isFull ? lightenHex(accent, 0.25 + pulse * 0.20) : accent;
+      ctx.beginPath();
+      ctx.roundRect(x, y, Math.max(3, width * r), h, 3);
+      ctx.fill();
+    }
+
+    // Crisp spurt-pressure zone tick marks at 25%, 50%, 75%
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    for (let k = 1; k <= 3; k++) {
+      ctx.fillRect(x + width * (k * 0.25) - 0.5, y, 1, h);
+    }
+
+    if (isFull) {
+      ctx.strokeStyle = `rgba(224, 242, 254, ${(0.55 + pulse * 0.40).toFixed(2)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(x - 1.5, y - 1.5, width + 3, h + 3, 4);
+      ctx.stroke();
     }
   }
 

@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=25';
-import { getSpecialStatCost } from './config.js?v=25';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=26';
+import { getSpecialStatCost } from './config.js?v=26';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -198,6 +198,19 @@ const PATH_ARCHETYPES = [
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'knockback', 'reload', 'moveSpd', 'maxHp', 'regen'],
     steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'hellfire_rocketeer', 'minigun', 'vulcan_sprayer'], ['titan_annihilator', 'cataclysm_cruiser', 'tempest_rotary'], ['world_breaker', 'armageddon', 'meteor_king', 'gatling_titan', 'hurricane']],
+  },
+  {
+    name: 'Bloated Surge',
+    mindsets: ['aggressive', 'farmer', 'greedy'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
+    steps: [
+      ['machine_gun'],
+      ['bloated'],
+      ['geyser', 'burst_pod', 'swollen', 'rupture'],
+      ['monsoon', 'hydro_cannon', 'abscess', 'eruption', 'deluge'],
+      ['tsunami', 'leviathan_sac', 'tempest_bloat', 'caldera'],
+      ['neptunus', 'maelstrom_surge', 'cataclysm_burst'],
+    ],
   },
   {
     name: 'Jet Fighter',
@@ -633,6 +646,10 @@ export function updateBotAI(tank, engine, dt) {
         tank.input.aimX = locked.x;
         tank.input.aimY = locked.y;
       }
+    }
+    if (def.bloated && ai.bloatUnleashing && (tank.bloatCharge || 0) <= 0.03) {
+      ai.bloatUnleashing = false;
+      tank.input.fire = false;
     }
     return;
   }
@@ -1556,6 +1573,29 @@ export function updateBotAI(tank, engine, dt) {
         const push = ((pad - d) / pad) * 3.2;
         moveX += (dx / d) * push;
         moveY += (dy / d) * push;
+      }
+    }
+  }
+
+  // 7. Smart Bloated Charge-and-Burst Fire Control: hold fire to fill the Pressure Bar, then unleash rapid cluster spurts!
+  if (def.bloated) {
+    const bc = tank.bloatCharge || 0;
+    const enemyClose = bestEnemy && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) < 180;
+    const emergency = tank.hp < tank.maxHp * 0.28 && enemyClose;
+    const readyThreshold = sk.id === 'god' || sk.id === 'expert' ? 0.90
+      : sk.id === 'high' ? 0.80
+      : sk.id === 'medium' ? 0.68
+      : 0.55;
+    if (ai.bloatUnleashing) {
+      if (!fire || bc <= 0.03) {
+        ai.bloatUnleashing = false;
+        fire = false;
+      }
+    } else if (fire) {
+      if (bc >= readyThreshold || (enemyClose && bc >= 0.34) || emergency) {
+        ai.bloatUnleashing = true;
+      } else {
+        fire = false;
       }
     }
   }

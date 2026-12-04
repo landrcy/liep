@@ -1,13 +1,13 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=25';
-import { TANKS } from './tanks.js?v=25';
-import { GameEngine } from './engine.js?v=25';
-import { ArenaRenderer } from './renderer.js?v=25';
-import { GameUI } from './ui.js?v=25';
-import { AdminPanel } from './admin.js?v=25';
-import { sfx } from './audio.js?v=25';
-import { OnlineSession } from './net.js?v=25';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=26';
+import { TANKS } from './tanks.js?v=26';
+import { GameEngine } from './engine.js?v=26';
+import { ArenaRenderer } from './renderer.js?v=26';
+import { GameUI } from './ui.js?v=26';
+import { AdminPanel } from './admin.js?v=26';
+import { sfx } from './audio.js?v=26';
+import { OnlineSession } from './net.js?v=26';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -295,6 +295,7 @@ function frame(nowMs) {
   }
 
   renderer.render(engine, nowSec);
+  ui.updateBloatHud();
 
   // Smooth rotating miniature vector icons in upgrade cards (throttled to ~24fps to save 2D canvas draw calls!)
   if (nowMs - lastPreviewTime >= 42) {

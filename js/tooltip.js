@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=25';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=25';
-import { renderTankPreview } from './renderer.js?v=25';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=26';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=26';
+import { renderTankPreview } from './renderer.js?v=26';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -358,6 +358,16 @@ class LiepTooltip {
         const multNote = mult >= 4 ? ' · Legion ×4!' : mult >= 3 ? ' · Micro ×3!' : mult > 1 ? ' · Swarm ×2!' : '';
         liveDetail = `Mini-Tank Squad: ${aliveCount} / ${maxUnits} units (${fracLabel} HP, Dmg, Pen & KB${multNote})`;
       }
+    } else if (spDef.key === 'bloatReservoir') {
+      const def = TANKS[player?.classId] || null;
+      const cfg = def?.bloated;
+      if (cfg) {
+        const pct = Math.round(Math.max(0, Math.min(1, player.bloatCharge || 0)) * 100);
+        const reloadHelp = 1 + (player.stats?.reload || 0) * 0.055;
+        const chargeSec = ((cfg.chargeTime || 2.3) / (reloadHelp * (1 + val * 0.14))).toFixed(2);
+        const drainSec = ((cfg.drainTime || 1.75) * (1 + val * 0.16)).toFixed(2);
+        liveDetail = `Pressure: ${pct}% · Fill ${chargeSec}s · Burst Drain ${drainSec}s (+${Math.round(val * 16)}% capacity)`;
+      }
     } else if (spDef.key === 'splitterCount') {
       const tankDef = TANKS[player?.classId] || null;
       const baseSplit = tankDef?.barrels?.find((br) => br.splitBase)?.splitBase || 2;
@@ -434,6 +444,9 @@ class LiepTooltip {
       const sc = def.smolStatScale || (1 / 3);
       const fracLabel = sc <= 0.105 ? '1/10' : sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
       traits.push({ label: `${baseUnitCount}× Mini-Tanks (${fracLabel} Stats · Ventures Out · [V] Anchor)`, cls: 'is-cyan' });
+    }
+    if (def.bloated) {
+      traits.push({ label: 'Pressure Bar · Cluster Spurts (Slow Empty)', cls: 'is-cyan' });
     }
     if (def.scavenger) traits.push({ label: 'Vacuum & Rear Typed Shots', cls: 'is-cyan' });
     if (def.smasher || def.cap12) traits.push({ label: '12/12 Stat Cap', cls: 'is-gold' });

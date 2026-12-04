@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=25';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=25';
-import { initBotBrain, updateBotAI } from './ai.js?v=25';
-import { sfx } from './audio.js?v=25';
+} from './config.js?v=26';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=26';
+import { initBotBrain, updateBotAI } from './ai.js?v=26';
+import { sfx } from './audio.js?v=26';
 
 let NEXT_ID = 1;
 
@@ -521,6 +521,9 @@ export class GameEngine {
       stomachCap: 12,
       vacuumActive: false,
       vacuumRange: 108,
+      bloatCharge: 0,
+      bloatRefillDelay: 0,
+      bloatSpurtPhase: 0,
       hp: 95,
       maxHp: 95,
       bodyDmg: 14,
@@ -561,6 +564,7 @@ export class GameEngine {
   }
 
   applyTankDef(tank, def, refillHp = false) {
+    const prevDef = TANKS[tank.classId] || null;
     tank.classId = def.id;
     const initBase = 0.56 * Math.pow(0.915, tank.stats?.reload || 0);
     tank.barrelTimers = def.barrels.map((br) => (br.delay || 0) * Math.max(0.045, initBase * br.reload));
@@ -570,6 +574,15 @@ export class GameEngine {
     tank.turretAngles = (def.turrets || []).map((t) => tank.angle + t.offsetAngle);
     tank.turretTimers = (def.turrets || []).map((_, i) => i * 0.12);
     if (!def.mimicCannon) tank.mimicAlpha = 0;
+    if (def.bloated) {
+      tank.bloatCharge = prevDef?.bloated ? clamp(tank.bloatCharge || 0, 0, 1) : 0;
+      tank.bloatRefillDelay = 0;
+      tank.bloatSpurtPhase = 0;
+    } else {
+      tank.bloatCharge = 0;
+      tank.bloatRefillDelay = 0;
+      tank.bloatSpurtPhase = 0;
+    }
 
     // Swap class-specific Special Stat & refund exact cost per pip if path changed!
     const nextSpecial = def.specialStat || null;
@@ -1487,7 +1500,7 @@ export class GameEngine {
   }
 
   // ==================== WEAPON FIRING & SPECIAL MECHANICS ====================
-  fireBarrel(tank, barrel, barrelIdx, subDt = 0) {
+  fireBarrel(tank, barrel, barrelIdx, subDt = 0, bloatShot = null) {
     if (barrel.decorative) return;
     const def = TANKS[tank.classId] || TANKS.tank;
     const isMe = tank === this.player;
@@ -1517,10 +1530,17 @@ export class GameEngine {
     const spThrust = this.getSpecialLevel(tank, 'thrusterBoost');
     const spSplit = this.getSpecialLevel(tank, 'splitterCount');
 
+    const spurtCount = (bloatShot && !isDroneType && barrel.proj !== 'plasmaBeam')
+      ? Math.max(1, bloatShot.spurtCount || 1)
+      : 1;
+    const bCharge = bloatShot ? clamp(bloatShot.charge || 0, 0, 1) : 0;
+    const bCfg = bloatShot ? (bloatShot.cfg || {}) : null;
+
     const effSpread = barrel.spread * Math.pow(0.76, spSpread);
-    const angle = tank.angle + barrel.angle + (Math.random() - 0.5) * effSpread;
-    const cosA = Math.cos(tank.angle + barrel.angle);
-    const sinA = Math.sin(tank.angle + barrel.angle);
+    const baseAimAngle = tank.angle + barrel.angle;
+    const angle = baseAimAngle + (Math.random() - 0.5) * effSpread;
+    const cosA = Math.cos(baseAimAngle);
+    const sinA = Math.sin(baseAimAngle);
     const perpX = -sinA;
     const perpY = cosA;
 
@@ -1536,7 +1556,8 @@ export class GameEngine {
       const isRearJet = Math.abs(wrapAngle(barrel.angle)) > Math.PI * 0.55;
       const thrustMult = isRearJet ? (1 + spThrust * 0.20) : 1;
       const railRecoil = (spRail > 0 && barrel.proj === 'railSlug') ? (1 + spRail * 0.12) : 1;
-      const kick = (barrel.recoil * 58 * recoilScale * thrustMult * railRecoil) / Math.max(0.7, tank.radius / 22);
+      const spurtRecoil = spurtCount > 1 ? (1 + Math.min(0.65, (spurtCount - 1) * 0.16)) : 1;
+      const kick = (barrel.recoil * 58 * recoilScale * thrustMult * railRecoil * spurtRecoil) / Math.max(0.7, tank.radius / 22);
       tank.vx -= Math.cos(angle) * kick;
       tank.vy -= Math.sin(angle) * kick;
     }
@@ -1587,7 +1608,7 @@ export class GameEngine {
       * (barrel.proj === 'railSlug' ? 1.45 : barrel.proj === 'vortexOrb' ? 0.25 : 1.0);
 
     if (isMe) {
-      sfx.playShot(barrel.size >= 1.6 ? 'heavy' : barrel.proj, 0.065);
+      sfx.playShot((barrel.size >= 1.6 || spurtCount >= 4) ? 'heavy' : barrel.proj, 0.065);
     }
 
     // Continuous Plasma Beam raycast weapon (Prism, Helios, Refractor, Hyperion, Solaris)
@@ -1623,53 +1644,94 @@ export class GameEngine {
     const projLife = lifeMap[barrel.proj] || 2.3;
     const actualKind = barrel.proj === 'mineShell' ? 'springMine' : barrel.proj;
 
-    const proj = {
-      id: NEXT_ID++,
-      kind: actualKind,
-      ownerId: tank.id,
-      ownerName: tank.name,
-      ownerClass: tank.classId,
-      team: tank.team,
-      color: barrel.proj === 'necroDrone' ? COLORS.necroSquare : tank.color,
-      accent: barrel.accent || null,
-      x: mx,
-      y: my,
-      vx: Math.cos(angle) * bSpd,
-      vy: Math.sin(angle) * bSpd,
-      angle,
-      radius: bSize,
-      hp: penHp,
-      maxHp: penHp,
-      dmg,
-      kbPower,
-      life: projLife,
-      maxLife: projLife,
-      alpha: 1,
-      clusterCount: (barrel.clusterCount || 6) + spCluster,
-      clusterBonus: 1 + spCluster * 0.09,
-      splitDelay: barrel.splitDelay || 2.0,
-      splitCount: (barrel.splitBase || 2) + spSplit,
-      bouncesLeft: barrel.proj === 'ricochetShell' ? 3 : 0,
-      dropCaltropOnBounce: barrel.proj === 'ricochetShell' && (tank.classId === 'prism_maze' || tank.classId === 'labyrinthine'),
-      isStasis: barrel.proj === 'stasisGateShell',
-      decoyShape: barrel.proj === 'decoyMine' ? (Math.random() < 0.45 ? 'pentagon' : 'square') : null,
-      mineArmed: false,
-      chainCount: (barrel.chainCount || 2) + Math.floor((spElectric + 1) / 2),
-      chainRange: baseRange + spElectric * 48,
-      vortexPull: (barrel.vortexPull || 1.0) * (1 + spVortex * 0.26),
-      vortexRadiusMult: 1 + spVortex * 0.15,
-      bladeBonus: spBlade,
-      railBonus: spRail,
-      subFireTimer: 0.25,
-      hitCooldowns: barrel.proj === 'railSlug' || barrel.proj === 'boomerang' || barrel.proj === 'vortexOrb' ? new Map() : null,
-      returnPhase: false,
-      age: 0,
-    };
-    if (subDt > 0 && !isDroneType) {
-      proj.x += proj.vx * subDt;
-      proj.y += proj.vy * subDt;
+    // Gentle per-pellet balancing for multi-pellet Bloated cluster spurts (huge burst DPS while pressurized, slow weak trickle when empty!)
+    const bloatPelletDmgScale = spurtCount > 1 ? Math.max(0.68, Math.pow(0.90, spurtCount - 1)) : 1.0;
+    const bloatChargePower = bCfg
+      ? (bCfg.chargeScaleSize ? (0.88 + bCharge * 0.32) : (0.94 + bCharge * 0.12))
+      : 1.0;
+
+    for (let k = 0; k < spurtCount; k++) {
+      let shotAngle = angle;
+      let shotSpd = bSpd;
+      let shotSize = bSize;
+      let sx = mx;
+      let sy = my;
+
+      if (bCfg) {
+        // Organic Gaussian-like cluster spread + staggered speeds & droplet sizes so spurts burst out like pressurized liquid globs!
+        const spreadBoost = 1 + bCharge * ((bCfg.spreadBoost || 1.5) - 1);
+        const gauss = spurtCount > 1 ? (Math.random() + Math.random() - 1) : (Math.random() - 0.5);
+        shotAngle = baseAimAngle + gauss * effSpread * spreadBoost;
+
+        const surgeSpd = 0.90 + bCharge * 0.20;
+        const spdJitter = spurtCount > 1
+          ? (1 + (Math.random() - 0.5) * 2 * (bCfg.speedVar || 0.22) * (0.45 + 0.55 * bCharge))
+          : 1.0;
+        shotSpd = bSpd * surgeSpd * spdJitter;
+
+        const chargeSizeMult = bCfg.chargeScaleSize ? (0.82 + bCharge * 0.54) : (0.92 + bCharge * 0.14);
+        const sizeJitter = spurtCount > 1
+          ? (1 + (Math.random() - 0.5) * 2 * (bCfg.sizeVar || 0.18) * (0.40 + 0.60 * bCharge))
+          : 1.0;
+        shotSize = Math.max(4.5, bSize * chargeSizeMult * sizeJitter);
+
+        if (spurtCount > 1) {
+          // Stagger pellets slightly along & across the muzzle throat so each cluster burst is immediately readable!
+          const staggerBack = (k / spurtCount) * tank.radius * 0.34 + Math.random() * tank.radius * 0.10;
+          const lat = (Math.random() - 0.5) * tank.radius * Math.min(0.48, (barrel.width || 0.84) * 0.34);
+          sx = mx - cosA * staggerBack + perpX * lat;
+          sy = my - sinA * staggerBack + perpY * lat;
+        }
+      }
+
+      const proj = {
+        id: NEXT_ID++,
+        kind: actualKind,
+        ownerId: tank.id,
+        ownerName: tank.name,
+        ownerClass: tank.classId,
+        team: tank.team,
+        color: barrel.proj === 'necroDrone' ? COLORS.necroSquare : tank.color,
+        accent: barrel.accent || null,
+        x: sx,
+        y: sy,
+        vx: Math.cos(shotAngle) * shotSpd,
+        vy: Math.sin(shotAngle) * shotSpd,
+        angle: shotAngle,
+        radius: shotSize,
+        hp: penHp * bloatPelletDmgScale * bloatChargePower,
+        maxHp: penHp * bloatPelletDmgScale * bloatChargePower,
+        dmg: dmg * bloatPelletDmgScale * bloatChargePower,
+        kbPower: kbPower * (spurtCount > 1 ? 0.72 : 1.0),
+        life: projLife,
+        maxLife: projLife,
+        alpha: 1,
+        clusterCount: (barrel.clusterCount || 6) + spCluster,
+        clusterBonus: 1 + spCluster * 0.09,
+        splitDelay: barrel.splitDelay || 2.0,
+        splitCount: (barrel.splitBase || 2) + spSplit,
+        bouncesLeft: barrel.proj === 'ricochetShell' ? 3 : 0,
+        dropCaltropOnBounce: barrel.proj === 'ricochetShell' && (tank.classId === 'prism_maze' || tank.classId === 'labyrinthine'),
+        isStasis: barrel.proj === 'stasisGateShell',
+        decoyShape: barrel.proj === 'decoyMine' ? (Math.random() < 0.45 ? 'pentagon' : 'square') : null,
+        mineArmed: false,
+        chainCount: (barrel.chainCount || 2) + Math.floor((spElectric + 1) / 2),
+        chainRange: baseRange + spElectric * 48,
+        vortexPull: (barrel.vortexPull || 1.0) * (1 + spVortex * 0.26),
+        vortexRadiusMult: 1 + spVortex * 0.15,
+        bladeBonus: spBlade,
+        railBonus: spRail,
+        subFireTimer: 0.25,
+        hitCooldowns: barrel.proj === 'railSlug' || barrel.proj === 'boomerang' || barrel.proj === 'vortexOrb' ? new Map() : null,
+        returnPhase: false,
+        age: 0,
+      };
+      if (subDt > 0 && !isDroneType) {
+        proj.x += proj.vx * subDt;
+        proj.y += proj.vy * subDt;
+      }
+      this.projectiles.push(proj);
     }
-    this.projectiles.push(proj);
   }
 
   firePlasmaBeam(tank, sx, sy, angle, dmg, penHp, barrel, width, kbPower = 1) {
@@ -4352,7 +4414,8 @@ export class GameEngine {
       const spThrust = this.getSpecialLevel(tank, 'thrusterBoost');
       const spSniper = this.getSpecialLevel(tank, 'sniperZoom');
       const spSwarmWeight = this.getSpecialLevel(tank, 'necroCap') + this.getSpecialLevel(tank, 'droneCap');
-      const specialSpdMult = (1 + spThrust * 0.05) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight);
+      const spBloatWeight = this.getSpecialLevel(tank, 'bloatReservoir');
+      const specialSpdMult = (1 + spThrust * 0.05) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight);
       const lvSlow = Math.max(0.76, 1 - (tank.level - 1) * 0.0020);
       if (tank.slowTimer > 0) {
         tank.slowTimer = Math.max(0, tank.slowTimer - dt);
@@ -4539,8 +4602,52 @@ export class GameEngine {
         if (!def.smolBossCore) continue;
       }
 
+      // Bloated Pressure Bar: fills while NOT shooting, drains while shooting in rapid cluster spurts that slow down as ammo runs out, firing slowly when empty!
+      let bloatPeriodMult = 1;
+      let bloatShotCharge = 0;
+      const bCfg = def.bloated || null;
+      const spBloat = bCfg ? this.getSpecialLevel(tank, 'bloatReservoir') : 0;
+      if (bCfg) {
+        const reloadHelp = 1 + (tank.stats.reload || 0) * 0.055;
+        const infBoost = (isMe && this.admin.infReload) ? 3.2 : 1;
+        const chargeRate = (1 / (bCfg.chargeTime || 2.30)) * reloadHelp * (1 + spBloat * 0.14) * infBoost;
+        const drainRate = (1 / (bCfg.drainTime || 1.75)) / (1 + spBloat * 0.16);
+        const emptyMult = (bCfg.emptyMult || 2.05) * (1 + spBloat * 0.04);
+        const burstMult = bCfg.burstMult || 0.34;
+        const prevCharge = clamp(tank.bloatCharge || 0, 0, 1);
+
+        if (!wantsFire) {
+          if ((tank.bloatRefillDelay || 0) > 0) {
+            tank.bloatRefillDelay = Math.max(0, tank.bloatRefillDelay - dt);
+          } else {
+            tank.bloatCharge = Math.min(1, prevCharge + dt * chargeRate);
+            if (prevCharge < 0.995 && tank.bloatCharge >= 0.995) {
+              this.spawnRingFx(tank.x, tank.y, tank.radius * 0.72, tank.radius * 1.92, bCfg.color || '#38bdf8');
+            }
+          }
+          tank.bloatSpurtPhase = 0;
+        } else {
+          tank.bloatRefillDelay = 0.16;
+          bloatShotCharge = prevCharge;
+          if (prevCharge > 0.001) {
+            tank.bloatSpurtPhase = (tank.bloatSpurtPhase || 0) + dt * (10 + prevCharge * 11);
+            tank.bloatCharge = Math.max(0, prevCharge - dt * drainRate);
+          } else {
+            tank.bloatCharge = 0;
+          }
+        }
+
+        const effC = wantsFire ? bloatShotCharge : (tank.bloatCharge || 0);
+        if (effC <= 0.002) {
+          bloatPeriodMult = emptyMult;
+        } else {
+          const curve = Math.pow(effC, 0.70);
+          bloatPeriodMult = emptyMult - (emptyMult - burstMult) * curve;
+        }
+      }
+
       // Keep multi-barrel phase spacing (e.g. Streamliner 0.0 / 0.2 / 0.4 / 0.6 / 0.8) rock-solid even when Reload changes!
-      if (tank.lastBarrelPeriod > 0 && Math.abs(basePeriod - tank.lastBarrelPeriod) > 0.0005) {
+      if (!bCfg && tank.lastBarrelPeriod > 0 && Math.abs(basePeriod - tank.lastBarrelPeriod) > 0.0005) {
         const scale = basePeriod / tank.lastBarrelPeriod;
         for (let i = 0; i < def.barrels.length; i++) {
           if (tank.barrelTimers[i] > 0) tank.barrelTimers[i] *= scale;
@@ -4558,9 +4665,20 @@ export class GameEngine {
       const startedFiring = wantsFire && !tank.wasFiring;
       tank.wasFiring = wantsFire;
 
+      // Bloated fresh click with stored pressure: unleash the opening cluster spurt right away & apply honest tap-fire drain floor!
+      if (bCfg && startedFiring && bloatShotCharge >= 0.12) {
+        tank.bloatCharge = Math.max(0, tank.bloatCharge - 0.035 / (1 + spBloat * 0.16));
+        for (let i = 0; i < def.barrels.length; i++) {
+          const br0 = def.barrels[i];
+          if (br0.decorative || ALL_DRONE_KINDS.has(br0.proj)) continue;
+          const p0 = Math.max(0.045, basePeriod * bloatPeriodMult * br0.reload);
+          tank.barrelTimers[i] = Math.min(tank.barrelTimers[i], (br0.delay || 0) * Math.min(0.14, p0 * 0.45));
+        }
+      }
+
       // If starting to fire while some staggered barrels are still cooling down, anchor ready barrels to the same modulo phase
       let startPhase = 0;
-      if (startedFiring) {
+      if (startedFiring && !bCfg) {
         for (let i = 0; i < def.barrels.length; i++) {
           const br0 = def.barrels[i];
           if (br0.decorative || ALL_DRONE_KINDS.has(br0.proj)) continue;
@@ -4576,17 +4694,38 @@ export class GameEngine {
         const br = def.barrels[i];
         tank.barrelRecoil[i] = Math.max(0, (tank.barrelRecoil[i] || 0) - dt * 6.5);
         if (br.decorative) continue;
-        const period = Math.max(0.045, basePeriod * br.reload);
+        const period = Math.max(0.045, basePeriod * bloatPeriodMult * br.reload);
         const autoSpawnDrone = ALL_DRONE_KINDS.has(br.proj);
-        if (startedFiring && !autoSpawnDrone && tank.barrelTimers[i] <= 0) {
+        if (startedFiring && !autoSpawnDrone && !bCfg && tank.barrelTimers[i] <= 0) {
           tank.barrelTimers[i] = ((br.delay || 0) * period + startPhase) % period;
         }
         tank.barrelTimers[i] -= dt;
         if ((wantsFire || autoSpawnDrone) && tank.barrelTimers[i] <= 0) {
           // Carry sub-frame remainder & interpolate bullet spawn so staggered stream barrels never drift or clump!
           const rem = Math.max(-period * 0.45, tank.barrelTimers[i]);
-          this.fireBarrel(tank, br, i, Math.min(dt, Math.max(0, -rem)));
-          tank.barrelTimers[i] = period + rem;
+          let bloatShot = null;
+          if (bCfg) {
+            const maxSp = br.spurtCap != null ? br.spurtCap : (bCfg.spurtMax || 4);
+            let spurtCount = 1;
+            if (bloatShotCharge > 0.02 && maxSp > 1) {
+              const bonus = maxSp >= 3 ? spBloat * 0.38 : spBloat * 0.22;
+              const raw = 1 + (maxSp - 1 + bonus) * Math.pow(bloatShotCharge, 0.65);
+              const flutter = 0.28 * Math.sin((tank.bloatSpurtPhase || 0) + i * 1.4);
+              spurtCount = Math.max(1, Math.min(maxSp + 2, Math.round(raw + flutter)));
+              if (startedFiring && bloatShotCharge >= 0.72 && maxSp >= 2) {
+                spurtCount = Math.min(maxSp + 2, spurtCount + 1);
+              }
+            }
+            bloatShot = { charge: bloatShotCharge, spurtCount, cfg: bCfg };
+          }
+          this.fireBarrel(tank, br, i, Math.min(dt, Math.max(0, -rem)), bloatShot);
+          if (bCfg && bloatShotCharge > 0.04) {
+            // Rhythmic pressurized spurt cadence that progressively widens & slows down as the bar empties!
+            const rhythm = 0.84 + 0.32 * (0.5 + 0.5 * Math.sin((tank.bloatSpurtPhase || 0) * 1.35 + i * 0.9));
+            tank.barrelTimers[i] = Math.max(0.045, period * rhythm) + rem * 0.5;
+          } else {
+            tank.barrelTimers[i] = period + rem;
+          }
         } else if (!wantsFire && !autoSpawnDrone && tank.barrelTimers[i] < 0) {
           tank.barrelTimers[i] = 0;
         }
@@ -6081,6 +6220,7 @@ export class GameEngine {
           : null,
         smc: t.stomachCap || 12,
         ec: TANKS[t.classId]?.scavenger ? this.getScavengerEatSlots(t) : 0,
+        bl: TANKS[t.classId]?.bloated ? r2(t.bloatCharge || 0) : 0,
         sl: t.slowTimer > 0 ? 1 : 0,
         sav: t.smolAnchorVisible !== false ? 1 : 0,
         su: t.smolUnits && t.smolUnits.length
@@ -6141,7 +6281,7 @@ export class GameEngine {
         level: me.level, xp: Math.round(me.xp), score: Math.round(me.score), kills: me.kills,
         skillPoints: me.skillPoints, spentPoints: me.spentPoints, ignoredTier: me.ignoredTier,
         specialKey: me.specialKey, specialLevel: me.specialLevel,
-        stats: { ...me.stats }, stomachCap: me.stomachCap,
+        stats: { ...me.stats }, stomachCap: me.stomachCap, bloatCharge: r2(me.bloatCharge || 0),
       } : null,
       tanks: tanksOut,
       polys: polysOut,
@@ -6232,6 +6372,7 @@ export class GameEngine {
       tk.stomach = st.sm ? st.sm.map((e) => ({ color: e[0], size: e[1], maxSize: e[2] })) : [];
       tk.stomachCap = st.smc || 12;
       tk.eatSlots = st.ec || 3;
+      tk.bloatCharge = st.bl || 0;
       tk.slowTimer = st.sl ? 0.5 : 0;
       if (!isMe || tk.smolAnchorVisible === undefined) tk.smolAnchorVisible = st.sav !== 0;
       tk.smolUnits = st.su
@@ -6251,6 +6392,7 @@ export class GameEngine {
         tk.specialLevel = snap.me.specialLevel;
         tk.stats = snap.me.stats;
         tk.stomachCap = snap.me.stomachCap;
+        tk.bloatCharge = snap.me.bloatCharge ?? tk.bloatCharge ?? 0;
         myTank = tk;
       }
       nextTanks.push(tk);

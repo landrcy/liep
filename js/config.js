@@ -220,6 +220,13 @@ export const SPECIAL_STAT_DEFS = {
     desc: 'Adds +1 mini-tank to your Smol squad (+2 on Swarm/Giga Mothership up to 16, +3 on Micro up to 24, or +4 on Smol Legion up to 32! Costs 4 pts/pip, max +5).',
     debuff: null,
   },
+  bloatReservoir: {
+    key: 'bloatReservoir', label: 'Pressure Tank', color: '#22d3ee',
+    maxLevel: 5,
+    cost: 2,
+    desc: 'Expands Bloat pressure capacity (longer burst drain), speeds up charge refill while idle, and packs extra bullets into full-pressure cluster spurts!',
+    debuff: '−4% empty-bar fire rate & −2% movement speed per pip',
+  },
 };
 
 export const GAME_MODES = {
