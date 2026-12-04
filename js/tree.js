@@ -3,11 +3,11 @@
 // + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
 // Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=36';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=36';
-import { getTankPreviewDataURL } from './renderer.js?v=36';
-import { tooltip } from './tooltip.js?v=36';
-import { progression } from './progression.js?v=36';
+import { SPECIAL_STAT_DEFS } from './config.js?v=37';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=37';
+import { getTankPreviewDataURL } from './renderer.js?v=37';
+import { tooltip } from './tooltip.js?v=37';
+import { progression } from './progression.js?v=37';
 
 export const BRANCH_TABS = [
   { id: 'all',          label: 'Full Tree',             color: '#ffffff' },
@@ -583,15 +583,15 @@ export class ClassTreeView {
       scavenger: 'scavenger', gulper: 'scavenger', recycler: 'scavenger', siphon: 'scavenger', combustor: 'scavenger', harvester: 'scavenger',
       brawler: 'brawler', smasher: 'brawler', charger: 'brawler', vanguard: 'brawler', rocket_ram: 'brawler', aegis_ram: 'brawler',
       smol: 'smol',
-      megaship_twin: 'twin', megaship_twin_flak: 'twin',
-      megaship_sniper: 'sniper', megaship_sniper_hive: 'sniper',
-      megaship_mg: 'machine_gun', megaship_mg_deluge: 'machine_gun',
-      megaship_flank: 'flank_guard', megaship_flank_comet: 'flank_guard',
-      megaship_artificer: 'artificer', megaship_artificer_void: 'artificer',
-      megaship_stratagier: 'stratagier', megaship_stratagier_web: 'stratagier',
-      megaship_scavenger: 'scavenger', megaship_scavenger_reactor: 'scavenger',
-      megaship_melee: 'brawler', megaship_melee_eclipse: 'brawler',
-      smol_final_boss: 'smol', smol_final_eclipse: 'smol',
+      megaship_twin: 'twin', megaship_twin_flak: 'twin', megaship_twin_barrage: 'twin', megaship_twin_shotgun: 'twin', megaship_twin_armada: 'twin',
+      megaship_sniper: 'sniper', megaship_sniper_hive: 'sniper', megaship_sniper_rail: 'sniper', megaship_sniper_necro: 'sniper', megaship_sniper_fortress: 'sniper',
+      megaship_mg: 'machine_gun', megaship_mg_deluge: 'machine_gun', megaship_mg_vulcan: 'machine_gun', megaship_mg_annihilator: 'machine_gun', megaship_mg_rocketry: 'machine_gun',
+      megaship_flank: 'flank_guard', megaship_flank_comet: 'flank_guard', megaship_flank_booster: 'flank_guard', megaship_flank_octo: 'flank_guard',
+      megaship_artificer: 'artificer', megaship_artificer_void: 'artificer', megaship_artificer_tesla: 'artificer', megaship_artificer_prism: 'artificer', megaship_artificer_gravity: 'artificer',
+      megaship_stratagier: 'stratagier', megaship_stratagier_web: 'stratagier', megaship_stratagier_splitter: 'stratagier', megaship_stratagier_minefield: 'stratagier',
+      megaship_scavenger: 'scavenger', megaship_scavenger_reactor: 'scavenger', megaship_scavenger_maw: 'scavenger', megaship_scavenger_carrier: 'scavenger',
+      megaship_melee: 'brawler', megaship_melee_eclipse: 'brawler', megaship_melee_spike: 'brawler', megaship_melee_aegis: 'brawler',
+      smol_final_boss: 'smol', smol_final_eclipse: 'smol', smol_final_gunfleet: 'smol', smol_final_ironwing: 'smol',
       zeus: 'artificer', arc_monarch: 'artificer', storm_archon: 'artificer',
     }));
 

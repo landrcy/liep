@@ -299,6 +299,19 @@ export const GAME_MODES = {
     xpMult: 2.5,
     bossInterval: 99999,
   },
+  giant: {
+    id: 'giant',
+    label: 'Giant',
+    desc: 'Colossal 3× mega-arena with 64 bots, 4 Purple Sanctuary zones, and a glowing Green Radioactive Core packed with new Radioactive Parts!',
+    arenaW: 21600,
+    arenaH: 21600,
+    botCount: 64,
+    maxPolygons: 920,
+    teams: 0,
+    maze: false,
+    giant: true,
+    bossInterval: 95,
+  },
   sandbox: {
     id: 'sandbox',
     label: 'Sandbox',
@@ -360,6 +373,12 @@ export const POLYGON_DEFS = {
   green_pentagon: { sides: 5, radius: 34, hp: 1700, bodyDmg: 16, xp: 8800,  color: COLORS.shinyGreen,    spin: 0.55, shiny: true },
   crasher:        { sides: 3, radius: 13, hp: 36,   bodyDmg: 11, xp: 15,    color: COLORS.crasher,       spin: 0, isCrasher: true },
   big_crasher:    { sides: 3, radius: 18, hp: 85,   bodyDmg: 14, xp: 34,    color: COLORS.crasher,       spin: 0, isCrasher: true },
+  // Radioactive Middle Parts (exclusive to Giant map's glowing Green Radioactive Core!)
+  rad_cell:       { sides: 6, radius: 26, hp: 420,  bodyDmg: 17, xp: 480,   color: '#4ade80', spin: 0.52, radioactive: true, radKind: 'cell',    label: 'Radioactive Cell' },
+  rad_crystal:    { sides: 4, radius: 36, hp: 980,  bodyDmg: 21, xp: 1250,  color: '#22c55e', spin: 0.42, radioactive: true, radKind: 'crystal', label: 'Radioactive Crystal' },
+  rad_isotope:    { sides: 8, radius: 52, hp: 2400, bodyDmg: 24, xp: 3400,  color: '#84cc16', spin: 0.30, radioactive: true, radKind: 'isotope', label: 'Radioactive Isotope' },
+  rad_core:       { sides: 10, radius: 88, hp: 7200, bodyDmg: 30, xp: 14500, color: '#39ff14', spin: 0.18, radioactive: true, radKind: 'core',   label: 'Alpha Reactor Core' },
+  rad_drone:      { sides: 3, radius: 16, hp: 165,  bodyDmg: 16, xp: 120,   color: '#43ff64', spin: 0, isCrasher: true, radioactive: true, radKind: 'drone', label: 'Mutant Rad-Crasher' },
   // Super-rare bigger, darker 3D shapes spawning in the center Pentagon Nest!
   cube3d:         { sides: 4, radius: 58, hp: 2500, bodyDmg: 22, xp: 4200,  color: '#b89624', spin: 0.42, dim: 3, mesh: 'cube',      label: '3D Square' },
   tetra3d:        { sides: 3, radius: 64, hp: 3400, bodyDmg: 24, xp: 6400,  color: '#a83236', spin: 0.48, dim: 3, mesh: 'pyramid',   label: '3D Triangle' },

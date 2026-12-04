@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=36';
-import { TANKS } from './tanks.js?v=36';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=37';
+import { TANKS } from './tanks.js?v=37';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -2742,12 +2742,61 @@ export class ArenaRenderer {
     ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, engine.arenaW, engine.arenaH);
 
-    // Subtle Pentagon Nest central tint
-    const nestR = Math.min(engine.arenaW, engine.arenaH) * 0.12;
-    ctx.fillStyle = theme.nestTint;
-    ctx.beginPath();
-    ctx.arc(engine.arenaW * 0.5, engine.arenaH * 0.5, nestR, 0, Math.PI * 2);
-    ctx.fill();
+    // Subtle Pentagon Nest (or Giant Map's 4 Purple Sanctuaries + Green Radioactive Core!)
+    if (engine.mode?.giant && engine.purpleZones && engine.purpleZones.length) {
+      for (let i = 0; i < engine.purpleZones.length; i++) {
+        const pz = engine.purpleZones[i];
+        if (pz.x + pz.r < minX || pz.x - pz.r > maxX || pz.y + pz.r < minY || pz.y - pz.r > maxY) continue;
+        ctx.save();
+        ctx.fillStyle = this.themeName === 'dark' ? 'rgba(147, 51, 234, 0.16)' : 'rgba(139, 92, 246, 0.15)';
+        ctx.beginPath();
+        ctx.arc(pz.x, pz.y, pz.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.36)';
+        ctx.lineWidth = 6;
+        ctx.setLineDash([36, 22]);
+        ctx.beginPath();
+        ctx.arc(pz.x, pz.y, pz.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      if (engine.radioactiveZone) {
+        const rz = engine.radioactiveZone;
+        if (rz.x + rz.r >= minX && rz.x - rz.r <= maxX && rz.y + rz.r >= minY && rz.y - rz.r <= maxY) {
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 2.2);
+          ctx.save();
+          ctx.fillStyle = this.themeName === 'dark' ? 'rgba(34, 197, 94, 0.17)' : 'rgba(57, 255, 20, 0.14)';
+          ctx.beginPath();
+          ctx.arc(rz.x, rz.y, rz.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = this.themeName === 'dark' ? 'rgba(74, 222, 128, 0.12)' : 'rgba(34, 197, 94, 0.11)';
+          ctx.beginPath();
+          ctx.arc(rz.x, rz.y, rz.r * 0.52, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = `rgba(34, 197, 94, ${(0.38 + pulse * 0.18).toFixed(2)})`;
+          ctx.lineWidth = 7;
+          ctx.setLineDash([42, 22]);
+          ctx.beginPath();
+          ctx.arc(rz.x, rz.y, rz.r, nowSec * 0.05, nowSec * 0.05 + Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(132, 204, 22, 0.32)';
+          ctx.lineWidth = 4;
+          ctx.setLineDash([24, 18]);
+          ctx.beginPath();
+          ctx.arc(rz.x, rz.y, rz.r * 0.52, -nowSec * 0.08, -nowSec * 0.08 + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      }
+    } else {
+      const nestR = Math.min(engine.arenaW, engine.arenaH) * 0.12;
+      ctx.fillStyle = theme.nestTint;
+      ctx.beginPath();
+      ctx.arc(engine.arenaW * 0.5, engine.arenaH * 0.5, nestR, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Team safe bases (2TDM / 4TDM)
     for (const base of engine.teamBases) {
@@ -3059,6 +3108,136 @@ export class ArenaRenderer {
         draw4DTesseract(ctx, poly, poly.color);
       } else if (poly.dim === 3) {
         draw3DPolygon(ctx, poly, poly.color);
+      } else if (poly.radioactive) {
+        const drawR = pAlpha < 0.999 ? poly.radius * (0.84 + 0.16 * pAlpha) : poly.radius;
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 4.5 + poly.id);
+        const strokeCol = darkenHex(fill, 0.36);
+
+        // Soft glowing radioactive aura halo
+        ctx.save();
+        ctx.globalAlpha = pAlpha * (0.20 + pulse * 0.14);
+        ctx.fillStyle = '#39ff14';
+        ctx.beginPath();
+        ctx.arc(poly.x, poly.y, drawR * (1.26 + pulse * 0.08), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(poly.x, poly.y);
+        ctx.rotate(poly.angle);
+        ctx.fillStyle = fill;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = poly.radius > 60 ? 4.4 : 3.0;
+
+        if (poly.radKind === 'crystal') {
+          // Sharp elongated 4-point Radioactive Crystal diamond + bright inner facet
+          ctx.beginPath();
+          ctx.moveTo(drawR * 1.28, 0);
+          ctx.lineTo(0, drawR * 0.72);
+          ctx.lineTo(-drawR * 1.28, 0);
+          ctx.lineTo(0, -drawR * 0.72);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#bbf7d0';
+          ctx.beginPath();
+          ctx.moveTo(drawR * 0.62, 0);
+          ctx.lineTo(0, drawR * 0.30);
+          ctx.lineTo(-drawR * 0.62, 0);
+          ctx.lineTo(0, -drawR * 0.30);
+          ctx.closePath();
+          ctx.fill();
+        } else if (poly.radKind === 'isotope') {
+          // 8-sided glowing Isotope + rotating electron ring with 3 orbiting pips
+          drawRegularPoly(ctx, 0, 0, drawR, 8, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#14532d';
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#bef264';
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 0.20, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(190, 242, 100, 0.72)';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 1.26, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let k = 0; k < 3; k++) {
+            const ea = nowSec * 2.4 + (k / 3) * Math.PI * 2;
+            ctx.fillStyle = '#d9f99d';
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(Math.cos(ea) * drawR * 1.26, Math.sin(ea) * drawR * 1.26, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (poly.radKind === 'core') {
+          // Colossal 10-sided Alpha Reactor Core with segmented radiation trefoil & 4 orbiting electrons!
+          drawRegularPoly(ctx, 0, 0, drawR, 10, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#14532d';
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 0.60, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // 3 iconic radioactive hazard blades inside core
+          ctx.fillStyle = '#bef264';
+          for (let k = 0; k < 3; k++) {
+            const a0 = -nowSec * 0.8 + (k / 3) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, drawR * 0.50, a0, a0 + Math.PI / 3);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = '#14532d';
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 0.19, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ecfccb';
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 0.11, 0, Math.PI * 2);
+          ctx.fill();
+          for (let k = 0; k < 4; k++) {
+            const ea = nowSec * 1.6 + (k / 4) * Math.PI * 2;
+            ctx.fillStyle = '#39ff14';
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(ea) * drawR * 1.22, Math.sin(ea) * drawR * 1.22, 8.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (poly.radKind === 'drone') {
+          // Aggressive toxic-green Mutant Rad-Crasher with sharp inner core
+          drawRegularPoly(ctx, 0, 0, drawR, 3, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#d9f99d';
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Radioactive Cell (6-sided glowing hex cell with inner nucleus ring)
+          drawRegularPoly(ctx, 0, 0, drawR, 6, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#166534';
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 0.44, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#bef264';
+          ctx.beginPath();
+          ctx.arc(0, 0, drawR * 0.22, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       } else {
         const drawR = pAlpha < 0.999 ? poly.radius * (0.84 + 0.16 * pAlpha) : poly.radius;
         // Fast flat vector halo for Shiny Green shapes (avoids expensive Canvas2D shadowBlur pass!)
@@ -5450,11 +5629,40 @@ export class ArenaRenderer {
     const sx = mw / Math.max(1, engine.arenaW);
     const sy = mh / Math.max(1, engine.arenaH);
 
-    // Subtle Pentagon nest marker
-    sctx.fillStyle = 'rgba(118, 141, 252, 0.16)';
-    sctx.beginPath();
-    sctx.arc(mw * 0.5, mh * 0.5, mw * 0.12, 0, Math.PI * 2);
-    sctx.fill();
+    // Subtle Pentagon nest marker — or Giant map's 4 Purple Sanctuaries + Green Radioactive Core!
+    if (engine.mode?.giant && engine.purpleZones && engine.purpleZones.length) {
+      for (let i = 0; i < engine.purpleZones.length; i++) {
+        const pz = engine.purpleZones[i];
+        const px = pz.x * sx;
+        const py = pz.y * sy;
+        const pr = Math.max(4, pz.r * sx);
+        sctx.fillStyle = 'rgba(168, 85, 247, 0.30)';
+        sctx.beginPath();
+        sctx.arc(px, py, pr, 0, Math.PI * 2);
+        sctx.fill();
+        sctx.strokeStyle = 'rgba(168, 85, 247, 0.72)';
+        sctx.lineWidth = 1.2;
+        sctx.stroke();
+      }
+      if (engine.radioactiveZone) {
+        const rz = engine.radioactiveZone;
+        const rx = rz.x * sx;
+        const ry = rz.y * sy;
+        const rr = Math.max(6, rz.r * sx);
+        sctx.fillStyle = 'rgba(57, 255, 20, 0.28)';
+        sctx.beginPath();
+        sctx.arc(rx, ry, rr, 0, Math.PI * 2);
+        sctx.fill();
+        sctx.strokeStyle = 'rgba(34, 197, 94, 0.85)';
+        sctx.lineWidth = 1.4;
+        sctx.stroke();
+      }
+    } else {
+      sctx.fillStyle = 'rgba(118, 141, 252, 0.16)';
+      sctx.beginPath();
+      sctx.arc(mw * 0.5, mh * 0.5, mw * 0.12, 0, Math.PI * 2);
+      sctx.fill();
+    }
 
     // Team bases (pixel-snapped so edges never shimmer!)
     if (bCount) {

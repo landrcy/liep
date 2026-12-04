@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=36';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=36';
-import { initBotBrain, updateBotAI } from './ai.js?v=36';
-import { sfx } from './audio.js?v=36';
+} from './config.js?v=37';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=37';
+import { initBotBrain, updateBotAI } from './ai.js?v=37';
+import { sfx } from './audio.js?v=37';
 
 let NEXT_ID = 1;
 
@@ -44,6 +44,11 @@ const POLYGON_STOMACH_SIZE = {
   hexagon: 16,
   octagon: 24,
   alpha_pentagon: 44,
+  rad_cell: 12,
+  rad_crystal: 18,
+  rad_isotope: 28,
+  rad_core: 54,
+  rad_drone: 8,
   cube3d: 60,
   tetra3d: 60,
   octa3d: 64,
@@ -81,6 +86,8 @@ export class GameEngine {
     this.fx = [];
     this.walls = [];
     this.teamBases = [];
+    this.purpleZones = [];
+    this.radioactiveZone = null;
     this.toasts = [];
 
     // Zero-GC reusable spatial indexes & per-step lookup caches (massive FPS boost!)
@@ -285,6 +292,8 @@ export class GameEngine {
     this.killFeed = [];
     this.walls = [];
     this.teamBases = [];
+    this.purpleZones = [];
+    this.radioactiveZone = null;
     this.boostPads = [];
     this.portals = [];
     this.asteroids = [];
@@ -308,43 +317,110 @@ export class GameEngine {
     this.polySpawnTimer = 0;
     this.simTime = 0;
 
+    // Giant 3x Mega-Arena: 4 Purple Sanctuary Places (NW/NE/SW/SE) + glowing Green Radioactive Middle!
+    if (this.mode.giant) {
+      const pR = Math.round(Math.min(this.arenaW, this.arenaH) * 0.105);
+      const rR = Math.round(Math.min(this.arenaW, this.arenaH) * 0.128);
+      this.purpleZones = [
+        { x: Math.round(this.arenaW * 0.24), y: Math.round(this.arenaH * 0.24), r: pR },
+        { x: Math.round(this.arenaW * 0.76), y: Math.round(this.arenaH * 0.24), r: pR },
+        { x: Math.round(this.arenaW * 0.24), y: Math.round(this.arenaH * 0.76), r: pR },
+        { x: Math.round(this.arenaW * 0.76), y: Math.round(this.arenaH * 0.76), r: pR },
+      ];
+      this.radioactiveZone = {
+        x: Math.round(this.arenaW * 0.5),
+        y: Math.round(this.arenaH * 0.5),
+        r: rR,
+      };
+    }
+
     this.buildTeamBases();
     if (this.mode.maze) this.buildMazeWalls();
     this.buildEnvironmentalTiles();
     if (this.mode.royale) this.initBattleRoyale();
 
     // Populate initial polygons: dedicated corner square fields + progressively denser clumps toward the middle!
-    const cornerPatches = this.mode.id === 'sandbox' ? 2 : 3;
+    const cornerPatches = this.mode.id === 'sandbox' ? 2 : this.mode.giant ? 4 : 3;
     for (let c = 0; c < 4; c++) {
       for (let p = 0; p < cornerPatches; p++) {
         this.spawnPolygonClump(false, 'corner', c);
       }
     }
     let clumpAttempts = 0;
-    while (this.polygons.length < this.mode.maxPolygons - 18 && clumpAttempts < 240) {
+    const maxClumpAttempts = this.mode.giant ? 460 : 240;
+    while (this.polygons.length < this.mode.maxPolygons - 48 && clumpAttempts < maxClumpAttempts) {
       clumpAttempts++;
       this.spawnPolygonClump(false);
     }
-    // Guarantee iconic Alpha Pentagons & Octagons in the central Pentagon Nest (respecting area cap!)
-    const nestR = Math.min(this.arenaW, this.arenaH) * 0.12;
-    const alphaCount = this.mode.id === 'sandbox' ? 3 : 8;
-    for (let i = 0; i < alphaCount; i++) {
-      const ang = (i / alphaCount) * Math.PI * 2 + Math.random() * 0.4;
-      const dist = 120 + Math.random() * (nestR * 0.68);
-      const ax = this.arenaW * 0.5 + Math.cos(ang) * dist;
-      const ay = this.arenaH * 0.5 + Math.sin(ang) * dist;
-      if (this.countPolysInArea(ax, ay) < this.getAreaLimit(ax, ay)) {
-        this.spawnPolygon('alpha_pentagon', ax, ay, false);
+
+    if (this.mode.giant && this.radioactiveZone) {
+      // Seed the 4 Purple Sanctuary Places with Alpha Pentagons, Octagons, Hexagons & Pentagons!
+      for (const pz of this.purpleZones) {
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.5;
+          const dist = 160 + Math.random() * (pz.r * 0.62);
+          this.spawnPolygon('alpha_pentagon', pz.x + Math.cos(ang) * dist, pz.y + Math.sin(ang) * dist, false);
+        }
+        for (let i = 0; i < 4; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 120 + Math.random() * (pz.r * 0.78);
+          this.spawnPolygon('octagon', pz.x + Math.cos(ang) * dist, pz.y + Math.sin(ang) * dist, false);
+        }
+        for (let i = 0; i < 12; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 80 + Math.random() * (pz.r * 0.88);
+          this.spawnPolygon(i < 5 ? 'hexagon' : 'pentagon', pz.x + Math.cos(ang) * dist, pz.y + Math.sin(ang) * dist, false);
+        }
       }
-    }
-    const octaCount = this.mode.id === 'sandbox' ? 3 : 6;
-    for (let i = 0; i < octaCount; i++) {
-      const ang = (i / octaCount) * Math.PI * 2 + Math.random() * 0.5;
-      const dist = 150 + Math.random() * (nestR * 0.78);
-      const ox = this.arenaW * 0.5 + Math.cos(ang) * dist;
-      const oy = this.arenaH * 0.5 + Math.sin(ang) * dist;
-      if (this.countPolysInArea(ox, oy) < this.getAreaLimit(ox, oy)) {
-        this.spawnPolygon('octagon', ox, oy, false);
+      // Seed the glowing Green Radioactive Middle with all 5 brand-new Radioactive Parts!
+      const rz = this.radioactiveZone;
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.3;
+        const dist = 180 + Math.random() * (rz.r * 0.45);
+        this.spawnPolygon('rad_core', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 14; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 140 + Math.random() * (rz.r * 0.72);
+        this.spawnPolygon('rad_isotope', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 20; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 120 + Math.random() * (rz.r * 0.85);
+        this.spawnPolygon('rad_crystal', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 28; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 90 + Math.random() * (rz.r * 0.92);
+        this.spawnPolygon('rad_cell', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 8; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 160 + Math.random() * (rz.r * 0.70);
+        this.spawnPolygon('rad_drone', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+    } else {
+      // Guarantee iconic Alpha Pentagons & Octagons in the central Pentagon Nest (respecting area cap!)
+      const nestR = Math.min(this.arenaW, this.arenaH) * 0.12;
+      const alphaCount = this.mode.id === 'sandbox' ? 3 : 8;
+      for (let i = 0; i < alphaCount; i++) {
+        const ang = (i / alphaCount) * Math.PI * 2 + Math.random() * 0.4;
+        const dist = 120 + Math.random() * (nestR * 0.68);
+        const ax = this.arenaW * 0.5 + Math.cos(ang) * dist;
+        const ay = this.arenaH * 0.5 + Math.sin(ang) * dist;
+        if (this.countPolysInArea(ax, ay) < this.getAreaLimit(ax, ay)) {
+          this.spawnPolygon('alpha_pentagon', ax, ay, false);
+        }
+      }
+      const octaCount = this.mode.id === 'sandbox' ? 3 : 6;
+      for (let i = 0; i < octaCount; i++) {
+        const ang = (i / octaCount) * Math.PI * 2 + Math.random() * 0.5;
+        const dist = 150 + Math.random() * (nestR * 0.78);
+        const ox = this.arenaW * 0.5 + Math.cos(ang) * dist;
+        const oy = this.arenaH * 0.5 + Math.sin(ang) * dist;
+        if (this.countPolysInArea(ox, oy) < this.getAreaLimit(ox, oy)) {
+          this.spawnPolygon('octagon', ox, oy, false);
+        }
       }
     }
 
@@ -1439,7 +1515,9 @@ export class GameEngine {
   syncSmolUnits(tank, unitMaxHp, refillHp = false) {
     const def = TANKS[tank.classId] || TANKS.smol;
     const isBossCore = !!def.smolBossCore;
-    const bossRoles = def.smolLittleGuysOnly
+    const bossRoles = Array.isArray(def.smolBossRoles) && def.smolBossRoles.length
+      ? def.smolBossRoles
+      : def.smolLittleGuysOnly
       ? ['smol_triplet', 'smol_rail', 'smol_storm', 'smol_annihilator', 'smol_fortress', 'smol_sawblade', 'smol_fighter', 'smol_streamliner']
       : ['smol_spark', 'smol_destroyer', 'smol_trapper', 'smol_spike', 'smol_assassin', 'smol_triplet'];
     const statScale = def.smolStatScale || (1 / 3);
@@ -1690,7 +1768,12 @@ export class GameEngine {
   }
 
   spawnBoss(bossKey = null, pos = null) {
-    const keys = ['boss_guardian', 'boss_summoner', 'boss_defender', 'boss_fallen_booster', 'boss_fallen_overlord', 'boss_void_sovereign'];
+    const keys = [
+      'boss_guardian', 'boss_summoner', 'boss_defender', 'boss_void_sovereign',
+      'boss_fallen_booster', 'boss_fallen_overlord', 'boss_fallen_annihilator',
+      'boss_fallen_penta', 'boss_fallen_ranger', 'boss_fallen_rocketeer',
+      'boss_fallen_skimmer', 'boss_fallen_octo', 'boss_fallen_factory', 'boss_fallen_spike',
+    ];
     const id = bossKey && TANKS[bossKey] ? bossKey : keys[Math.floor(Math.random() * keys.length)];
     const def = TANKS[id];
     const nestR = Math.min(this.arenaW, this.arenaH) * 0.14;
@@ -1744,6 +1827,8 @@ export class GameEngine {
       xp: def.xp,
       color: def.color,
       shiny: !!def.shiny,
+      radioactive: !!def.radioactive,
+      radKind: def.radKind || null,
       isCrasher: !!def.isCrasher,
       dim,
       mesh: def.mesh || null,
@@ -1905,14 +1990,16 @@ export class GameEngine {
     if (slotsLeft <= 0) return 0;
 
     const rNorm = this.getRadialNorm(cx, cy);
-    const inNest = rNorm <= 0.24;
-    const inInner = !inNest && rNorm <= 0.52;
+    const inRadioactive = !!(this.radioactiveZone && Math.hypot(cx - this.radioactiveZone.x, cy - this.radioactiveZone.y) <= this.radioactiveZone.r);
+    const inPurple = !inRadioactive && !!(this.purpleZones && this.purpleZones.some((pz) => Math.hypot(cx - pz.x, cy - pz.y) <= pz.r));
+    const inNest = !inRadioactive && (inPurple || (!this.mode.giant && rNorm <= 0.24));
+    const inInner = !inRadioactive && !inNest && rNorm <= 0.52;
     const inCorner = zone === 'corner' || this.isCornerField(cx, cy);
 
     // Corner fields spawn wide square meadows (7-10); center/inner spawn denser clumps (4-6); outer spawn calmer clumps (3-4)
     const rawDesired = inCorner
       ? (7 + Math.floor(Math.random() * 4))
-      : (inNest || inInner)
+      : (inRadioactive || inNest || inInner)
       ? (4 + Math.floor(Math.random() * 3))
       : (3 + Math.floor(Math.random() * 2));
     const desired = Math.min(slotsLeft, rawDesired);
@@ -1923,11 +2010,19 @@ export class GameEngine {
 
     for (let i = 0; i < desired; i++) {
       let type;
-      if (inNest) {
+      if (inRadioactive) {
         const roll = Math.random();
-        if (roll < 0.005) type = 'green_pentagon';
-        else if (roll < 0.065) type = 'octagon';
-        else if (roll < 0.19) type = 'hexagon';
+        if (roll < 0.045) type = 'rad_core';
+        else if (roll < 0.22) type = 'rad_isotope';
+        else if (roll < 0.50) type = 'rad_crystal';
+        else if (roll < 0.88) type = 'rad_cell';
+        else type = 'rad_drone';
+      } else if (inNest) {
+        const roll = Math.random();
+        if (roll < 0.006) type = 'green_pentagon';
+        else if (roll < 0.025 && inPurple) type = 'alpha_pentagon';
+        else if (roll < 0.095) type = 'octagon';
+        else if (roll < 0.26) type = 'hexagon';
         else type = 'pentagon';
       } else if (inCorner) {
         // Lush corner fields of yellow squares (with occasional triangles & rare shiny green squares!)
@@ -2339,7 +2434,12 @@ export class GameEngine {
       : this.player && this.player.alive
       ? { x: this.player.x, y: this.player.y }
       : { x: this.arenaW * 0.5, y: this.arenaH * 0.5 };
-    const bosses = ['boss_guardian', 'boss_summoner', 'boss_defender', 'boss_fallen_booster', 'boss_fallen_overlord', 'boss_void_sovereign'];
+    const bosses = [
+      'boss_guardian', 'boss_summoner', 'boss_defender', 'boss_void_sovereign',
+      'boss_fallen_booster', 'boss_fallen_overlord', 'boss_fallen_annihilator',
+      'boss_fallen_penta', 'boss_fallen_ranger', 'boss_fallen_rocketeer',
+      'boss_fallen_skimmer', 'boss_fallen_octo', 'boss_fallen_factory', 'boss_fallen_spike',
+    ];
     for (let i = 0; i < bosses.length; i++) {
       const a = (i / bosses.length) * Math.PI * 2;
       const bx = clamp(origin.x + Math.cos(a) * 420, 120, this.arenaW - 120);
@@ -8807,6 +8907,8 @@ export class GameEngine {
       w: this.walls.length ? this.walls : null,
       b: this.teamBases.length ? this.teamBases : null,
       pt: this.portals.length ? this.portals : null,
+      pz: this.purpleZones.length ? this.purpleZones : null,
+      rz: this.radioactiveZone || null,
     };
   }
 
@@ -8821,6 +8923,8 @@ export class GameEngine {
     this.teamBases = st.b || [];
     this.boostPads = [];
     this.portals = st.pt || [];
+    this.purpleZones = st.pz || [];
+    this.radioactiveZone = st.rz || null;
   }
 
   // Low-frequency metadata (leaderboard, kill feed, active arena event) sent ONLY when changed via reliable channel
@@ -9444,6 +9548,8 @@ export class GameEngine {
       p.sides = def.sides;
       p.color = def.color;
       p.shiny = !!def.shiny;
+      p.radioactive = !!def.radioactive;
+      p.radKind = def.radKind || null;
       p.isCrasher = !!def.isCrasher;
       p.dim = def.dim || 2;
       p.mesh = def.mesh || null;
