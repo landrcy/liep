@@ -2,9 +2,9 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=41';
-import { applyBranchExpansions } from './tanks_expansions.js?v=41';
-import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=41';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=42';
+import { applyBranchExpansions } from './tanks_expansions.js?v=42';
+import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=42';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;
@@ -7465,3 +7465,210 @@ export const BOT_UPGRADE_CLASSES = {
     'smol_final_boss', 'smol_final_eclipse', 'smol_final_gunfleet', 'smol_final_ironwing',
   ],
 };
+
+// ==================== PROCEDURAL WEIRD GREEN-ZONE MUTANT GENERATOR ====================
+function mutantMulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const MUTANT_NAME_ADJ = [
+  'Crooked', 'Feral', 'Blight', 'Acid', 'Toxic', 'Glitch', 'Rad', 'Sludge',
+  'Spore', 'Warp', 'Skewed', 'Chernobyl', 'Venom', 'Goo', 'Mutant', 'Cursed',
+];
+const MUTANT_NAME_NOUN = [
+  'Chimera', 'Amalgam', 'Freak', 'Oddity', 'Abomination', 'Hydra', 'Stalker',
+  'Horror', 'Golem', 'Crab', 'Fiend', 'Scuttler', 'Tumor', 'Spawn', 'Thing', 'Creep',
+];
+const MUTANT_PALETTES = [
+  { body: '#39ff14', barrel: '#1e293b' },
+  { body: '#a3e635', barrel: '#4c1d95' },
+  { body: '#84cc16', barrel: '#14532d' },
+  { body: '#00ff99', barrel: '#312e81' },
+  { body: '#bef264', barrel: '#701a75' },
+  { body: '#22c55e', barrel: '#3f6212' },
+  { body: '#65a30d', barrel: '#581c87' },
+  { body: '#4ade80', barrel: '#1f2937' },
+  { body: '#b4ff39', barrel: '#0f5132' },
+];
+const MUTANT_ALT_BODIES = [
+  'double_star', 'phantom_saw', 'bloated_sac', 'sawblade',
+  'pentagon', 'triangle', 'square', 'hexagon', 'scythe_star',
+];
+
+const MUTANT_BARREL_ARCHETYPES = [
+  { shape: 'normal',       proj: 'bullet',        len: [1.35, 2.25], wid: [0.55, 1.05], reload: [0.68, 1.15], dmg: [0.85, 1.35], pen: [1.0, 1.45], spd: [0.95, 1.25], size: [0.78, 1.15] },
+  { shape: 'sniper',       proj: 'bullet',        len: [2.25, 2.95], wid: [0.46, 0.74], reload: [1.15, 1.65], dmg: [1.30, 1.85], pen: [1.4, 1.95], spd: [1.35, 1.70], size: [0.74, 0.96] },
+  { shape: 'heavy',        proj: 'bullet',        len: [1.45, 2.05], wid: [1.10, 1.55], reload: [1.35, 1.95], dmg: [1.85, 2.65], pen: [2.0, 2.75], spd: [0.82, 1.04], size: [1.28, 1.65] },
+  { shape: 'gatling',      proj: 'bullet',        len: [0.95, 1.55], wid: [0.40, 0.62], reload: [0.34, 0.56], dmg: [0.48, 0.76], pen: [0.65, 0.95], spd: [1.05, 1.32], size: [0.56, 0.76], spread: 0.24 },
+  { shape: 'trapper',      proj: 'trap',          len: [1.30, 1.85], wid: [0.78, 1.15], reload: [1.15, 1.65], dmg: [1.20, 1.75], pen: [1.65, 2.35], spd: [0.85, 1.05], size: [1.00, 1.32] },
+  { shape: 'caltrop',      proj: 'caltropShell',  len: [1.35, 1.85], wid: [0.78, 1.10], reload: [1.25, 1.75], dmg: [1.10, 1.55], pen: [1.45, 2.05], spd: [0.90, 1.12], size: [0.95, 1.22] },
+  { shape: 'boomerang',    proj: 'boomerang',     len: [1.55, 2.10], wid: [0.72, 1.05], reload: [1.25, 1.75], dmg: [1.35, 1.90], pen: [1.65, 2.25], spd: [1.05, 1.30], size: [1.02, 1.28] },
+  { shape: 'cluster',      proj: 'clusterBomb',   len: [1.50, 2.05], wid: [0.98, 1.32], reload: [1.55, 2.15], dmg: [1.45, 2.05], pen: [1.55, 2.10], spd: [0.84, 1.04], size: [1.15, 1.42] },
+  { shape: 'ricochet',     proj: 'ricochetShell', len: [1.55, 2.15], wid: [0.74, 1.02], reload: [1.05, 1.50], dmg: [1.15, 1.65], pen: [1.35, 1.85], spd: [1.12, 1.38], size: [0.92, 1.16] },
+  { shape: 'rail',         proj: 'railSlug',      len: [2.35, 2.95], wid: [0.54, 0.80], reload: [1.45, 2.00], dmg: [1.75, 2.45], pen: [2.10, 2.80], spd: [1.50, 1.85], size: [0.86, 1.08] },
+  { shape: 'tesla',        proj: 'teslaArc',      len: [1.50, 2.10], wid: [0.68, 0.96], reload: [1.10, 1.55], dmg: [1.05, 1.55], pen: [1.20, 1.75], spd: [1.15, 1.42], size: [0.88, 1.10] },
+  { shape: 'prism',        proj: 'plasmaBeam',    len: [1.65, 2.25], wid: [0.68, 0.96], reload: [1.25, 1.75], dmg: [1.20, 1.70], pen: [1.35, 1.90], spd: [1.25, 1.55], size: [0.86, 1.08] },
+  { shape: 'vortex',       proj: 'vortexOrb',     len: [1.45, 1.95], wid: [0.94, 1.28], reload: [1.75, 2.35], dmg: [1.25, 1.80], pen: [1.80, 2.40], spd: [0.76, 0.96], size: [1.22, 1.50] },
+  { shape: 'rocket',       proj: 'missile',       len: [1.65, 2.20], wid: [0.92, 1.24], reload: [1.35, 1.90], dmg: [1.55, 2.15], pen: [1.75, 2.35], spd: [0.92, 1.14], size: [1.10, 1.36] },
+  { shape: 'skimmer',      proj: 'skimmerShell',  len: [1.60, 2.15], wid: [0.98, 1.32], reload: [1.50, 2.10], dmg: [1.45, 2.00], pen: [1.70, 2.30], spd: [0.80, 0.98], size: [1.18, 1.44] },
+  { shape: 'splitter',     proj: 'splitShell',    len: [1.50, 2.05], wid: [0.86, 1.16], reload: [1.25, 1.75], dmg: [1.20, 1.70], pen: [1.40, 1.95], spd: [0.95, 1.18], size: [1.02, 1.26] },
+  { shape: 'drone',        proj: 'drone',         len: [1.25, 1.65], wid: [1.02, 1.36], reload: [1.45, 2.00], dmg: [1.15, 1.55], pen: [1.45, 1.95], spd: [1.05, 1.28], size: [0.95, 1.18], maxChildren: 4 },
+  { shape: 'swarm',        proj: 'swarm',         len: [1.10, 1.48], wid: [0.82, 1.12], reload: [0.65, 0.95], dmg: [0.68, 0.95], pen: [0.85, 1.20], spd: [1.15, 1.42], size: [0.72, 0.92], maxChildren: 6 },
+];
+
+export function createRandomMutantClassId() {
+  const seed = 1000 + Math.floor(Math.random() * 98000);
+  const id = `mutant_${seed}`;
+  ensureMutantTankDef(id);
+  return id;
+}
+
+export function ensureMutantTankDef(classId) {
+  if (!classId || typeof classId !== 'string' || !classId.startsWith('mutant_')) {
+    return TANKS[classId] || null;
+  }
+  if (TANKS[classId]) return TANKS[classId];
+
+  const seedNum = parseInt(classId.slice(7), 10);
+  const seed = Number.isFinite(seedNum) ? (seedNum & 0x7fffffff) : 4242;
+  const rng = mutantMulberry32(seed);
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  const lerpR = (lo, hi) => lo + rng() * (hi - lo);
+
+  const pal = pick(MUTANT_PALETTES);
+  const adj = pick(MUTANT_NAME_ADJ);
+  const noun = pick(MUTANT_NAME_NOUN);
+  const name = `${adj} ${noun}`;
+
+  const useBlobBody = rng() < 0.62;
+  const body = useBlobBody ? 'mutant_blob' : pick(MUTANT_ALT_BODIES);
+  const lobeCount = 7 + Math.floor(rng() * 5);
+  const mutantLobes = [];
+  for (let i = 0; i < lobeCount; i++) {
+    mutantLobes.push(Number((0.80 + rng() * 0.44).toFixed(2)));
+  }
+
+  // 1-4 crooked mismatched glowing mutant eyes on the hull!
+  const eyeCount = 1 + Math.floor(rng() * 4);
+  const mutantEyes = [];
+  for (let i = 0; i < eyeCount; i++) {
+    const ea = (rng() - 0.5) * Math.PI * 1.4;
+    const ed = 0.16 + rng() * 0.46;
+    const er = 0.12 + rng() * 0.16;
+    mutantEyes.push({
+      x: Number((Math.cos(ea) * ed).toFixed(2)),
+      y: Number((Math.sin(ea) * ed).toFixed(2)),
+      r: Number(er.toFixed(2)),
+      pupilA: Number((rng() * Math.PI * 2).toFixed(2)),
+    });
+  }
+
+  // Build 3-8 wildly asymmetric/random weird barrels!
+  const barrelCount = 3 + Math.floor(rng() * 6);
+  const mutantSpin = rng() < 0.34;
+  const barrels = [];
+  let maxDrones = 0;
+
+  for (let i = 0; i < barrelCount; i++) {
+    const arch = pick(MUTANT_BARREL_ARCHETYPES);
+    let angDeg;
+    if (i === 0 && !mutantSpin) {
+      // At least 1 weird forward-ish crooked main weapon!
+      angDeg = Math.round((rng() - 0.5) * 32);
+    } else if (mutantSpin) {
+      // Lopsided uneven starburst!
+      angDeg = Math.round((i / barrelCount) * 360 + (rng() - 0.5) * 38);
+    } else {
+      // Completely crooked random placement around the mutated hull!
+      angDeg = Math.round((rng() - 0.5) * 340);
+    }
+    const len = Number(lerpR(arch.len[0], arch.len[1]).toFixed(2));
+    const wid = Number(lerpR(arch.wid[0], arch.wid[1]).toFixed(2));
+    const offsetY = rng() < 0.45 ? Number(((rng() - 0.5) * 0.72).toFixed(2)) : 0;
+    const cfg = {
+      shape: arch.shape,
+      proj: arch.proj,
+      angle: angDeg,
+      length: len,
+      width: wid,
+      offsetY,
+      reload: Number(lerpR(arch.reload[0], arch.reload[1]).toFixed(2)),
+      dmg: Number(lerpR(arch.dmg[0], arch.dmg[1]).toFixed(2)),
+      pen: Number(lerpR(arch.pen[0], arch.pen[1]).toFixed(2)),
+      spd: Number(lerpR(arch.spd[0], arch.spd[1]).toFixed(2)),
+      size: Number(lerpR(arch.size[0], arch.size[1]).toFixed(2)),
+      spread: arch.spread ? Math.round(arch.spread * 60) : Math.round(3 + rng() * 14),
+      recoil: Number((0.12 + rng() * 0.42).toFixed(2)),
+      delay: Number((rng() * 0.85).toFixed(2)),
+    };
+    if (arch.proj === 'skimmerShell') cfg.subBarrels = rng() < 0.5 ? 2 : 3;
+    if (arch.proj === 'drone' || arch.proj === 'swarm') {
+      cfg.maxChildren = arch.maxChildren || 4;
+      maxDrones += cfg.maxChildren;
+    }
+    barrels.push(b(cfg));
+  }
+
+  // Optional 1-2 weird offset dorsal Auto-Turrets (42% chance) using autoTurret() helper!
+  const turrets = [];
+  if (rng() < 0.42) {
+    const tCount = rng() < 0.65 ? 1 : 2;
+    for (let ti = 0; ti < tCount; ti++) {
+      const taDeg = Math.round(rng() * 360);
+      const td = ti === 0 && tCount === 1 ? (rng() < 0.5 ? 0 : 0.44) : 0.56;
+      turrets.push(autoTurret({
+        offsetR: td,
+        offsetAngle: taDeg,
+        reload: Number((0.68 + rng() * 0.42).toFixed(2)),
+        dmg: 0.72,
+        pen: 0.92,
+        spd: 1.15,
+        size: 0.72,
+      }));
+    }
+  }
+
+  const orbitShields = rng() < 0.25 ? (2 + Math.floor(rng() * 3)) : 0;
+  const sizeMult = Number((0.92 + rng() * 0.58).toFixed(2));
+  const hpMult = Number((2.05 + rng() * 0.75).toFixed(2));
+  const speedMult = Number((0.92 + rng() * 0.36).toFixed(2));
+
+  const def = {
+    id: classId,
+    name,
+    tier: 'special',
+    branch: 'Green Zone Mutants',
+    desc: `Irradiated Green-Zone Mutant (${barrelCount} weird mutated weapons) — unpredictable, tough (2×+ HP), and fiercely territorial!`,
+    body,
+    bodyColor: pal.body,
+    barrelColor: pal.barrel,
+    sizeMult,
+    hpMult,
+    bodyDmgMult: 1.42,
+    speedMult,
+    fovMult: 1.28,
+    barrels,
+    turrets,
+    orbitShields,
+    maxDrones,
+    isMutant: true,
+    hiddenFromTree: true,
+    mutantSeed: seed,
+    mutantLobes,
+    mutantEyes,
+    mutantSpin,
+    mutantTwitch: Number((0.35 + rng() * 0.65).toFixed(2)),
+    upgrades: [],
+  };
+
+  TANKS[classId] = def;
+  return def;
+}
+

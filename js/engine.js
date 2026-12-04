@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=41';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=41';
-import { initBotBrain, updateBotAI } from './ai.js?v=41';
-import { sfx } from './audio.js?v=41';
+} from './config.js?v=42';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=42';
+import { initBotBrain, updateBotAI } from './ai.js?v=42';
+import { sfx } from './audio.js?v=42';
 
 let NEXT_ID = 1;
 
@@ -149,6 +149,8 @@ export class GameEngine {
     this.rareShapeTimer = 18;
     this.polySpawnTimer = 0;
     this.botRespawnTimer = 0.8;
+    this.mutantRespawnTimer = 4.5;
+    this.radWarnTimer = 0;
     this.simTime = 0;
 
     // Environmental Map Tiles (Linked Teleporter Portals & Destructible Asteroid Walls)
@@ -505,6 +507,13 @@ export class GameEngine {
     // Bots spawn with a realistic mix of Lv 1 rookies & higher-level rivals up to Lv 20, then farm & fight upward!
     for (let i = 0; i < this.admin.botCount; i++) {
       this.spawnBot(this.pickBotStartLevel(true));
+    }
+
+    // Seed a fierce pack of weird random Mutant tanks patrolling Giant map's dangerous Green Area!
+    if (this.mode.giant && this.radioactiveZone) {
+      for (let i = 0; i < 9; i++) {
+        this.spawnMutant();
+      }
     }
 
     this.camera.x = this.arenaW * 0.5;
@@ -1329,7 +1338,7 @@ export class GameEngine {
   }
 
   createTank({ name, isPlayer = false, isBoss = false, classId = 'tank', team = null, level = 1, x, y }) {
-    const def = TANKS[classId] || TANKS.tank;
+    const def = ensureMutantTankDef(classId) || TANKS[classId] || TANKS.tank;
     const pos = x != null ? { x, y } : this.findSpawnPos(team, 26, { isPlayer, isBoss });
     const stats = {};
     for (const s of ALL_STAT_DEFS) stats[s.key] = 0;
@@ -1610,7 +1619,7 @@ export class GameEngine {
       tank.color = def.bodyColor;
     } else if (tank.isPlayer && this.admin.bodyColor) {
       tank.color = this.admin.bodyColor;
-    } else if (tank.team) {
+    } else if (tank.team && TEAM_COLORS[tank.team]) {
       tank.color = TEAM_COLORS[tank.team];
     } else {
       tank.color = tank.isPlayer ? COLORS.player : COLORS.enemy;
@@ -1926,6 +1935,49 @@ export class GameEngine {
     return boss;
   }
 
+  spawnMutant(pos = null) {
+    const classId = createRandomMutantClassId();
+    const def = ensureMutantTankDef(classId) || TANKS.tank;
+    let sx = pos ? pos.x : this.arenaW * 0.5;
+    let sy = pos ? pos.y : this.arenaH * 0.5;
+    if (!pos && this.radioactiveZone) {
+      const rz = this.radioactiveZone;
+      const a = Math.random() * Math.PI * 2;
+      const d = 160 + Math.random() * (rz.r * 0.78);
+      sx = rz.x + Math.cos(a) * d;
+      sy = rz.y + Math.sin(a) * d;
+    }
+    const level = 55 + Math.floor(Math.random() * 60); // Lv 55–114 fierce Green-Zone guardians!
+    const mutant = this.createTank({
+      name: `☢ ${def.name}`,
+      isPlayer: false,
+      isBoss: false,
+      classId,
+      team: 'mutant',
+      level,
+      x: clamp(sx, 120, this.arenaW - 120),
+      y: clamp(sy, 120, this.arenaH - 120),
+    });
+    mutant.isMutant = true;
+    mutant.color = def.bodyColor || '#39ff14';
+    mutant.barrelColor = def.barrelColor || '#1e293b';
+    // Allocate dangerous combat stats on every Mutant (high HP, damage, pen, reload & speed)
+    mutant.stats.regen = 5;
+    mutant.stats.maxHp = 7;
+    mutant.stats.bodyDmg = 5;
+    mutant.stats.bulletSpd = 6;
+    mutant.stats.bulletPen = 7;
+    mutant.stats.bulletDmg = 7;
+    mutant.stats.reload = 7;
+    mutant.stats.moveSpd = 6;
+    mutant.stats.knockback = 4;
+    mutant.skillPoints = 0;
+    mutant.spentPoints = this.calcAllocatedPoints(mutant);
+    this.recalcTankStats(mutant, true);
+    initBotBrain(mutant, Math.random() < 0.45 ? 'god' : 'expert', 'aggressive');
+    return mutant;
+  }
+
   pickGiantShinyMiddleType() {
     const roll = Math.random();
     if (roll < 0.015) return 'tesseract4d';
@@ -1942,15 +1994,15 @@ export class GameEngine {
   }
 
   spawnPolygon(type, x, y, fadeIn = false, exactType = false) {
+    const inGreenArea = !!(
+      this.mode?.giant &&
+      this.radioactiveZone &&
+      Math.hypot(x - this.radioactiveZone.x, y - this.radioactiveZone.y) <= this.radioactiveZone.r
+    );
     let resolvedType = type;
     if (!exactType) {
       const rawDef = POLYGON_DEFS[resolvedType];
       if (!rawDef || !rawDef.shiny) {
-        const inGreenArea = !!(
-          this.mode?.giant &&
-          this.radioactiveZone &&
-          Math.hypot(x - this.radioactiveZone.x, y - this.radioactiveZone.y) <= this.radioactiveZone.r
-        );
         const shinyChance = inGreenArea ? 0.95 : 0.05;
         if (Math.random() < shinyChance && SHINY_PROMOTE_MAP[resolvedType]) {
           resolvedType = SHINY_PROMOTE_MAP[resolvedType];
@@ -1959,20 +2011,24 @@ export class GameEngine {
     }
     const def = POLYGON_DEFS[resolvedType] || POLYGON_DEFS.square;
     const dim = def.dim || 2;
+    // Everything inside Giant map's dangerous Green Area has DOUBLE HP (2x) and 1.35x body damage!
+    const hpMult = inGreenArea ? 2.0 : 1.0;
+    const dmgMult = inGreenArea ? 1.35 : 1.0;
     const poly = {
       id: NEXT_ID++,
       type: resolvedType,
       sides: def.sides,
       radius: def.radius,
-      hp: def.hp,
-      maxHp: def.hp,
-      bodyDmg: def.bodyDmg,
+      hp: def.hp * hpMult,
+      maxHp: def.hp * hpMult,
+      bodyDmg: Math.round(def.bodyDmg * dmgMult),
       xp: def.xp,
       color: def.color,
       shiny: !!def.shiny,
       radioactive: !!def.radioactive,
       radKind: def.radKind || null,
       isCrasher: !!def.isCrasher,
+      inGreenZone: inGreenArea,
       dim,
       mesh: def.mesh || null,
       label: def.label || null,
@@ -2459,6 +2515,11 @@ export class GameEngine {
     } else if (cat === 'bot') {
       if (kind === 'megaship') {
         this.spawnMegashipRival(useCursor);
+      } else if (kind === 'mutant') {
+        const mut = this.spawnMutant({ x: ox, y: oy });
+        this.spawnRingFx(mut.x, mut.y, mut.radius * 0.6, mut.radius * 2.5, '#39ff14');
+        this.pushToast(`Spawned weird Mutant: ${mut.name} (Lv ${mut.level})!`, 'is-apex');
+        sfx.playPop(true);
       } else if (kind === 'wave5') {
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * Math.PI * 2;
@@ -6530,14 +6591,30 @@ export class GameEngine {
     this.botRespawnTimer -= dt;
     if (this.botRespawnTimer <= 0 && !this.mode.royale) {
       this.botRespawnTimer = 1.4;
-      const bots = this.tanks.filter((t) => t.alive && !t.isPlayer && !t.isRemotePlayer && !t.isBoss).length;
+      const bots = this.tanks.filter((t) => t.alive && !t.isPlayer && !t.isRemotePlayer && !t.isBoss && !t.isMutant).length;
       if (bots < this.admin.botCount) {
         // Bots respawn safely far from the player at realistic Lv 1–20 levels!
         this.spawnBot(this.pickBotStartLevel(false));
       } else if (bots > this.admin.botCount) {
         // Trim excess bots when Admin slider lowers bot count
-        const victim = this.tanks.find((t) => t.alive && !t.isPlayer && !t.isRemotePlayer && !t.isBoss);
+        const victim = this.tanks.find((t) => t.alive && !t.isPlayer && !t.isRemotePlayer && !t.isBoss && !t.isMutant);
         if (victim) { victim.alive = false; this.removeTankEntities(victim.id); }
+      }
+    }
+
+    // Maintain a dangerous pack of 9 random weird Mutant tanks guarding Giant map's Green Area!
+    if (this.radWarnTimer > 0) this.radWarnTimer = Math.max(0, this.radWarnTimer - dt);
+    if (this.mode.giant && this.radioactiveZone) {
+      this.mutantRespawnTimer -= dt;
+      if (this.mutantRespawnTimer <= 0) {
+        this.mutantRespawnTimer = 5.5;
+        let mutantCount = 0;
+        for (let i = 0; i < this.tanks.length; i++) {
+          if (this.tanks[i].alive && this.tanks[i].isMutant) mutantCount++;
+        }
+        if (mutantCount < 9) {
+          this.spawnMutant();
+        }
       }
     }
 
@@ -6719,6 +6796,32 @@ export class GameEngine {
             const pushA = Math.atan2(tank.y - by, tank.x - bx);
             tank.vx += Math.cos(pushA) * 520 * dt;
             tank.vy += Math.sin(pushA) * 520 * dt;
+          }
+        }
+      }
+
+      // Giant Map Radioactive Green Zone Hazard: deadly pulsing Radiation Burn for non-Mutant/non-Boss intruders!
+      if (tank.radBurnTimer > 0) tank.radBurnTimer = Math.max(0, tank.radBurnTimer - dt);
+      if (this.mode.giant && this.radioactiveZone && !tank.isMutant && !tank.isBoss && !(isMe && this.admin.godMode)) {
+        const rz = this.radioactiveZone;
+        const rzDist = Math.hypot(tank.x - rz.x, tank.y - rz.y);
+        if (rzDist <= rz.r) {
+          tank.radBurnTimer = 0.45;
+          tank._radPulse = (tank._radPulse || 0) - dt;
+          if (tank._radPulse <= 0) {
+            tank._radPulse = 0.28;
+            const deepCore = rzDist <= rz.r * 0.52;
+            const pulseDmg = deepCore
+              ? (tank.maxHp * 0.062 + 13) * 0.28
+              : (tank.maxHp * 0.030 + 6) * 0.28;
+            this.damageTank(tank, pulseDmg, null, 'Green Zone Radiation');
+            if (this.isNearCamera(tank.x, tank.y, 120)) {
+              this.spawnRingFx(tank.x, tank.y, tank.radius * 0.65, tank.radius * 1.75, '#39ff14');
+            }
+          }
+          if (isMe && this.radWarnTimer <= 0) {
+            this.radWarnTimer = 18;
+            this.pushToast('☢ DANGER: Radioactive Green Zone — 2× HP shapes, Radiation Burn & Weird Mutants!', 'is-boss');
           }
         }
       }
@@ -7143,18 +7246,19 @@ export class GameEngine {
       if (poly.hitFlash > 0) poly.hitFlash = Math.max(0, poly.hitFlash - dt);
       if (poly.scavImmune > 0) poly.scavImmune = Math.max(0, poly.scavImmune - dt);
       if (poly.isCrasher) {
-        // Pink Crashers chase any nearby tank inside or near the Pentagon Nest!
+        // Pink Crashers chase any nearby tank inside or near the Pentagon Nest (Green-Zone Crashers are much fiercer & ignore Mutants!)
         let chase = null;
-        let chaseD = 430;
+        let chaseD = poly.inGreenZone ? 720 : 430;
         for (const t of this.tanks) {
-          if (!t.alive || t.isBoss || t.stealthAlpha < 0.25) continue;
+          if (!t.alive || t.isBoss || t.stealthAlpha < 0.25 || (poly.inGreenZone && t.isMutant)) continue;
           const d = Math.hypot(t.x - poly.x, t.y - poly.y);
           if (d < chaseD) { chaseD = d; chase = t; }
         }
         if (chase) {
           const a = Math.atan2(chase.y - poly.y, chase.x - poly.x);
-          poly.vx += Math.cos(a) * 420 * dt;
-          poly.vy += Math.sin(a) * 420 * dt;
+          const crashAccel = poly.inGreenZone ? 580 : 420;
+          poly.vx += Math.cos(a) * crashAccel * dt;
+          poly.vy += Math.sin(a) * crashAccel * dt;
           poly.angle = a;
         }
         poly.vx *= crashDrag;
@@ -9251,7 +9355,8 @@ export class GameEngine {
         (t.vacuumActive ? 8 : 0) |
         (t.slowTimer > 0 ? 16 : 0) |
         (t.domainStunned ? 32 : 0) |
-        (t.smolAnchorVisible !== false ? 64 : 0);
+        (t.smolAnchorVisible !== false ? 64 : 0) |
+        (t.radBurnTimer > 0 ? 128 : 0);
 
       // Omit barrelRecoil when every barrel is resting at 0
       let br = null;
@@ -9566,6 +9671,8 @@ export class GameEngine {
 
       const isHuman = !!(flags & 1);
       const isBoss = !!(flags & 2);
+      const mutDef = ensureMutantTankDef(classId);
+      const isMutant = !!(mutDef?.isMutant || team === 'mutant');
       const col = team
         ? (TEAM_COLORS[team] || rawColor)
         : isBoss
@@ -9593,6 +9700,7 @@ export class GameEngine {
       tk.isPlayer = isMe;
       tk.isRemotePlayer = !isMe && isHuman;
       tk.isBoss = isBoss;
+      tk.isMutant = isMutant;
       tk.alive = true;
       tk.level = lv;
       tk.score = sc;
@@ -9608,6 +9716,7 @@ export class GameEngine {
       tk.vacuumActive = !!(flags & 8);
       tk.slowTimer = (flags & 16) ? 0.5 : 0;
       tk.domainStunned = !!(flags & 32);
+      tk.radBurnTimer = (flags & 128) ? 0.45 : 0;
       tk.barrelRecoil = br || [];
       tk.turretAngles = ta || [];
 

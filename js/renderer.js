@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=41';
-import { TANKS } from './tanks.js?v=41';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=42';
+import { TANKS, ensureMutantTankDef } from './tanks.js?v=42';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -1233,6 +1233,20 @@ export function drawTankVector(ctx, opts) {
   const fillCol = hitFlash > 0.05 ? '#ff5555' : color;
   const bodyStroke = hitFlash > 0.05 ? '#aa2222' : darkenHex(color, 0.28);
 
+  // 0. Toxic radioactive aura behind weird Green-Zone Mutants!
+  if (def.isMutant) {
+    const pulse = 0.5 + 0.5 * Math.sin(spinAngle * 3.2);
+    ctx.save();
+    ctx.fillStyle = `rgba(57, 255, 20, ${(0.16 + pulse * 0.12).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(132, 204, 22, ${(0.38 + pulse * 0.22).toFixed(2)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * (1.28 + pulse * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // 1. Smasher / Melee / Mythic outer rotating armor hulls (drawn behind body)
   if (def.body === 'pentagon_hull') {
     // Brawler (Lv 20 starter melee): clean 5-sided rotating armor frame
@@ -2141,6 +2155,39 @@ export function drawTankVector(ctx, opts) {
       ctx.fill();
       ctx.stroke();
     }
+  } else if (def.body === 'mutant_blob') {
+    // Organic lumpy asymmetric radioactive mutant hull with pulsing toxic core!
+    const lobes = def.mutantLobes && def.mutantLobes.length ? def.mutantLobes : [1.08, 0.86, 1.15, 0.90, 1.12, 0.88, 1.05, 0.92];
+    const n = lobes.length;
+    ctx.save();
+    ctx.rotate(angle);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const wobble = 1 + Math.sin(spinAngle * 2.8 + i * 2.1) * 0.055;
+      const rr = radius * lobes[i] * wobble;
+      pts.push({ x: Math.cos(a) * rr, y: Math.sin(a) * rr });
+    }
+    ctx.beginPath();
+    const startX = (pts[n - 1].x + pts[0].x) * 0.5;
+    const startY = (pts[n - 1].y + pts[0].y) * 0.5;
+    ctx.moveTo(startX, startY);
+    for (let i = 0; i < n; i++) {
+      const next = pts[(i + 1) % n];
+      const midX = (pts[i].x + next.x) * 0.5;
+      const midY = (pts[i].y + next.y) * 0.5;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Pulsing dark-acid bio-vein core inside the mutated body
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * (0.42 + 0.06 * Math.sin(spinAngle * 4)), 0, Math.PI * 2);
+    ctx.fillStyle = darkenHex(fillCol, 0.24);
+    ctx.fill();
+    ctx.restore();
   } else {
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
@@ -2404,6 +2451,32 @@ export function drawTankVector(ctx, opts) {
         ctx.restore();
       }
     }
+  }
+
+  // 3C. Crooked glowing mutant eyes on weird Green-Zone Mutants!
+  if (def.isMutant && def.mutantEyes && def.mutantEyes.length) {
+    ctx.save();
+    ctx.rotate(angle);
+    for (let ei = 0; ei < def.mutantEyes.length; ei++) {
+      const eye = def.mutantEyes[ei];
+      const ex = eye.x * radius;
+      const ey = eye.y * radius;
+      const er = Math.max(2.6, eye.r * radius);
+      ctx.fillStyle = '#f7fee7';
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = Math.max(1.2, lineWidth * 0.48);
+      ctx.beginPath();
+      ctx.arc(ex, ey, er, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const lookA = (eye.pupilA || 0) + Math.sin(spinAngle * 2.2 + ei * 1.7) * 0.7;
+      ctx.fillStyle = '#090d16';
+      ctx.beginPath();
+      ctx.arc(ex + Math.cos(lookA) * er * 0.34, ey + Math.sin(lookA) * er * 0.34, er * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   // 4. Mounted Auto-Turrets (drawn cleanly on top of tank body!)
@@ -4707,7 +4780,19 @@ export class ArenaRenderer {
       if (!tank.alive) continue;
       if (tank.x < minX - 100 || tank.x > maxX + 100 || tank.y < minY - 100 || tank.y > maxY + 100) continue;
 
-      const def = TANKS[tank.classId] || TANKS.tank;
+      const def = ensureMutantTankDef(tank.classId) || TANKS[tank.classId] || TANKS.tank;
+      if (tank.radBurnTimer > 0 && tank.alive) {
+        const rp = 0.5 + 0.5 * Math.sin(nowSec * 14 + tank.id);
+        ctx.save();
+        ctx.strokeStyle = `rgba(57, 255, 20, ${(0.38 + rp * 0.35).toFixed(2)})`;
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(tank.x, tank.y, tank.radius * (1.28 + rp * 0.12), nowSec * 2.5, nowSec * 2.5 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
       const isMe = tank === engine.player;
       const visAlpha = isMe ? Math.max(0.28, tank.stealthAlpha) : tank.stealthAlpha;
       const hasMimicBait = !!(def.mimicCannon && (tank.mimicAlpha || 0) > 0.03);
@@ -5867,6 +5952,14 @@ export class ArenaRenderer {
         mctx.lineWidth = 1.4;
         mctx.beginPath();
         mctx.arc(clampM(tank.x * sx, mw), clampM(tank.y * sy, mh), 4.2, 0, Math.PI * 2);
+        mctx.fill();
+        mctx.stroke();
+      } else if (tank.isMutant || tank.team === 'mutant') {
+        mctx.fillStyle = '#39ff14';
+        mctx.strokeStyle = '#14532d';
+        mctx.lineWidth = 1.1;
+        mctx.beginPath();
+        mctx.arc(clampM(tank.x * sx, mw), clampM(tank.y * sy, mh), 2.8, 0, Math.PI * 2);
         mctx.fill();
         mctx.stroke();
       } else if (engine.mode.teams > 0 && engine.player && tank.team === engine.player.team && tank !== engine.player) {

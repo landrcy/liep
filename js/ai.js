@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=41';
-import { getSpecialStatCost } from './config.js?v=41';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=42';
+import { getSpecialStatCost } from './config.js?v=42';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -566,7 +566,7 @@ export function updateBotAI(tank, engine, dt) {
   const def = TANKS[tank.classId] || TANKS.tank;
 
   // 1. Spend skill points & follow committed upgrade path as bot earns XP from breaking shapes/kills!
-  if (!tank.isBoss) {
+  if (!tank.isBoss && !tank.isMutant) {
     ai.statTimer -= dt;
     if (tank.skillPoints > 0 && ai.statTimer <= 0) {
       ai.statTimer = sk.statDelay * (mindset === 'dumb' ? 1.8 : 1.0);
@@ -739,7 +739,7 @@ export function updateBotAI(tank, engine, dt) {
     : mindset === 'aggressive' ? sk.retreatHp * 0.68
     : mindset === 'farmer' ? sk.retreatHp * 1.28
     : sk.retreatHp;
-  const lowHp = !tank.isBoss && tank.hp < tank.maxHp * retreatThresh;
+  const lowHp = !tank.isBoss && !tank.isMutant && tank.hp < tank.maxHp * retreatThresh;
   const provokedId = (engine.simTime - tank.lastDamageAt < 5.0) ? tank.lastAttackerId : null;
 
   // Staggered ~15Hz full spatial decision refresh (spreads 36 bots across frames for ~4x lower AI CPU with identical 60Hz feel!)
@@ -789,7 +789,7 @@ export function updateBotAI(tank, engine, dt) {
 
   // 2A. Check for clearly UNWINNABLE threats nearby — bots smartly run away instead of suiciding!
   let fleeThreat = null;
-  if (!tank.isBoss) {
+  if (!tank.isBoss && !tank.isMutant) {
     const fleeRange = Math.min(600, vision * 0.92);
     let closestThreatD2 = fleeRange * fleeRange;
     engine.forEachNear('tanks', tank.x, tank.y, fleeRange, (other) => {
@@ -1513,8 +1513,41 @@ export function updateBotAI(tank, engine, dt) {
     moveY = moveY * 0.2 + (cy / cd) * 1.4;
   }
 
+  // Green-Zone Mutant Territorial Patrol + Weird Erratic Twitch/Spin Behavior!
+  if (tank.isMutant) {
+    if (engine.radioactiveZone) {
+      const rz = engine.radioactiveZone;
+      const mdx = rz.x - tank.x;
+      const mdy = rz.y - tank.y;
+      const mDist = Math.hypot(mdx, mdy) || 1;
+      if (mDist > rz.r * 0.94) {
+        const pull = mDist > rz.r * 1.15 ? 2.6 : 1.35;
+        moveX = moveX * 0.35 + (mdx / mDist) * pull;
+        moveY = moveY * 0.35 + (mdy / mDist) * pull;
+      }
+    }
+    // Weird unpredictable twitch-swerves & erratic spinning bursts!
+    ai.mutantTwitchTimer = (ai.mutantTwitchTimer || 0) - dt;
+    if (ai.mutantTwitchTimer <= 0) {
+      ai.mutantTwitchTimer = 0.25 + Math.random() * 0.65;
+      const jA = Math.random() * Math.PI * 2;
+      ai.mutantJukeX = Math.cos(jA);
+      ai.mutantJukeY = Math.sin(jA);
+      ai.mutantSpinBurst = (def.mutantSpin && Math.random() < 0.55) || Math.random() < 0.18;
+    }
+    const tw = (def.mutantTwitch || 0.5) * 0.52;
+    moveX += (ai.mutantJukeX || 0) * tw;
+    moveY += (ai.mutantJukeY || 0) * tw;
+    if (ai.mutantSpinBurst) {
+      const spinA = engine.simTime * 5.2 + (tank.id || 0);
+      aimX = tank.x + Math.cos(spinA) * 320;
+      aimY = tank.y + Math.sin(spinA) * 320;
+      fire = true;
+    }
+  }
+
   // Apply subtle human-like stray movement ONLY when completely safe (never while taking damage or fleeing!)
-  if (!tank.isBoss && ai.slipMoveTimer > 0 && ai.damagePanicTimer <= 0 && !lowHp && !fleeThreat) {
+  if (!tank.isBoss && !tank.isMutant && ai.slipMoveTimer > 0 && ai.damagePanicTimer <= 0 && !lowHp && !fleeThreat) {
     const blend = (sk.id === 'none' || sk.id === 'low') ? 0.45 : 0.30;
     moveX = moveX * (1 - blend) + ai.slipMoveX * blend;
     moveY = moveY * (1 - blend) + ai.slipMoveY * blend;

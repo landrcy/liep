@@ -7,8 +7,8 @@
 // Features 0ms Guest Client-Side Prediction with sim-accurate acks & adaptive Host sim-rate sync,
 // <12KiB single-frame 20Hz delta snapshots, zero bufferbloat backpressure, live RTT ping, and background-tab Host yield.
 
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=41';
-import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=41';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=42';
+import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=42';
 
 // Permanent app namespace — NEVER tie to patch numbers so cached & fresh tabs always meet in the same lobby!
 const APP_ID = 'landrcy.github.io/liep';
