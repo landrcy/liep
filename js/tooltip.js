@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=20';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=20';
-import { renderTankPreview } from './renderer.js?v=20';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=21';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=21';
+import { renderTankPreview } from './renderer.js?v=21';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',

@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=20';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=20';
-import { initBotBrain, updateBotAI } from './ai.js?v=20';
-import { sfx } from './audio.js?v=20';
+} from './config.js?v=21';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=21';
+import { initBotBrain, updateBotAI } from './ai.js?v=21';
+import { sfx } from './audio.js?v=21';
 
 let NEXT_ID = 1;
 
@@ -718,11 +718,14 @@ export class GameEngine {
         u.alive = true;
         u.hp = unitMaxHp;
         u.regenCharge = 0;
+        u.lastDamageAt = -999;
       } else if (u.alive) {
         if (unitMaxHp > prevMax) u.hp = Math.min(unitMaxHp, u.hp + (unitMaxHp - prevMax));
         else u.hp = Math.min(u.hp, unitMaxHp);
+        if (u.lastDamageAt === undefined) u.lastDamageAt = -999;
       } else {
         u.regenCharge = Math.min(unitMaxHp, u.regenCharge || 0);
+        if (u.lastDamageAt === undefined) u.lastDamageAt = this.simTime;
       }
     }
 
@@ -746,6 +749,7 @@ export class GameEngine {
         hp: unitMaxHp,
         maxHp: unitMaxHp,
         regenCharge: 0,
+        lastDamageAt: -999,
         recoil: 0,
         fireTimer: (i / Math.max(1, targetCount)) * 0.18,
         wanderAng: ang,
@@ -3549,6 +3553,7 @@ export class GameEngine {
 
     unit.hp -= finalAmt;
     unit.hitFlash = 0.14;
+    unit.lastDamageAt = this.simTime;
     tank.lastDamageAt = this.simTime;
     tank.hitFlash = 0.09;
     if (attackerTank) {
@@ -3562,6 +3567,7 @@ export class GameEngine {
       unit.alive = false;
       unit.hp = 0;
       unit.regenCharge = 0;
+      unit.lastDamageAt = this.simTime;
       this.spawnRingFx(unit.x, unit.y, unit.radius * 0.5, unit.radius * 2.5, tank.color);
       if (tank === this.player) sfx.playPop(false);
     }
@@ -3706,65 +3712,66 @@ export class GameEngine {
       u.y = clamp(u.y + u.vy * dt, u.radius + 4, this.arenaH - u.radius - 4);
       this.resolveCircleWalls(u);
 
-      // 5. Aiming & Clicking to Fire!
+      // 5. Aiming & Firing: click focuses the whole squad at your cursor; otherwise each minion auto-aims & auto-shoots nearby foes/shapes!
+      let shouldShoot = false;
       if (wantsFire) {
         const desired = Math.atan2(tank.input.aimY - u.y, tank.input.aimX - u.x);
         u.angle = wrapAngle(u.angle + wrapAngle(desired - u.angle) * aimLerp);
+        shouldShoot = true;
       } else {
-        const curSpd = Math.hypot(u.vx, u.vy);
-        if (curSpd > 24) {
-          const desired = Math.atan2(u.vy, u.vx);
-          u.angle = wrapAngle(u.angle + wrapAngle(desired - u.angle) * (aimLerp * 0.45));
+        const autoTarget = this.findNearestTargetFrom(tank, u.x, u.y, 470);
+        if (autoTarget) {
+          const desired = Math.atan2(autoTarget.y - u.y, autoTarget.x - u.x);
+          u.angle = wrapAngle(u.angle + wrapAngle(desired - u.angle) * aimLerp);
+          if (Math.abs(wrapAngle(desired - u.angle)) < 0.42) {
+            shouldShoot = true;
+          }
+        } else {
+          const curSpd = Math.hypot(u.vx, u.vy);
+          if (curSpd > 24) {
+            const desired = Math.atan2(u.vy, u.vx);
+            u.angle = wrapAngle(u.angle + wrapAngle(desired - u.angle) * (aimLerp * 0.45));
+          }
         }
       }
 
       u.fireTimer -= dt;
-      if (wantsFire && u.fireTimer <= 0) {
+      if (shouldShoot && u.fireTimer <= 0) {
         this.fireSmolUnit(tank, u);
         u.fireTimer = Math.max(0.08, basePeriod);
-      } else if (!wantsFire && u.fireTimer < 0) {
+      } else if (!shouldShoot && u.fireTimer < 0) {
         u.fireTimer = 0;
       }
     }
 
-    // 6. Segmented Main HP Regeneration & Reviving Dead Mini-Tanks!
-    const noDmgSec = this.simTime - tank.lastDamageAt;
-    if (aliveCount > 0 && noDmgSec >= 2.5) {
-      const hyper = noDmgSec >= 16 ? 0.14 : 0;
+    // 6. Per-Minion Independent Regeneration & 2× Slower Independent Revival (full 1/3 HP per slot)!
+    if (aliveCount > 0) {
       const baseReg = 0.008 + tank.stats.regen * 0.014;
-      // Scale pool by 3x unitMaxHp (normal single-tank maxHp baseline) so healing 1 dead mini-tank feels crisp & fair!
-      const unitMax = units[0].maxHp || 32;
-      let regenPool = (unitMax * 3) * (baseReg + hyper) * dt;
+      for (let i = 0; i < units.length; i++) {
+        const u = units[i];
+        const uNoDmg = this.simTime - (u.lastDamageAt ?? -999);
+        if (uNoDmg < 2.5) continue;
+        const uHyper = uNoDmg >= 16 ? 0.14 : 0;
+        const ownRegenRate = u.maxHp * (baseReg + uHyper);
 
-      // First top up any damaged alive mini-tanks
-      const damaged = units.filter((u) => u.alive && u.hp < u.maxHp);
-      if (damaged.length && regenPool > 0) {
-        const share = regenPool / damaged.length;
-        let used = 0;
-        for (const u of damaged) {
-          const need = u.maxHp - u.hp;
-          const add = Math.min(need, share);
-          u.hp += add;
-          used += add;
-        }
-        regenPool = Math.max(0, regenPool - used);
-      }
-
-      // Remaining regen fills the first dead slot — once full, that mini-tank REVIVES at the blue anchor!
-      if (regenPool > 0) {
-        const deadSlot = units.find((u) => !u.alive);
-        if (deadSlot) {
-          deadSlot.regenCharge = (deadSlot.regenCharge || 0) + regenPool;
-          if (deadSlot.regenCharge >= deadSlot.maxHp) {
-            deadSlot.alive = true;
-            deadSlot.hp = deadSlot.maxHp;
-            deadSlot.regenCharge = 0;
+        if (u.alive) {
+          if (u.hp < u.maxHp) {
+            u.hp = Math.min(u.maxHp, u.hp + ownRegenRate * dt);
+          }
+        } else {
+          // Reviving charges this dead minion's full 1/3 health pool independently, at 2× slower speed (0.5×)!
+          u.regenCharge = (u.regenCharge || 0) + ownRegenRate * 0.5 * dt;
+          if (u.regenCharge >= u.maxHp) {
+            u.alive = true;
+            u.hp = u.maxHp;
+            u.regenCharge = 0;
+            u.lastDamageAt = -999;
             const ang = Math.random() * Math.PI * 2;
-            deadSlot.x = clamp(tank.x + Math.cos(ang) * 24, deadSlot.radius + 6, this.arenaW - deadSlot.radius - 6);
-            deadSlot.y = clamp(tank.y + Math.sin(ang) * 24, deadSlot.radius + 6, this.arenaH - deadSlot.radius - 6);
-            deadSlot.vx = 0;
-            deadSlot.vy = 0;
-            this.spawnRingFx(deadSlot.x, deadSlot.y, deadSlot.radius * 0.5, deadSlot.radius * 2.4, '#38bdf8');
+            u.x = clamp(tank.x + Math.cos(ang) * 24, u.radius + 6, this.arenaW - u.radius - 6);
+            u.y = clamp(tank.y + Math.sin(ang) * 24, u.radius + 6, this.arenaH - u.radius - 6);
+            u.vx = 0;
+            u.vy = 0;
+            this.spawnRingFx(u.x, u.y, u.radius * 0.5, u.radius * 2.4, '#38bdf8');
           }
         }
       }
@@ -5450,6 +5457,16 @@ export class GameEngine {
       if (tank.team && other.team && tank.team === other.team) return;
       // Boss turrets spare low-level (< Lv 20) tanks unless provoked!
       if (tank.isBoss && other.level < 20 && other.id !== tank.lastAttackerId) return;
+      if (TANKS[other.classId]?.smol && other.smolUnits && other.smolUnits.length) {
+        for (const u of other.smolUnits) {
+          if (!u.alive) continue;
+          const dx = u.x - ox;
+          const dy = u.y - oy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) { bestD2 = d2; best = u; }
+        }
+        return;
+      }
       const dx = other.x - ox;
       const dy = other.y - oy;
       const d2 = dx * dx + dy * dy;
@@ -5457,7 +5474,7 @@ export class GameEngine {
     });
     if (best || tank.isBoss) return best;
     this.forEachNear('polys', ox, oy, range, (poly) => {
-      if (poly.hp <= 0) return;
+      if (poly.hp <= 0 || poly.alpha < 0.25) return;
       const dx = poly.x - ox;
       const dy = poly.y - oy;
       const d2 = dx * dx + dy * dy;

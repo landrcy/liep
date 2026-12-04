@@ -166,7 +166,7 @@ export const TANKS = {
     tier: 2,
     unlockLevel: 20,
     branch: 'Smol (Lv 20)',
-    desc: 'Skip Lv 15 → Lv 20 Mini-Tank Squad! Move a transparent blue anchor (toggle with [V]) while 3 autonomous mini-tanks (each 1/3 dmg, pen, knockback & max HP) wander around you, strafe incoming bullets, and focus-fire where you click! Shared segmented HP regens dead mini-tanks back to life. Upgrade More Minions [0] (4 pts/pip, up to +5 → 8 total)!',
+    desc: 'Skip Lv 15 → Lv 20 Mini-Tank Squad! Move a transparent blue anchor (toggle with [V]) while 3 autonomous mini-tanks (each 1/3 dmg, pen, knockback & max HP) wander around you, strafe incoming bullets, auto-shoot nearby foes/shapes, and focus-fire where you click! Each mini-tank has its own independent regen and revives at full 1/3 HP (2× slower). Upgrade More Minions [0] (4 pts/pip, up to +5 → 8 total)!',
     body: 'smol_squad',
     smol: true,
     smolBaseCount: 3,
