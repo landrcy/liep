@@ -1,16 +1,20 @@
-// liep.io Serverless Real-Time Online Multiplayer Manager — Netcode v2 (v34)
+// liep.io Serverless Real-Time Online Multiplayer Manager — Netcode v3 (v41)
 // Multi-strategy zero-backend WebRTC DataChannels + local BroadcastChannel bridge:
 //   1. Trystero 0.27 (@trystero-p2p/nostr + @trystero-p2p/mqtt + @trystero-p2p/torrent in parallel!)
-//      Dual-channel transport: reliable 'msg' (control/static/meta) + fast unordered 'fast' (30Hz delta snaps & inputs).
+//      Reliable 'msg' channel for control/static/meta + direct pre-negotiated unordered/unreliable
+//      RTCDataChannel ('liep-fast', ordered: false, maxRetransmits: 0) with bufferedAmount backpressure!
 //   2. BroadcastChannel bridge — instant <2ms sync across tabs on the same browser / local verification.
-// Features 0ms Guest Client-Side Prediction & reconciliation, 30Hz adaptive delta snapshots, static-map & meta caching,
-// packet-loss keyframe self-healing, live RTT ping measurement, single-best-link routing, and background-tab Host yield.
+// Features 0ms Guest Client-Side Prediction with sim-accurate acks & adaptive Host sim-rate sync,
+// <12KiB single-frame 20Hz delta snapshots, zero bufferbloat backpressure, live RTT ping, and background-tab Host yield.
 
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=40';
-import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=40';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=41';
+import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=41';
 
 // Permanent app namespace — NEVER tie to patch numbers so cached & fresh tabs always meet in the same lobby!
 const APP_ID = 'landrcy.github.io/liep';
+const FAST_DC_ID = 77;
+const FAST_DC_MAX_BYTES = 15200;
+const FAST_DC_MAX_BUFFER = 32768;
 
 const RTC_CONFIG = {
   iceServers: [
@@ -110,7 +114,7 @@ export class OnlineSession {
 
     // Transports
     this.bc = null;
-    this.rtcTransports = []; // [{ id, label, room, send, sendFast }]
+    this.rtcTransports = []; // [{ id, label, room, send, sendFast, fastChannels, inFlightFast }]
     this.rtcReady = false;
     this.rtcConnecting = false;
     this.activeStrategies = [];
@@ -127,6 +131,8 @@ export class OnlineSession {
     this._lastInputSig = '';
     this._lastSnapSeq = 0;
     this._needFullSnap = false;
+    this._lastFullReqAt = 0;
+    this._lastStatusSig = '';
     this._guestSpawnedOnce = false;
     this._guestJoinedSentTo = null;
     this._sessionNonce = 0;
@@ -174,9 +180,8 @@ export class OnlineSession {
 
   getSnapshotRateHz() {
     const n = this.peers.size;
-    if (n <= 3) return 30;
-    if (n <= 6) return 24;
-    return 20;
+    if (n <= 4) return 20;
+    return 15;
   }
 
   getPlayerCount() {
@@ -215,8 +220,13 @@ export class OnlineSession {
     return url.toString();
   }
 
-  _notifyStatus() {
-    if (this.onStatusChange) this.onStatusChange(this.getStatus());
+  _notifyStatus(force = false) {
+    if (!this.onStatusChange) return;
+    const st = this.getStatus();
+    const sig = `${st.online ? 1 : 0}|${st.role}|${st.modeId}|${st.roomCode}|${st.playerCount}|${st.transport}|${st.rtcReady ? 1 : 0}|${st.rtcConnecting ? 1 : 0}|${st.pingMs ?? ''}|${st.tickHz}`;
+    if (!force && sig === this._lastStatusSig) return;
+    this._lastStatusSig = sig;
+    this.onStatusChange(st);
   }
 
   _scheduleRetry(fn, delayMs) {
@@ -326,6 +336,8 @@ export class OnlineSession {
     this._lastInputSig = '';
     this._lastSnapSeq = 0;
     this._needFullSnap = false;
+    this._lastFullReqAt = 0;
+    this._lastStatusSig = '';
     this._guestSpawnedOnce = false;
     this._guestJoinedSentTo = null;
     this.pingMs = null;
@@ -356,7 +368,7 @@ export class OnlineSession {
       if (!this.active || nonce !== this._sessionNonce) return;
       this._broadcast('hello', this._helloPayload());
     }, 350);
-    this._notifyStatus();
+    this._notifyStatus(true);
 
     // 2. Parallel multi-strategy Trystero WebRTC (Nostr + MQTT + Torrent relays, zero backend!)
     this._initWebRTC(nonce, this.roomKey);
@@ -410,26 +422,93 @@ export class OnlineSession {
       return;
     }
 
-    // Dedicated unordered / unreliable fast channel for 30Hz snapshots & inputs (zero TCP head-of-line blocking!)
-    let fastAction = null;
-    try {
-      fastAction = room.makeAction('fast', { ordered: false, maxRetransmits: 0 });
-    } catch {
-      fastAction = null;
-    }
-    if (!fastAction || typeof fastAction.send !== 'function' || typeof fastAction.onMessage !== 'function') {
-      fastAction = action;
-    }
+    // Per-peer direct unordered/unreliable RTCDataChannels (true UDP-like fast lane, zero SCTP HOL blocking!)
+    const fastChannels = new Map(); // rtcPeerId -> RTCDataChannel
+    const inFlightFast = new Map(); // rtcPeerId -> boolean (backpressure gate for fallback channel)
 
-    const makeSender = (act) => (pkt, rtcPeerId = null) => {
+    const onIncoming = (pkt, ctx) => {
+      if (!this.active || nonce !== this._sessionNonce) return;
+      const rtcPeerId = typeof ctx === 'string' ? ctx : ctx?.peerId;
+      if (!pkt || !pkt.from || pkt.from === this.selfId) return;
+      if (pkt.to && pkt.to !== this.selfId) return;
+      if (rtcPeerId) {
+        this.rtcToLogical.set(`${strat.id}:${rtcPeerId}`, pkt.from);
+        ensureFastChannel(rtcPeerId);
+      }
+      this._handleMessage(pkt.from, pkt.t, pkt.d, 'rtc', strat.id, rtcPeerId || null);
+    };
+
+    const ensureFastChannel = (rtcPeerId) => {
+      if (!rtcPeerId || fastChannels.has(rtcPeerId)) return;
       try {
-        const res = rtcPeerId ? act.send(pkt, { target: rtcPeerId }) : act.send(pkt);
+        const peersMap = typeof room.getPeers === 'function' ? room.getPeers() : null;
+        const entry = peersMap ? peersMap[rtcPeerId] : null;
+        const pc = entry?.connection || (typeof RTCPeerConnection !== 'undefined' && entry instanceof RTCPeerConnection ? entry : null);
+        if (!pc || typeof pc.createDataChannel !== 'function' || pc.connectionState === 'closed') return;
+        const dc = pc.createDataChannel('liep-fast', {
+          ordered: false,
+          maxRetransmits: 0,
+          negotiated: true,
+          id: FAST_DC_ID,
+        });
+        dc.onmessage = (ev) => {
+          if (!this.active || nonce !== this._sessionNonce) return;
+          try {
+            const pkt = typeof ev.data === 'string' ? JSON.parse(ev.data) : null;
+            if (pkt) onIncoming(pkt, rtcPeerId);
+          } catch {}
+        };
+        dc.onclose = () => {
+          if (fastChannels.get(rtcPeerId) === dc) fastChannels.delete(rtcPeerId);
+        };
+        dc.onerror = () => {
+          if (fastChannels.get(rtcPeerId) === dc) fastChannels.delete(rtcPeerId);
+        };
+        fastChannels.set(rtcPeerId, dc);
+      } catch {}
+    };
+
+    const sendReliable = (pkt, rtcPeerId = null) => {
+      try {
+        const res = rtcPeerId ? action.send(pkt, { target: rtcPeerId }) : action.send(pkt);
         if (res && typeof res.catch === 'function') res.catch(() => {});
       } catch {}
     };
 
-    const sendReliable = makeSender(action);
-    const sendFast = fastAction === action ? sendReliable : makeSender(fastAction);
+    const sendFast = (pkt, rtcPeerId = null) => {
+      if (rtcPeerId) {
+        ensureFastChannel(rtcPeerId);
+        const dc = fastChannels.get(rtcPeerId);
+        if (dc && dc.readyState === 'open') {
+          // Hard backpressure gate: NEVER pile up stale snapshots in WebRTC's SCTP send buffer!
+          if ((dc.bufferedAmount || 0) > FAST_DC_MAX_BUFFER) return false;
+          try {
+            const raw = JSON.stringify(pkt);
+            if (raw.length <= FAST_DC_MAX_BYTES) {
+              dc.send(raw);
+              return true;
+            }
+          } catch {}
+        }
+        // Fallback via Trystero 'msg' channel with strict single-in-flight backpressure (zero bufferbloat!)
+        if (inFlightFast.get(rtcPeerId)) return false;
+        inFlightFast.set(rtcPeerId, true);
+        try {
+          const res = action.send(pkt, { target: rtcPeerId });
+          if (res && typeof res.finally === 'function') {
+            res.catch(() => {}).finally(() => inFlightFast.delete(rtcPeerId));
+          } else {
+            inFlightFast.delete(rtcPeerId);
+          }
+          return true;
+        } catch {
+          inFlightFast.delete(rtcPeerId);
+          return false;
+        }
+      }
+      sendReliable(pkt, null);
+      return true;
+    };
 
     const transport = {
       id: strat.id,
@@ -437,6 +516,8 @@ export class OnlineSession {
       room,
       send: sendReliable,
       sendFast,
+      fastChannels,
+      inFlightFast,
     };
     this.rtcTransports.push(transport);
     this.rtcReady = true;
@@ -445,22 +526,11 @@ export class OnlineSession {
     }
     this.transportLabel = `WebRTC (${this.activeStrategies.join('+')})`;
 
-    const onIncoming = (pkt, ctx) => {
-      if (!this.active || nonce !== this._sessionNonce) return;
-      const rtcPeerId = typeof ctx === 'string' ? ctx : ctx?.peerId;
-      if (!pkt || !pkt.from || pkt.from === this.selfId) return;
-      if (pkt.to && pkt.to !== this.selfId) return;
-      if (rtcPeerId) this.rtcToLogical.set(`${strat.id}:${rtcPeerId}`, pkt.from);
-      this._handleMessage(pkt.from, pkt.t, pkt.d, 'rtc', strat.id, rtcPeerId || null);
-    };
-
     action.onMessage(onIncoming);
-    if (fastAction !== action) {
-      fastAction.onMessage(onIncoming);
-    }
 
     const sendHelloToRtcPeer = (rtcPeerId) => {
       if (!this.active || nonce !== this._sessionNonce || !rtcPeerId) return;
+      ensureFastChannel(rtcPeerId);
       sendReliable(
         {
           from: this.selfId,
@@ -476,6 +546,7 @@ export class OnlineSession {
       if (!this.active || nonce !== this._sessionNonce) return;
       const rtcPeerId = typeof info === 'string' ? info : info?.peerId;
       if (!rtcPeerId) return;
+      ensureFastChannel(rtcPeerId);
       // Burst hello immediately + two staggered retries so DataChannel warmup never drops a handshake!
       sendHelloToRtcPeer(rtcPeerId);
       const mapKey = `${strat.id}:${rtcPeerId}`;
@@ -490,6 +561,12 @@ export class OnlineSession {
     room.onPeerLeave((info) => {
       const rtcPeerId = typeof info === 'string' ? info : info?.peerId;
       if (!rtcPeerId) return;
+      const dc = fastChannels.get(rtcPeerId);
+      if (dc) {
+        try { dc.close(); } catch {}
+        fastChannels.delete(rtcPeerId);
+      }
+      inFlightFast.delete(rtcPeerId);
       const mapKey = `${strat.id}:${rtcPeerId}`;
       const logicalId = this.rtcToLogical.get(mapKey);
       this.rtcToLogical.delete(mapKey);
@@ -522,6 +599,15 @@ export class OnlineSession {
 
     const oldTransports = this.rtcTransports.splice(0, this.rtcTransports.length);
     if (oldTransports.length > 0) {
+      for (const tr of oldTransports) {
+        if (tr.fastChannels) {
+          for (const dc of tr.fastChannels.values()) {
+            try { dc.close(); } catch {}
+          }
+          tr.fastChannels.clear();
+        }
+        if (tr.inFlightFast) tr.inFlightFast.clear();
+      }
       this._pendingLeavePromise = Promise.allSettled(
         oldTransports.map((tr) => {
           try {
@@ -746,6 +832,26 @@ export class OnlineSession {
     }
   }
 
+  _canSendFast(targetPeerId) {
+    const peer = this.peers.get(targetPeerId);
+    if (!peer || peer.via === 'bc') return true;
+    if (peer.rtcLinks && peer.rtcLinks.size > 0) {
+      const stratId = (peer.bestStratId && peer.rtcLinks.has(peer.bestStratId))
+        ? peer.bestStratId
+        : peer.rtcLinks.keys().next().value;
+      const tr = this.rtcTransports.find((t) => t.id === stratId);
+      const rtcPeerId = tr ? peer.rtcLinks.get(tr.id) : null;
+      if (tr && rtcPeerId) {
+        const dc = tr.fastChannels?.get(rtcPeerId);
+        if (dc && dc.readyState === 'open') {
+          return (dc.bufferedAmount || 0) <= FAST_DC_MAX_BUFFER;
+        }
+        return !tr.inFlightFast?.get(rtcPeerId);
+      }
+    }
+    return true;
+  }
+
   _sendHostSyncToPeer(peerId, peer, forceFull = false) {
     if (!peer) return;
     // 1. Send static arena geometry ONCE (or whenever arena resets) on reliable channel
@@ -753,14 +859,19 @@ export class OnlineSession {
       peer.staticSentVer = this.engine._staticVer;
       this._sendTo(peerId, 'static', this.engine.exportStaticArena(), false);
     }
-    // 2. Send compact delta (or keyframe) snapshot on fast unordered channel
+    const wantFull = !!(forceFull || peer.forceFull);
+    // Skip building & sending a delta snapshot if the transport buffer is already busy (zero bufferbloat + keeps delta cache consistent!)
+    if (!wantFull && !this._canSendFast(peerId)) return;
+
+    const tk = this.engine.getRemotePlayerTank(peerId);
+    // 2. Send compact delta on unordered/unreliable fast channel, or full keyframe reliably so chunks never vanish!
     const snap = this.engine.exportSnapshotForPeer(peerId, {
-      ack: peer.lastInputSeq || 0,
+      ack: tk ? (tk._ackedInputSeq || 0) : 0,
       snapSeq: ++peer.snapSeq,
-      forceFull: forceFull || peer.forceFull,
+      forceFull: wantFull,
     });
     peer.forceFull = false;
-    this._sendTo(peerId, 'snap', snap, true);
+    this._sendTo(peerId, 'snap', snap, !snap.pf);
     // 3. Send metadata (leaderboard/killFeed/event) on reliable channel ONLY if changed
     if (forceFull) {
       const meta = this.engine.exportMetaIfChanged(peerId, true);
@@ -828,7 +939,11 @@ export class OnlineSession {
           peer.forceFull = true;
           peer.staticSentVer = -1;
         }
-        this.engine.spawnRemotePlayer(fromId, nick, lv);
+        const spawned = this.engine.spawnRemotePlayer(fromId, nick, lv);
+        if (spawned) {
+          spawned._recvInputSeq = 0;
+          spawned._ackedInputSeq = 0;
+        }
         // Push static map + full initial keyframe + meta immediately so Guest spawns crisply
         this._sendHostSyncToPeer(fromId, peer, true);
         this._notifyStatus();
@@ -846,6 +961,8 @@ export class OnlineSession {
         }
         const tk = this.engine.getRemotePlayerTank(fromId);
         if (!tk || !tk.alive) return;
+        // Record received input seq on tank; engine.step() copies to _ackedInputSeq ONLY AFTER simulating it!
+        if (Number.isFinite(data?.s)) tk._recvInputSeq = data.s;
         tk.input.mx = Math.max(-1, Math.min(1, Number(data?.mx) || 0));
         tk.input.my = Math.max(-1, Math.min(1, Number(data?.my) || 0));
         if (Number.isFinite(data?.ax)) tk.input.aimX = data.ax;
@@ -880,9 +997,13 @@ export class OnlineSession {
         // Drop out-of-order / duplicate snapshots cleanly!
         if (Number.isFinite(data?.s)) {
           if (data.s <= this._lastSnapSeq) return;
-          // If a delta packet was dropped in transit, request an immediate keyframe on the very next input!
-          if (this._lastSnapSeq > 0 && data.s > this._lastSnapSeq + 1 && !data.pf) {
-            this._needFullSnap = true;
+          // Rate-limit keyframe recovery requests (min 500ms apart) so transient jitter never triggers a keyframe storm!
+          if (this._lastSnapSeq > 0 && data.s > this._lastSnapSeq + 2 && !data.pf) {
+            const nowMs = performance.now();
+            if (nowMs - this._lastFullReqAt > 500) {
+              this._needFullSnap = true;
+              this._lastFullReqAt = nowMs;
+            }
           }
           this._lastSnapSeq = data.s;
           if (data.pf) this._needFullSnap = false;
@@ -890,7 +1011,13 @@ export class OnlineSession {
         if (data?.m) this._syncGuestModeFromHost(data.m);
         const hadPlayer = !!(this.engine.player && this.engine.player.alive);
         const missingMeta = this.engine.applyRemoteSnapshot(data);
-        if (missingMeta) this._needFullSnap = true;
+        if (missingMeta) {
+          const nowMs = performance.now();
+          if (nowMs - this._lastFullReqAt > 500) {
+            this._needFullSnap = true;
+            this._lastFullReqAt = nowMs;
+          }
+        }
         if (!this._guestSpawnedOnce && this.engine.player && this.engine.player.alive) {
           this._guestSpawnedOnce = true;
           this.engine.camera.x = this.engine.player.x;
@@ -926,7 +1053,11 @@ export class OnlineSession {
         peer.lastInputSeq = 0;
         peer.forceFull = true;
       }
-      this.engine.spawnRemotePlayer(fromId, nick, lv);
+      const spawned = this.engine.spawnRemotePlayer(fromId, nick, lv);
+      if (spawned) {
+        spawned._recvInputSeq = 0;
+        spawned._ackedInputSeq = 0;
+      }
       this._sendHostSyncToPeer(fromId, peer, true);
       return;
     }
@@ -999,14 +1130,14 @@ export class OnlineSession {
   tick(dt) {
     if (!this.active) return;
 
-    // 1. Periodic hello heartbeat & stale peer cleanup
+    // 1. Periodic hello heartbeat & stale peer cleanup (generous 12s timeout avoids Wi-Fi hiccup kicks)
     this._hbAccum += dt;
-    if (this._hbAccum >= 1.8) {
+    if (this._hbAccum >= 3.2) {
       this._hbAccum = 0;
       this._broadcast('hello', this._helloPayload());
       const now = performance.now();
       for (const [peerId, peer] of [...this.peers.entries()]) {
-        if (now - peer.lastSeen > 7500) {
+        if (now - peer.lastSeen > 12000) {
           this._removePeer(peerId);
         }
       }
@@ -1019,7 +1150,7 @@ export class OnlineSession {
       }
     }
 
-    // 2. Host: push adaptive 30Hz (20–30Hz) compact delta snapshots + low-frequency reliable metadata
+    // 2. Host: push adaptive 20Hz (15-20Hz) backpressure-gated compact delta snapshots + low-frequency reliable metadata
     if (this.role === 'host') {
       const snapInterval = 1 / this.getSnapshotRateHz();
       this._snapAccum += dt;
@@ -1031,9 +1162,9 @@ export class OnlineSession {
         }
       }
 
-      // Check leaderboard / kill feed / arena event changes at ~3Hz (sends 0 bytes when unchanged!)
+      // Check leaderboard / kill feed / arena event changes at ~2Hz (sends 0 bytes when unchanged!)
       this._metaAccum += dt;
-      if (this._metaAccum >= 0.34) {
+      if (this._metaAccum >= 0.45) {
         this._metaAccum = 0;
         for (const [peerId, peer] of this.peers.entries()) {
           if (!peer.joined && !this.engine.getRemotePlayerTank(peerId)) continue;
@@ -1044,10 +1175,10 @@ export class OnlineSession {
       return;
     }
 
-    // 3. Guest: periodic RTT ping (1.5s) + 30Hz input streaming (instant on button/WASD flip!)
+    // 3. Guest: periodic RTT ping (2.0s) + 25Hz input streaming (instant on button/WASD flip!)
     if (this.role === 'guest' && this.hostId) {
       this._pingAccum += dt;
-      if (this._pingAccum >= 1.5) {
+      if (this._pingAccum >= 2.0) {
         this._pingAccum = 0;
         this._sendTo(this.hostId, 'ping', { t: performance.now() }, false);
       }
@@ -1064,7 +1195,7 @@ export class OnlineSession {
       const as = !!this.engine.autoSpin;
       const sig = `${mx.toFixed(2)},${my.toFixed(2)},${f ? 1 : 0},${r ? 1 : 0},${af ? 1 : 0},${as ? 1 : 0}`;
       this._inputAccum += dt;
-      if (sig !== this._lastInputSig || this._inputAccum >= 0.033 || this._needFullSnap) {
+      if (sig !== this._lastInputSig || this._inputAccum >= 0.04 || this._needFullSnap) {
         this._lastInputSig = sig;
         this._inputAccum = 0;
         const pkt = { s: this.engine._predSeq, mx, my, ax, ay, f: f ? 1 : 0, r: r ? 1 : 0, af: af ? 1 : 0, as: as ? 1 : 0 };

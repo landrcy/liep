@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=40';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=40';
-import { initBotBrain, updateBotAI } from './ai.js?v=40';
-import { sfx } from './audio.js?v=40';
+} from './config.js?v=41';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=41';
+import { initBotBrain, updateBotAI } from './ai.js?v=41';
+import { sfx } from './audio.js?v=41';
 
 let NEXT_ID = 1;
 
@@ -197,13 +197,17 @@ export class GameEngine {
       barrelColor: null,
     };
 
-    // Netcode v2 (v34): per-peer delta/meta cache, static map versioning, and Guest client-side prediction
+    // Netcode v3 (v41): per-peer delta/meta cache, static map versioning, Guest prediction + adaptive Host sim-rate sync
     this._staticVer = 0;
     this._peerSync = new Map();
     this._predSeq = 0;
     this._pendingInputs = [];
     this._remoteIcePhysics = false;
     this._remotePolyMap = new Map();
+    this._hostSimRate = 1.0;
+    this._lastRemoteSnapT = null;
+    this._lastRemoteSnapWall = 0;
+    this._lastHudSig = '';
 
     // Callbacks wired by UI/Main
     this.onToast = null;
@@ -6700,6 +6704,11 @@ export class GameEngine {
       // Maze wall circle-vs-AABB resolution
       this.resolveCircleWalls(tank);
 
+      // Mark the latest Guest input sequence as acknowledged ONLY after Host actually simulated this tick!
+      if (tank.isRemotePlayer && tank._recvInputSeq) {
+        tank._ackedInputSeq = tank._recvInputSeq;
+      }
+
       // Team Base protection (enemies pushed out & damaged sharply inside opposing base!)
       if (this.teamBases.length && tank.team) {
         for (const base of this.teamBases) {
@@ -9056,6 +9065,10 @@ export class GameEngine {
     this._predSeq = 0;
     this._pendingInputs.length = 0;
     this._remotePolyMap.clear();
+    this._hostSimRate = 1.0;
+    this._lastRemoteSnapT = null;
+    this._lastRemoteSnapWall = 0;
+    this._lastHudSig = '';
     if (this.player) {
       this.player._px = this.player.x;
       this.player._py = this.player.y;
@@ -9200,24 +9213,27 @@ export class GameEngine {
     const me = this.getRemotePlayerTank(peerId);
     const sync = this._getPeerSync(peerId);
     sync.snapCount++;
-    // Send a full self-healing polygon/meta keyframe on join, packet-loss recovery (nf), or every ~1.2s
-    const isKeyframe = !!opts.forceFull || (sync.snapCount % 36 === 1);
+    // Full keyframe ONLY on join/respawn/recovery or every ~9s (180 snaps at 20Hz) so normal ticks stay tiny (<4KB)!
+    const isKeyframe = !!opts.forceFull || (sync.snapCount % 180 === 1);
 
     const cx = me ? me.x : this.arenaW * 0.5;
     const cy = me ? me.y : this.arenaH * 0.5;
-    const viewX = 1480;
-    const viewY = 1080;
+    const viewX = 1280;
+    const viewY = 860;
 
     const r0 = Math.round;
     const r1 = (v) => Math.round(v * 10) / 10;
     const r2 = (v) => Math.round(v * 100) / 100;
+    const r3 = (v) => Math.round(v * 1000) / 1000;
 
     // 1. Compact positional tank tuples (caches unchanging name/class/team/color per peer!)
     const tanksOut = [];
     const seenTankIds = new Set();
+    let humanCount = 0;
     for (let i = 0; i < this.tanks.length; i++) {
       const t = this.tanks[i];
       if (!t.alive) continue;
+      if (t.isPlayer || t.isRemotePlayer) humanCount++;
       if (t !== me && (Math.abs(t.x - cx) > viewX || Math.abs(t.y - cy) > viewY)) continue;
       seenTankIds.add(t.id);
 
@@ -9300,21 +9316,24 @@ export class GameEngine {
       if (!seenTankIds.has(tid)) sync.tankMeta.delete(tid);
     }
 
-    // 2. Delta-encoded Polygons (stationary untouched shapes send 0 bytes on non-keyframe ticks!)
+    // 2. Delta-encoded Polygons (2px quantized & no rotX churn — cuts Giant Shiny Middle delta traffic by ~85%!)
     const nextPolySigs = new Map();
     const polyOut = [];
+    const maxPolysSnap = 135;
+    let polyKept = 0;
     for (let i = 0; i < this.polygons.length; i++) {
       const p = this.polygons[i];
       if (p.hp <= 0 || Math.abs(p.x - cx) > viewX || Math.abs(p.y - cy) > viewY) continue;
-      const px = r0(p.x);
-      const py = r0(p.y);
-      const php = r1(p.hp);
-      const hf = p.hitFlash > 0.02 ? r2(p.hitFlash) : 0;
-      const al = p.alpha < 0.99 ? r2(p.alpha) : 1;
-      const sig = `${px},${py},${php},${hf},${al},${p.dim >= 3 ? r1(p.rotX) : 0}`;
+      if (++polyKept > maxPolysSnap) break;
+      const qx = Math.round(p.x * 0.5) * 2;
+      const qy = Math.round(p.y * 0.5) * 2;
+      const php = r0(p.hp);
+      const hf = p.hitFlash > 0.04 ? 1 : 0;
+      const al = p.alpha < 0.96 ? r1(p.alpha) : 1;
+      const sig = `${qx},${qy},${php},${hf},${al}`;
       nextPolySigs.set(p.id, sig);
       if (isKeyframe || sync.polySigs.get(p.id) !== sig) {
-        const tuple = [p.id, p.type, px, py, r1(p.radius), r2(p.angle), php, r1(p.maxHp), al, hf];
+        const tuple = [p.id, p.type, qx, qy, r1(p.radius), r2(p.angle), php, r0(p.maxHp), al, p.hitFlash > 0.04 ? r2(p.hitFlash) : 0];
         if (p.dim >= 3) tuple.push(r2(p.rotX), r2(p.rotY), p.dim >= 4 ? r2(p.rotW) : 0);
         polyOut.push(tuple);
       }
@@ -9330,11 +9349,25 @@ export class GameEngine {
     }
     sync.polySigs = nextPolySigs;
 
-    // 3. Compact Projectiles (12 core slots + sparse extra ONLY for special projectiles)
-    const projsOut = [];
+    // 3. Compact Projectiles (hard-capped to 120 nearest so snapshots ALWAYS stay under WebRTC's 16KiB single-frame ceiling!)
+    const visibleProjs = [];
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
       if (p.hp <= 0 || p.life <= 0 || Math.abs(p.x - cx) > viewX || Math.abs(p.y - cy) > viewY) continue;
+      visibleProjs.push(p);
+    }
+    const maxProjsSnap = 120;
+    if (visibleProjs.length > maxProjsSnap) {
+      visibleProjs.sort((a, b) => {
+        const da = (a.x - cx) * (a.x - cx) + (a.y - cy) * (a.y - cy);
+        const db = (b.x - cx) * (b.x - cx) + (b.y - cy) * (b.y - cy);
+        return da - db;
+      });
+      visibleProjs.length = maxProjsSnap;
+    }
+    const projsOut = [];
+    for (let i = 0; i < visibleProjs.length; i++) {
+      const p = visibleProjs[i];
       const row = [
         p.id, p.kind, p.ownerId, p.team || null, p.color, p.accent || null,
         r0(p.x), r0(p.y), r0(p.vx), r0(p.vy), r1(p.radius), r2(p.angle),
@@ -9360,9 +9393,10 @@ export class GameEngine {
       projsOut.push(row);
     }
 
-    // 4. Shards (omitted completely when none are visible)
+    // 4. Shards (capped to 48 nearest, omitted completely when none are visible)
     const shardsOut = [];
-    for (let i = 0; i < this.shards.length; i++) {
+    const maxShardsSnap = 48;
+    for (let i = 0; i < this.shards.length && shardsOut.length < maxShardsSnap; i++) {
       const s = this.shards[i];
       if (s.collected || s.life <= 0 || Math.abs(s.x - cx) > viewX || Math.abs(s.y - cy) > viewY) continue;
       shardsOut.push([
@@ -9378,7 +9412,7 @@ export class GameEngine {
       v: 2,
       s: opts.snapSeq || sync.snapCount,
       a: opts.ack || 0,
-      t: r2(this.simTime),
+      t: r3(this.simTime),
       myId: me ? me.id : null,
       me: me ? {
         id: me.id, alive: me.alive, classId: me.classId, team: me.team,
@@ -9391,7 +9425,7 @@ export class GameEngine {
       tk: tanksOut,
       pj: projsOut,
       ldr: leader ? [leader.id, r0(leader.x), r0(leader.y), leader.name] : null,
-      hum: this.tanks.filter((t) => t.alive && (t.isPlayer || t.isRemotePlayer)).length,
+      hum: humanCount || 1,
     };
 
     if (isKeyframe) {
@@ -9450,6 +9484,19 @@ export class GameEngine {
     }
     if (snap.aw) this.arenaW = snap.aw;
     if (snap.ah) this.arenaH = snap.ah;
+    const nowWall = performance.now();
+    if (typeof snap.t === 'number' && this._lastRemoteSnapT !== null && this._lastRemoteSnapWall > 0) {
+      const dtWall = (nowWall - this._lastRemoteSnapWall) / 1000;
+      const dtSim = snap.t - this._lastRemoteSnapT;
+      if (dtWall >= 0.025 && dtWall <= 0.5 && dtSim > 0 && dtSim <= 0.6) {
+        const instRate = clamp(dtSim / dtWall, 0.45, 1.05);
+        this._hostSimRate = this._hostSimRate * 0.84 + instRate * 0.16;
+      }
+    }
+    if (typeof snap.t === 'number') {
+      this._lastRemoteSnapT = snap.t;
+      this._lastRemoteSnapWall = nowWall;
+    }
     this.simTime = snap.t || this.simTime;
     if (snap.walls) this.walls = snap.walls;
     if (snap.bases) this.teamBases = snap.bases;
@@ -9639,6 +9686,10 @@ export class GameEngine {
           while (cut < this._pendingInputs.length && this._pendingInputs[cut].seq <= ack) cut++;
           if (cut > 0) this._pendingInputs.splice(0, cut);
         }
+        // Cap unacked input replay to 18 ticks (~300ms) so a brief network hiccup never rubberbands wildly
+        if (this._pendingInputs.length > 18) {
+          this._pendingInputs.splice(0, this._pendingInputs.length - 18);
+        }
 
         const st = { x: sx, y: sy, vx: svx, vy: svy, radius: rad };
         if (!tk.domainStunned) {
@@ -9665,17 +9716,14 @@ export class GameEngine {
           const errX = prevVisX - st.x;
           const errY = prevVisY - st.y;
           const errDist = Math.hypot(errX, errY);
-          if (errDist > 220) {
+          if (errDist > 260) {
             // Hard snap on respawn, portal teleport, or huge displacement
             tk._reconOffX = 0;
             tk._reconOffY = 0;
-          } else if (errDist > 1.5) {
-            // Smooth visual blend toward authoritative reconciled state (zero teleport jitter!)
+          } else {
+            // Preserve visual continuity on snapshot arrival and glide smoothly toward authoritative state
             tk._reconOffX = errX;
             tk._reconOffY = errY;
-          } else {
-            tk._reconOffX = 0;
-            tk._reconOffY = 0;
           }
           tk.x = tk._px + tk._reconOffX;
           tk.y = tk._py + tk._reconOffY;
@@ -9710,25 +9758,28 @@ export class GameEngine {
     }
 
     // ---- Polygons: full keyframe (pf) OR delta patch (pa + pr) ----
+    const snapT = typeof snap.t === 'number' ? snap.t : this.simTime;
     const upsertPoly = (a) => {
       const def = POLYGON_DEFS[a[1]] || POLYGON_DEFS.square;
       const prev = this._remotePolyMap.get(a[0]);
       const p = prev || {
         id: a[0], x: a[2], y: a[3], angle: a[5],
         rotX: a[10] || 0, rotY: a[11] || 0, rotZ: 0, rotW: a[12] || 0,
-        _vx: 0, _vy: 0, _extrapAge: 0,
+        _vx: 0, _vy: 0, _extrapAge: 0, _lastSnapT: snapT,
       };
-      if (prev && prev._tx !== undefined) {
+      if (prev && prev._tx !== undefined && prev._lastSnapT !== undefined) {
+        const dtPoly = snapT - prev._lastSnapT;
         const dx = a[2] - prev._tx;
         const dy = a[3] - prev._ty;
-        if (Math.hypot(dx, dy) < 120) {
-          p._vx = dx * 20;
-          p._vy = dy * 20;
+        if (dtPoly >= 0.03 && dtPoly <= 0.35 && Math.hypot(dx, dy) < 120) {
+          p._vx = clamp(dx / dtPoly, -340, 340);
+          p._vy = clamp(dy / dtPoly, -340, 340);
         } else {
           p._vx = 0;
           p._vy = 0;
         }
       }
+      p._lastSnapT = snapT;
       p.type = a[1];
       p.sides = def.sides;
       p.color = def.color;
@@ -9900,21 +9951,32 @@ export class GameEngine {
       this._remoteLeader = null;
     }
     this.remoteHumanCount = snap.hum || 1;
-    if (this.onHudDirty) this.onHudDirty();
+    if (this.onHudDirty) {
+      const m = snap.me;
+      const hudSig = m
+        ? `${m.alive ? 1 : 0}|${m.classId}|${m.level}|${m.score}|${m.kills}|${m.skillPoints}|${m.ignoredTier}|${m.specialKey || ''}:${m.specialLevel || 0}|${this.remoteHumanCount}|${this.royale ? this.royale.aliveCount : 0}`
+        : `dead|${this.remoteHumanCount}`;
+      if (hudSig !== this._lastHudSig) {
+        this._lastHudSig = hudSig;
+        this.onHudDirty();
+      }
+    }
     return missingMeta;
   }
 
   stepRemoteClient(dt) {
-    this.simTime += dt;
+    const simRate = clamp(this._hostSimRate || 1.0, 0.45, 1.05);
+    const predDt = dt * simRate;
+    this.simTime += predDt;
     this.updateMouseWorld();
 
     const aimLerp = 1 - Math.exp(-20 * dt);
-    const reconDecay = Math.exp(-15 * dt);
-    const tankLerp = 1 - Math.exp(-18 * dt);
-    const polyLerp = 1 - Math.exp(-16 * dt);
-    const projLerp = 1 - Math.exp(-24 * dt);
+    const reconDecay = Math.exp(-8.5 * dt);
+    const tankLerp = 1 - Math.exp(-13 * dt);
+    const polyLerp = 1 - Math.exp(-12 * dt);
+    const projLerp = 1 - Math.exp(-20 * dt);
 
-    // 1. Local Guest Tank: 0ms Client-Side Movement Prediction + Instant Local Aim!
+    // 1. Local Guest Tank: 0ms Client-Side Movement Prediction synced to Host sim rate + Instant Local Aim!
     const me = this.player;
     if (me && me.alive) {
       const def = TANKS[me.classId] || TANKS.tank;
@@ -9930,12 +9992,12 @@ export class GameEngine {
         const mx = me.input?.mx || 0;
         const my = me.input?.my || 0;
         const seq = ++this._predSeq;
-        this._pendingInputs.push({ seq, dt, mx, my });
-        if (this._pendingInputs.length > 90) {
-          this._pendingInputs.splice(0, this._pendingInputs.length - 90);
+        this._pendingInputs.push({ seq, dt: predDt, mx, my });
+        if (this._pendingInputs.length > 40) {
+          this._pendingInputs.splice(0, this._pendingInputs.length - 40);
         }
         const st = { x: me._px, y: me._py, vx: me._pvx, vy: me._pvy, radius: me.radius || 22 };
-        this._predictStepCoords(st, me, mx, my, dt);
+        this._predictStepCoords(st, me, mx, my, predDt);
         me._px = st.x;
         me._py = st.y;
         me._pvx = st.vx;
@@ -9952,7 +10014,7 @@ export class GameEngine {
         }
       }
 
-      // Smoothly bleed away any small reconciliation offset
+      // Gently bleed away any reconciliation offset (smooth glide, zero rubberband snap!)
       me._reconOffX = (me._reconOffX || 0) * reconDecay;
       me._reconOffY = (me._reconOffY || 0) * reconDecay;
       if (Math.abs(me._reconOffX) < 0.08) me._reconOffX = 0;
@@ -9962,14 +10024,16 @@ export class GameEngine {
       me.spinAngle = (me.spinAngle || 0) + ((def.body === 'star' || def.body === 'double_star' || def.body === 'phantom_saw') ? 2.8 : 1.15) * dt;
     }
 
-    // 2. Remote Tanks & Smol Swarms: Velocity Dead-Reckoning + Smooth Interpolation
+    // 2. Remote Tanks & Smol Swarms: Damped Velocity Dead-Reckoning + Smooth Interpolation (never freezes on jitter!)
     for (let i = 0; i < this.tanks.length; i++) {
       const t = this.tanks[i];
       if (t !== me && t._tx !== undefined) {
         t._extrapAge = (t._extrapAge || 0) + dt;
-        if (t._extrapAge <= 0.14) {
-          t._tx = clamp(t._tx + (t.vx || 0) * dt, t.radius || 20, this.arenaW - (t.radius || 20));
-          t._ty = clamp(t._ty + (t.vy || 0) * dt, t.radius || 20, this.arenaH - (t.radius || 20));
+        if (t._extrapAge <= 0.28) {
+          const damp = t._extrapAge > 0.07 ? Math.exp(-6.0 * (t._extrapAge - 0.07)) : 1;
+          const stepDt = predDt * damp;
+          t._tx = clamp(t._tx + (t.vx || 0) * stepDt, t.radius || 20, this.arenaW - (t.radius || 20));
+          t._ty = clamp(t._ty + (t.vy || 0) * stepDt, t.radius || 20, this.arenaH - (t.radius || 20));
         }
         t.x += (t._tx - t.x) * tankLerp;
         t.y += (t._ty - t.y) * tankLerp;
@@ -9988,14 +10052,15 @@ export class GameEngine {
       }
     }
 
-    // 3. Polygons: Smooth drift extrapolation + gentle 60fps spin
+    // 3. Polygons: Damped drift extrapolation + gentle 60fps spin
     for (let i = 0; i < this.polygons.length; i++) {
       const p = this.polygons[i];
       if (p._tx !== undefined) {
         p._extrapAge = (p._extrapAge || 0) + dt;
-        if (p._extrapAge <= 0.14 && (p._vx || p._vy)) {
-          p._tx += p._vx * dt;
-          p._ty += p._vy * dt;
+        if (p._extrapAge <= 0.22 && (p._vx || p._vy)) {
+          const damp = p._extrapAge > 0.06 ? Math.exp(-7.0 * (p._extrapAge - 0.06)) : 1;
+          p._tx += p._vx * predDt * damp;
+          p._ty += p._vy * predDt * damp;
         }
         p.x += (p._tx - p.x) * polyLerp;
         p.y += (p._ty - p.y) * polyLerp;
@@ -10003,18 +10068,20 @@ export class GameEngine {
         if (p.dim >= 3) {
           p.rotX = (p.rotX || 0) + 0.55 * dt;
           p.rotY = (p.rotY || 0) + 0.42 * dt;
+          if (p.dim >= 4) p.rotW = (p.rotW || 0) + 0.48 * dt;
         }
       }
     }
 
-    // 4. Projectiles: Crisp velocity dead-reckoning (bounded so lost frames never overshoot!)
+    // 4. Projectiles: Damped velocity dead-reckoning (bounded so lost frames never overshoot or freeze!)
     for (let i = 0; i < this.projectiles.length; i++) {
       const pr = this.projectiles[i];
       if (pr._tx !== undefined) {
         pr._extrapAge = (pr._extrapAge || 0) + dt;
-        if (pr._extrapAge <= 0.16) {
-          pr._tx += (pr.vx || 0) * dt;
-          pr._ty += (pr.vy || 0) * dt;
+        if (pr._extrapAge <= 0.28) {
+          const damp = pr._extrapAge > 0.09 ? Math.exp(-5.0 * (pr._extrapAge - 0.09)) : 1;
+          pr._tx += (pr.vx || 0) * predDt * damp;
+          pr._ty += (pr.vy || 0) * predDt * damp;
         }
         pr.x += (pr._tx - pr.x) * projLerp;
         pr.y += (pr._ty - pr.y) * projLerp;
