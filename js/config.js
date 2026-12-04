@@ -302,7 +302,7 @@ export const GAME_MODES = {
   giant: {
     id: 'giant',
     label: 'Giant',
-    desc: 'Colossal 3× mega-arena with 64 bots, 4 Purple Sanctuary zones, and a glowing Green Radioactive Core packed with new Radioactive Parts!',
+    desc: 'Colossal 3× mega-arena with 64 bots, 4 Purple Sanctuary zones, and a glowing Green Shiny Middle where ONLY shinies spawn — including Shiny 3D Squares, Shiny 3D Triangles, Shiny 3D Octagons & Shiny 4D Tesseracts!',
     arenaW: 21600,
     arenaH: 21600,
     botCount: 64,
@@ -362,29 +362,39 @@ export const ARENA_EVENT_DEFS = {
 };
 
 export const POLYGON_DEFS = {
-  square:         { sides: 4, radius: 17, hp: 22,   bodyDmg: 8,  xp: 9,     color: COLORS.square,        spin: 0.35 },
-  triangle:       { sides: 3, radius: 20, hp: 52,   bodyDmg: 10, xp: 22,    color: COLORS.triangle,      spin: 0.45 },
-  pentagon:       { sides: 5, radius: 30, hp: 175,  bodyDmg: 14, xp: 105,   color: COLORS.pentagon,      spin: 0.25 },
-  hexagon:        { sides: 6, radius: 46, hp: 740,  bodyDmg: 18, xp: 450,   color: COLORS.hexagon,       spin: 0.16 },
-  octagon:        { sides: 8, radius: 56, hp: 1450, bodyDmg: 20, xp: 920,   color: COLORS.octagon,       spin: 0.12 },
-  alpha_pentagon: { sides: 5, radius: 92, hp: 4300, bodyDmg: 24, xp: 2400,  color: COLORS.alphaPentagon, spin: 0.08 },
-  green_square:   { sides: 4, radius: 19, hp: 215,  bodyDmg: 10, xp: 900,   color: COLORS.shinyGreen,    spin: 0.65, shiny: true },
-  green_triangle: { sides: 3, radius: 22, hp: 460,  bodyDmg: 12, xp: 1950,  color: COLORS.shinyGreen,    spin: 0.70, shiny: true },
-  green_pentagon: { sides: 5, radius: 34, hp: 1700, bodyDmg: 16, xp: 8800,  color: COLORS.shinyGreen,    spin: 0.55, shiny: true },
-  crasher:        { sides: 3, radius: 13, hp: 36,   bodyDmg: 11, xp: 15,    color: COLORS.crasher,       spin: 0, isCrasher: true },
-  big_crasher:    { sides: 3, radius: 18, hp: 85,   bodyDmg: 14, xp: 34,    color: COLORS.crasher,       spin: 0, isCrasher: true },
-  // Radioactive Middle Parts (exclusive to Giant map's glowing Green Radioactive Core!)
-  rad_cell:       { sides: 6, radius: 26, hp: 420,  bodyDmg: 17, xp: 480,   color: '#4ade80', spin: 0.52, radioactive: true, radKind: 'cell',    label: 'Radioactive Cell' },
-  rad_crystal:    { sides: 4, radius: 36, hp: 980,  bodyDmg: 21, xp: 1250,  color: '#22c55e', spin: 0.42, radioactive: true, radKind: 'crystal', label: 'Radioactive Crystal' },
-  rad_isotope:    { sides: 8, radius: 52, hp: 2400, bodyDmg: 24, xp: 3400,  color: '#84cc16', spin: 0.30, radioactive: true, radKind: 'isotope', label: 'Radioactive Isotope' },
-  rad_core:       { sides: 10, radius: 88, hp: 7200, bodyDmg: 30, xp: 14500, color: '#39ff14', spin: 0.18, radioactive: true, radKind: 'core',   label: 'Alpha Reactor Core' },
-  rad_drone:      { sides: 3, radius: 16, hp: 165,  bodyDmg: 16, xp: 120,   color: '#43ff64', spin: 0, isCrasher: true, radioactive: true, radKind: 'drone', label: 'Mutant Rad-Crasher' },
+  square:               { sides: 4, radius: 17, hp: 22,    bodyDmg: 8,  xp: 9,      color: COLORS.square,        spin: 0.35 },
+  triangle:             { sides: 3, radius: 20, hp: 52,    bodyDmg: 10, xp: 22,     color: COLORS.triangle,      spin: 0.45 },
+  pentagon:             { sides: 5, radius: 30, hp: 175,   bodyDmg: 14, xp: 105,    color: COLORS.pentagon,      spin: 0.25 },
+  hexagon:              { sides: 6, radius: 46, hp: 740,   bodyDmg: 18, xp: 450,    color: COLORS.hexagon,       spin: 0.16 },
+  octagon:              { sides: 8, radius: 56, hp: 1450,  bodyDmg: 20, xp: 920,    color: COLORS.octagon,       spin: 0.12 },
+  alpha_pentagon:       { sides: 5, radius: 92, hp: 4300,  bodyDmg: 24, xp: 2400,   color: COLORS.alphaPentagon, spin: 0.08 },
+  green_square:         { sides: 4, radius: 19, hp: 215,   bodyDmg: 10, xp: 900,    color: COLORS.shinyGreen,    spin: 0.65, shiny: true, label: 'Shiny Square' },
+  green_triangle:       { sides: 3, radius: 22, hp: 460,   bodyDmg: 12, xp: 1950,   color: COLORS.shinyGreen,    spin: 0.70, shiny: true, label: 'Shiny Triangle' },
+  green_pentagon:       { sides: 5, radius: 34, hp: 1700,  bodyDmg: 16, xp: 8800,   color: COLORS.shinyGreen,    spin: 0.55, shiny: true, label: 'Shiny Pentagon' },
+  shiny_hexagon:        { sides: 6, radius: 48, hp: 3100,  bodyDmg: 20, xp: 14500,  color: COLORS.shinyGreen,    spin: 0.34, shiny: true, label: 'Shiny Hexagon' },
+  shiny_octagon:        { sides: 8, radius: 58, hp: 5200,  bodyDmg: 23, xp: 24000,  color: COLORS.shinyGreen,    spin: 0.26, shiny: true, label: 'Shiny Octagon' },
+  shiny_alpha_pentagon: { sides: 5, radius: 95, hp: 11500, bodyDmg: 28, xp: 45000,  color: COLORS.shinyGreen,    spin: 0.16, shiny: true, label: 'Shiny Alpha Pentagon' },
+  shiny_crasher:        { sides: 3, radius: 15, hp: 165,   bodyDmg: 15, xp: 420,    color: COLORS.shinyGreen,    spin: 0, isCrasher: true, shiny: true, label: 'Shiny Crasher' },
+  shiny_big_crasher:    { sides: 3, radius: 20, hp: 340,   bodyDmg: 18, xp: 920,    color: COLORS.shinyGreen,    spin: 0, isCrasher: true, shiny: true, label: 'Shiny Big Crasher' },
+  crasher:              { sides: 3, radius: 13, hp: 36,    bodyDmg: 11, xp: 15,     color: COLORS.crasher,       spin: 0, isCrasher: true },
+  big_crasher:          { sides: 3, radius: 18, hp: 85,    bodyDmg: 14, xp: 34,     color: COLORS.crasher,       spin: 0, isCrasher: true },
+  // Radioactive Parts (kept available for Admin Spawner)
+  rad_cell:             { sides: 6, radius: 26, hp: 420,   bodyDmg: 17, xp: 480,    color: '#4ade80', spin: 0.52, radioactive: true, radKind: 'cell',    label: 'Radioactive Cell' },
+  rad_crystal:          { sides: 4, radius: 36, hp: 980,   bodyDmg: 21, xp: 1250,   color: '#22c55e', spin: 0.42, radioactive: true, radKind: 'crystal', label: 'Radioactive Crystal' },
+  rad_isotope:          { sides: 8, radius: 52, hp: 2400,  bodyDmg: 24, xp: 3400,   color: '#84cc16', spin: 0.30, radioactive: true, radKind: 'isotope', label: 'Radioactive Isotope' },
+  rad_core:             { sides: 10, radius: 88, hp: 7200, bodyDmg: 30, xp: 14500,  color: '#39ff14', spin: 0.18, radioactive: true, radKind: 'core',    label: 'Alpha Reactor Core' },
+  rad_drone:            { sides: 3, radius: 16, hp: 165,   bodyDmg: 16, xp: 120,    color: '#43ff64', spin: 0, isCrasher: true, radioactive: true, radKind: 'drone', label: 'Mutant Rad-Crasher' },
   // Super-rare bigger, darker 3D shapes spawning in the center Pentagon Nest!
-  cube3d:         { sides: 4, radius: 58, hp: 2500, bodyDmg: 22, xp: 4200,  color: '#b89624', spin: 0.42, dim: 3, mesh: 'cube',      label: '3D Square' },
-  tetra3d:        { sides: 3, radius: 64, hp: 3400, bodyDmg: 24, xp: 6400,  color: '#a83236', spin: 0.48, dim: 3, mesh: 'pyramid',   label: '3D Triangle' },
-  octa3d:         { sides: 8, radius: 80, hp: 5800, bodyDmg: 28, xp: 12500, color: '#3f4ca8', spin: 0.28, dim: 3, mesh: 'octaprism', label: '3D Octagon' },
+  cube3d:               { sides: 4, radius: 58, hp: 2500,  bodyDmg: 22, xp: 4200,   color: '#b89624', spin: 0.42, dim: 3, mesh: 'cube',      label: '3D Square' },
+  tetra3d:              { sides: 3, radius: 64, hp: 3400,  bodyDmg: 24, xp: 6400,   color: '#a83236', spin: 0.48, dim: 3, mesh: 'pyramid',   label: '3D Triangle' },
+  octa3d:               { sides: 8, radius: 80, hp: 5800,  bodyDmg: 28, xp: 12500,  color: '#3f4ca8', spin: 0.28, dim: 3, mesh: 'octaprism', label: '3D Octagon' },
   // Ultra-rare 4D Hypercube spawning in the center (DOUBLED XP reward!)
-  tesseract4d:    { sides: 4, radius: 86, hp: 9500, bodyDmg: 32, xp: 68000, color: '#582aa3', spin: 0.36, dim: 4, mesh: 'tesseract', label: '4D Tesseract' },
+  tesseract4d:          { sides: 4, radius: 86, hp: 9500,  bodyDmg: 32, xp: 68000,  color: '#582aa3', spin: 0.36, dim: 4, mesh: 'tesseract', label: '4D Tesseract' },
+  // Radiant SHINY 3D & 4D shapes spawning in the Giant map's Shiny Middle!
+  shiny_cube3d:         { sides: 4, radius: 60, hp: 6200,  bodyDmg: 25, xp: 28000,  color: COLORS.shinyGreen, spin: 0.50, dim: 3, mesh: 'cube',      shiny: true, label: 'Shiny 3D Square' },
+  shiny_tetra3d:        { sides: 3, radius: 66, hp: 8200,  bodyDmg: 27, xp: 38000,  color: COLORS.shinyGreen, spin: 0.56, dim: 3, mesh: 'pyramid',   shiny: true, label: 'Shiny 3D Triangle' },
+  shiny_octa3d:         { sides: 8, radius: 82, hp: 13500, bodyDmg: 31, xp: 64000,  color: COLORS.shinyGreen, spin: 0.34, dim: 3, mesh: 'octaprism', shiny: true, label: 'Shiny 3D Octagon' },
+  shiny_tesseract4d:    { sides: 4, radius: 90, hp: 22000, bodyDmg: 36, xp: 160000, color: COLORS.shinyGreen, spin: 0.44, dim: 4, mesh: 'tesseract', shiny: true, label: 'Shiny 4D Tesseract' },
 };
 
 // Level 1 -> 200 XP progression (T2 Lv15, T3 Lv30, T4 Lv45, T5 Apex Lv60, T6 Lv90, T7 Mythic Lv125, T8 Sovereign Lv150, T9 Titan Lv175, FINAL MEGASHIP Lv200!)

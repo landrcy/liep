@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=38';
-import { TANKS } from './tanks.js?v=38';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=39';
+import { TANKS } from './tanks.js?v=39';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -150,10 +150,45 @@ const TESSERACT_4D = (() => {
   return { v, edges, faces };
 })();
 
+function drawShinySparkle(ctx, x, y, r, rot = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = '#f7fee7';
+  ctx.strokeStyle = '#15803d';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const rad = i % 2 === 0 ? r : r * 0.26;
+    if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function draw3DPolygon(ctx, poly, baseColor) {
   const mesh = MESH_3D[poly.mesh] || MESH_3D.cube;
   const tSpin = poly.rotY || 0;
   const tWobble = poly.rotX || 0;
+  const isShiny = !!poly.shiny;
+
+  // Radiant neon shiny-green halo behind Shiny 3D shapes!
+  if (isShiny) {
+    const pulse = 0.5 + 0.5 * Math.sin(tSpin * 4.5 + (poly.id || 0));
+    ctx.save();
+    ctx.fillStyle = `rgba(137, 255, 105, ${(0.20 + pulse * 0.14).toFixed(2)})`;
+    ctx.strokeStyle = `rgba(74, 222, 128, ${(0.45 + pulse * 0.25).toFixed(2)})`;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(poly.x, poly.y, poly.radius * (1.20 + pulse * 0.07), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Keep every 3D shape tilted so multiple faceted sides are ALWAYS clearly visible (never flat edge-on!)
   let rx, ry, rz;
@@ -163,7 +198,7 @@ function draw3DPolygon(ctx, poly, baseColor) {
     ry = 0.34 * Math.cos(tWobble * 0.5);
     rz = tSpin;
   } else if (poly.mesh === 'pyramid') {
-    // Keep the 3D apex cleanly inside the triangle silhouette so all 3 shaded crimson slopes ALWAYS show!
+    // Keep the 3D apex cleanly inside the triangle silhouette so all 3 shaded slopes ALWAYS show!
     rx = 0.24 + Math.sin(tWobble * 0.72) * 0.14;
     ry = 0.22 * Math.cos(tWobble * 0.58);
     rz = tSpin;
@@ -214,12 +249,12 @@ function draw3DPolygon(ctx, poly, baseColor) {
     const sign = nz >= 0 ? 1 : -1;
     const lDot = ((nx * -0.44 + ny * -0.66 + nz * 0.61) * sign) / nLen;
     // Bold faceted Diep shading contrast so top/left/right faces read unmistakably 3D!
-    const shade = 0.54 + Math.max(0, lDot) * 0.64;
+    const shade = (isShiny ? 0.58 : 0.54) + Math.max(0, lDot) * (isShiny ? 0.58 : 0.64);
     drawList.push({ face, avgZ, shade });
   }
   drawList.sort((a, b) => a.avgZ - b.avgZ);
 
-  const strokeCol = darkenHex(baseColor, 0.45);
+  const strokeCol = isShiny ? '#14532d' : darkenHex(baseColor, 0.45);
   ctx.lineWidth = poly.radius > 70 ? 4.4 : 3.8;
   ctx.lineJoin = 'round';
 
@@ -236,9 +271,15 @@ function draw3DPolygon(ctx, poly, baseColor) {
     ctx.fill();
     ctx.stroke();
   }
+
+  if (isShiny && poly.hitFlash <= 0) {
+    const gl = 0.72 + 0.28 * Math.sin(tSpin * 6.0 + (poly.id || 0));
+    drawShinySparkle(ctx, poly.x + poly.radius * 0.58, poly.y - poly.radius * 0.56, 11 * gl, tSpin * 0.6);
+  }
 }
 
 function draw4DTesseract(ctx, poly, baseColor) {
+  const isShiny = !!poly.shiny;
   const aXW = poly.rotW || 0;
   const aYW = (poly.rotW || 0) * 0.68;
   const aXZ = poly.rotY || 0;
@@ -280,11 +321,22 @@ function draw4DTesseract(ctx, poly, baseColor) {
     };
   });
 
-  // Subtle dark translucent outer hyper-aura ring (crisp flat vector, no blurry blob)
+  // Subtle translucent outer hyper-aura ring (crisp flat vector, radiant neon green when Shiny!)
   ctx.save();
-  ctx.fillStyle = poly.hitFlash > 0 ? 'rgba(255, 100, 100, 0.22)' : 'rgba(88, 42, 163, 0.14)';
-  ctx.strokeStyle = darkenHex(baseColor, 0.42);
-  ctx.lineWidth = 2.2;
+  if (isShiny) {
+    const pulse = 0.5 + 0.5 * Math.sin(aXW * 3.5 + (poly.id || 0));
+    ctx.fillStyle = `rgba(137, 255, 105, ${(0.16 + pulse * 0.12).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(poly.x, poly.y, poly.radius * (1.24 + pulse * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = poly.hitFlash > 0
+    ? 'rgba(255, 100, 100, 0.22)'
+    : isShiny
+    ? 'rgba(74, 222, 128, 0.22)'
+    : 'rgba(88, 42, 163, 0.14)';
+  ctx.strokeStyle = isShiny ? '#4ade80' : darkenHex(baseColor, 0.42);
+  ctx.lineWidth = isShiny ? 3.0 : 2.2;
   ctx.setLineDash([8, 7]);
   ctx.beginPath();
   ctx.arc(poly.x, poly.y, poly.radius * 1.06, aXZ, aXZ + Math.PI * 2);
@@ -304,6 +356,8 @@ function draw4DTesseract(ctx, poly, baseColor) {
     const isInner = item.wAvg > 0.15;
     ctx.fillStyle = poly.hitFlash > 0
       ? 'rgba(255, 110, 110, 0.28)'
+      : isShiny
+      ? (isInner ? 'rgba(137, 255, 105, 0.30)' : 'rgba(34, 197, 94, 0.22)')
       : isInner
       ? 'rgba(139, 92, 246, 0.22)'
       : 'rgba(59, 32, 118, 0.20)';
@@ -325,12 +379,14 @@ function draw4DTesseract(ctx, poly, baseColor) {
   })).sort((a, b) => a.depth - b.depth);
 
   ctx.lineCap = 'round';
-  const darkOutline = '#1c1036';
+  const darkOutline = isShiny ? '#0b3b18' : '#1c1036';
   for (const e of sortedEdges) {
     const a = pts[e.i];
     const b = pts[e.j];
     const innerCol = poly.hitFlash > 0
       ? '#ff6464'
+      : isShiny
+      ? (e.bit === 3 ? '#ecfccb' : e.wAvg > 0 ? '#89ff69' : '#22c55e')
       : e.bit === 3
       ? '#c084fc'     // 4D W-axis connecting struts!
       : e.wAvg > 0
@@ -353,13 +409,21 @@ function draw4DTesseract(ctx, poly, baseColor) {
   // 3. Crisp vertex joints on all 16 4D corners
   for (const p of pts) {
     const vr = p.w > 0 ? 4.2 : 3.0;
-    ctx.fillStyle = p.w > 0 ? '#e0f2fe' : '#a855f7';
+    ctx.fillStyle = isShiny
+      ? (p.w > 0 ? '#f7fee7' : '#89ff69')
+      : (p.w > 0 ? '#e0f2fe' : '#a855f7');
     ctx.strokeStyle = darkOutline;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(p.x, p.y, vr, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+
+  if (isShiny && poly.hitFlash <= 0) {
+    const gl = 0.78 + 0.22 * Math.sin(aXW * 5.0 + (poly.id || 0));
+    drawShinySparkle(ctx, poly.x + poly.radius * 0.72, poly.y - poly.radius * 0.72, 14 * gl, -aXZ * 0.5);
+    drawShinySparkle(ctx, poly.x - poly.radius * 0.66, poly.y + poly.radius * 0.64, 9.5 * gl, aXZ * 0.7);
   }
 }
 

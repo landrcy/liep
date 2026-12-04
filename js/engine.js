@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=38';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=38';
-import { initBotBrain, updateBotAI } from './ai.js?v=38';
-import { sfx } from './audio.js?v=38';
+} from './config.js?v=39';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=39';
+import { initBotBrain, updateBotAI } from './ai.js?v=39';
+import { sfx } from './audio.js?v=39';
 
 let NEXT_ID = 1;
 
@@ -38,21 +38,51 @@ const POLYGON_STOMACH_SIZE = {
   triangle: 5,
   green_triangle: 5,
   crasher: 5,
+  shiny_crasher: 5,
   big_crasher: 9,
+  shiny_big_crasher: 9,
   pentagon: 10,
   green_pentagon: 10,
   hexagon: 16,
+  shiny_hexagon: 16,
   octagon: 24,
+  shiny_octagon: 24,
   alpha_pentagon: 44,
+  shiny_alpha_pentagon: 44,
   rad_cell: 12,
   rad_crystal: 18,
   rad_isotope: 28,
   rad_core: 54,
   rad_drone: 8,
   cube3d: 60,
+  shiny_cube3d: 60,
   tetra3d: 60,
+  shiny_tetra3d: 60,
   octa3d: 64,
+  shiny_octa3d: 64,
   tesseract4d: 88,
+  shiny_tesseract4d: 88,
+};
+
+// Promotes any normal polygon type to its exact Shiny equivalent when spawning inside Giant map's Shiny Middle!
+const SHINY_PROMOTE_MAP = {
+  square: 'green_square',
+  triangle: 'green_triangle',
+  pentagon: 'green_pentagon',
+  hexagon: 'shiny_hexagon',
+  octagon: 'shiny_octagon',
+  alpha_pentagon: 'shiny_alpha_pentagon',
+  crasher: 'shiny_crasher',
+  big_crasher: 'shiny_big_crasher',
+  rad_cell: 'shiny_hexagon',
+  rad_crystal: 'green_square',
+  rad_isotope: 'shiny_octagon',
+  rad_core: 'shiny_alpha_pentagon',
+  rad_drone: 'shiny_crasher',
+  cube3d: 'shiny_cube3d',
+  tetra3d: 'shiny_tetra3d',
+  octa3d: 'shiny_octa3d',
+  tesseract4d: 'shiny_tesseract4d',
 };
 
 function clamp(v, lo, hi) {
@@ -372,32 +402,62 @@ export class GameEngine {
           this.spawnPolygon(i < 5 ? 'hexagon' : 'pentagon', pz.x + Math.cos(ang) * dist, pz.y + Math.sin(ang) * dist, false);
         }
       }
-      // Seed the glowing Green Radioactive Middle with all 5 brand-new Radioactive Parts!
+      // Seed the glowing Green Shiny Middle exclusively with SHINY shapes (Shiny 2D, 3D Squares/Triangles/Octagons & Shiny 4D Tesseracts!)
       const rz = this.radioactiveZone;
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2 + Math.random() * 0.3;
-        const dist = 180 + Math.random() * (rz.r * 0.45);
-        this.spawnPolygon('rad_core', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      for (let i = 0; i < 2; i++) {
+        const ang = (i / 2) * Math.PI * 2 + Math.random() * 0.6;
+        const dist = 120 + Math.random() * (rz.r * 0.28);
+        this.spawnPolygon('shiny_tesseract4d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
-      for (let i = 0; i < 14; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const dist = 140 + Math.random() * (rz.r * 0.72);
-        this.spawnPolygon('rad_isotope', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.4;
+        const dist = 210 + Math.random() * (rz.r * 0.46);
+        this.spawnPolygon('shiny_cube3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
-      for (let i = 0; i < 20; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const dist = 120 + Math.random() * (rz.r * 0.85);
-        this.spawnPolygon('rad_crystal', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2 + 0.4 + Math.random() * 0.4;
+        const dist = 220 + Math.random() * (rz.r * 0.50);
+        this.spawnPolygon('shiny_tetra3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
-      for (let i = 0; i < 28; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const dist = 90 + Math.random() * (rz.r * 0.92);
-        this.spawnPolygon('rad_cell', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2 + Math.random() * 0.5;
+        const dist = 200 + Math.random() * (rz.r * 0.48);
+        this.spawnPolygon('shiny_octa3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 5; i++) {
+        const ang = (i / 5) * Math.PI * 2 + Math.random() * 0.4;
+        const dist = 240 + Math.random() * (rz.r * 0.56);
+        this.spawnPolygon('shiny_alpha_pentagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 8; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const dist = 160 + Math.random() * (rz.r * 0.70);
-        this.spawnPolygon('rad_drone', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        const dist = 180 + Math.random() * (rz.r * 0.72);
+        this.spawnPolygon('shiny_octagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 10; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 140 + Math.random() * (rz.r * 0.80);
+        this.spawnPolygon('shiny_hexagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 16; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 110 + Math.random() * (rz.r * 0.86);
+        this.spawnPolygon('green_pentagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 18; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 90 + Math.random() * (rz.r * 0.90);
+        this.spawnPolygon('green_triangle', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 20; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 80 + Math.random() * (rz.r * 0.92);
+        this.spawnPolygon('green_square', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+      }
+      for (let i = 0; i < 10; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 150 + Math.random() * (rz.r * 0.72);
+        this.spawnPolygon(i < 4 ? 'shiny_big_crasher' : 'shiny_crasher', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
     } else {
       // Guarantee iconic Alpha Pentagons & Octagons in the central Pentagon Nest (respecting area cap!)
@@ -424,13 +484,15 @@ export class GameEngine {
       }
     }
 
-    // Rare chance to seed 1 darker 3D polyhedron deep inside the center nest / radioactive core!
+    // Rare chance to seed 1 extra 3D polyhedron deep inside the center nest (always Shiny in Giant mode!)
     if (this.mode.id !== 'sandbox' && Math.random() < 0.25) {
       const centerSeedR = this.radioactiveZone ? this.radioactiveZone.r : Math.min(this.arenaW, this.arenaH) * 0.12;
       const a = Math.random() * Math.PI * 2;
       const d = 60 + Math.random() * (centerSeedR * 0.42);
       const r3 = Math.random();
-      const t3 = r3 < 0.44 ? 'cube3d' : r3 < 0.78 ? 'tetra3d' : 'octa3d';
+      const t3 = this.mode.giant
+        ? (r3 < 0.44 ? 'shiny_cube3d' : r3 < 0.78 ? 'shiny_tetra3d' : 'shiny_octa3d')
+        : (r3 < 0.44 ? 'cube3d' : r3 < 0.78 ? 'tetra3d' : 'octa3d');
       const x3 = this.arenaW * 0.5 + Math.cos(a) * d;
       const y3 = this.arenaH * 0.5 + Math.sin(a) * d;
       if (this.countPolysInArea(x3, y3) < this.getAreaLimit(x3, y3)) {
@@ -1862,12 +1924,37 @@ export class GameEngine {
     return boss;
   }
 
-  spawnPolygon(type, x, y, fadeIn = false) {
-    const def = POLYGON_DEFS[type] || POLYGON_DEFS.square;
+  pickGiantShinyMiddleType() {
+    const roll = Math.random();
+    if (roll < 0.015) return 'shiny_tesseract4d';
+    if (roll < 0.042) return 'shiny_octa3d';
+    if (roll < 0.078) return 'shiny_tetra3d';
+    if (roll < 0.118) return 'shiny_cube3d';
+    if (roll < 0.175) return 'shiny_alpha_pentagon';
+    if (roll < 0.265) return 'shiny_octagon';
+    if (roll < 0.380) return 'shiny_hexagon';
+    if (roll < 0.560) return 'green_pentagon';
+    if (roll < 0.750) return 'green_triangle';
+    if (roll < 0.935) return 'green_square';
+    return roll < 0.975 ? 'shiny_crasher' : 'shiny_big_crasher';
+  }
+
+  spawnPolygon(type, x, y, fadeIn = false, allowNonShinyInGiantMiddle = false) {
+    let resolvedType = type;
+    if (!allowNonShinyInGiantMiddle && this.mode?.giant && this.radioactiveZone) {
+      const rz = this.radioactiveZone;
+      if (Math.hypot(x - rz.x, y - rz.y) <= rz.r) {
+        const rawDef = POLYGON_DEFS[resolvedType];
+        if (!rawDef || !rawDef.shiny) {
+          resolvedType = SHINY_PROMOTE_MAP[resolvedType] || this.pickGiantShinyMiddleType();
+        }
+      }
+    }
+    const def = POLYGON_DEFS[resolvedType] || POLYGON_DEFS.square;
     const dim = def.dim || 2;
     const poly = {
       id: NEXT_ID++,
-      type,
+      type: resolvedType,
       sides: def.sides,
       radius: def.radius,
       hp: def.hp,
@@ -1940,7 +2027,8 @@ export class GameEngine {
 
   trySpawnRareDimensionalShape() {
     if (this.mode.id === 'sandbox') return;
-    const nestR = Math.min(this.arenaW, this.arenaH) * 0.105;
+    const isGiantShinyCore = !!(this.mode.giant && this.radioactiveZone);
+    const nestR = isGiantShinyCore ? this.radioactiveZone.r : Math.min(this.arenaW, this.arenaH) * 0.105;
     let count3d = 0;
     let count4d = 0;
     for (const p of this.polygons) {
@@ -1948,23 +2036,39 @@ export class GameEngine {
       else if (p.dim === 4) count4d++;
     }
 
-    // Ultra-rare 4D Tesseract in the dead center!
-    if (count4d === 0 && Math.random() < 0.032) {
+    // Ultra-rare 4D Tesseract in the dead center (Shiny 4D Tesseract in Giant's Shiny Middle!)
+    const max4d = isGiantShinyCore ? 2 : 1;
+    const chance4d = isGiantShinyCore ? 0.14 : 0.032;
+    if (count4d < max4d && Math.random() < chance4d) {
       const a = Math.random() * Math.PI * 2;
       const d = Math.random() * nestR * 0.45;
-      this.spawnPolygon('tesseract4d', this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d, true);
-      this.pushToast('ULTRA RARE: A 4D Tesseract has materialized in the center!', 'is-apex');
+      const kind4d = isGiantShinyCore ? 'shiny_tesseract4d' : 'tesseract4d';
+      this.spawnPolygon(kind4d, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d, true);
+      this.pushToast(
+        isGiantShinyCore
+          ? 'ULTRA RARE: A Shiny 4D Tesseract has materialized in the Shiny Middle!'
+          : 'ULTRA RARE: A 4D Tesseract has materialized in the center!',
+        'is-apex'
+      );
       return;
     }
 
-    // Super-rare bigger, darker 3D Square, 3D Triangle, or 3D Octagon in the center Nest!
-    if (count3d < 2 && Math.random() < 0.14) {
+    // Super-rare 3D Square, 3D Triangle, or 3D Octagon in the center Nest (all Shiny 3D in Giant!)
+    const max3d = isGiantShinyCore ? 10 : 2;
+    const chance3d = isGiantShinyCore ? 0.42 : 0.14;
+    if (count3d < max3d && Math.random() < chance3d) {
       const a = Math.random() * Math.PI * 2;
       const d = 40 + Math.random() * nestR * 0.72;
       const r = Math.random();
-      const type = r < 0.40 ? 'cube3d' : r < 0.74 ? 'tetra3d' : 'octa3d';
+      const type = isGiantShinyCore
+        ? (r < 0.40 ? 'shiny_cube3d' : r < 0.74 ? 'shiny_tetra3d' : 'shiny_octa3d')
+        : (r < 0.40 ? 'cube3d' : r < 0.74 ? 'tetra3d' : 'octa3d');
       const poly = this.spawnPolygon(type, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d, true);
-      this.pushToast(`RARE: A giant ${poly.label} appeared in the center Nest!`);
+      this.pushToast(
+        isGiantShinyCore
+          ? `SHINY CORE: A ${poly.label} materialized in the Shiny Middle!`
+          : `RARE: A giant ${poly.label} appeared in the center Nest!`
+      );
     }
   }
 
@@ -2060,12 +2164,7 @@ export class GameEngine {
     for (let i = 0; i < desired; i++) {
       let type;
       if (inRadioactive) {
-        const roll = Math.random();
-        if (roll < 0.045) type = 'rad_core';
-        else if (roll < 0.22) type = 'rad_isotope';
-        else if (roll < 0.50) type = 'rad_crystal';
-        else if (roll < 0.88) type = 'rad_cell';
-        else type = 'rad_drone';
+        type = this.pickGiantShinyMiddleType();
       } else if (inNest) {
         const roll = Math.random();
         if (roll < 0.006) type = 'green_pentagon';
@@ -2101,8 +2200,19 @@ export class GameEngine {
       const dist = inCorner
         ? (i === 0 ? Math.random() * 24 : (42 + Math.random() * 102))
         : (i === 0 ? Math.random() * 20 : (40 + Math.random() * 68));
-      const px = clamp(cx + Math.cos(ang) * dist, 55, this.arenaW - 55);
-      const py = clamp(cy + Math.sin(ang) * dist, 55, this.arenaH - 55);
+      let px = clamp(cx + Math.cos(ang) * dist, 55, this.arenaW - 55);
+      let py = clamp(cy + Math.sin(ang) * dist, 55, this.arenaH - 55);
+      if (inRadioactive && this.radioactiveZone) {
+        const rz = this.radioactiveZone;
+        const dx = px - rz.x;
+        const dy = py - rz.y;
+        const d = Math.hypot(dx, dy);
+        if (d > rz.r - 45) {
+          const sc = (rz.r - 45) / (d || 1);
+          px = rz.x + dx * sc;
+          py = rz.y + dy * sc;
+        }
+      }
       if (this.isInsideWall(px, py, 34)) continue;
       if (this.countPolysInArea(px, py) >= this.getAreaLimit(px, py)) continue;
       this.spawnPolygon(type, px, py, fadeIn);
@@ -2337,15 +2447,15 @@ export class GameEngine {
       } else if (kind === 'pentagon_cluster') {
         for (let i = 0; i < 5; i++) {
           const a = (i / 5) * Math.PI * 2;
-          this.spawnPolygon('pentagon', ox + Math.cos(a) * 65, oy + Math.sin(a) * 65);
+          this.spawnPolygon('pentagon', ox + Math.cos(a) * 65, oy + Math.sin(a) * 65, false, true);
         }
       } else if (kind === 'crasher_swarm') {
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * Math.PI * 2;
-          this.spawnPolygon(i % 2 === 0 ? 'crasher' : 'big_crasher', ox + Math.cos(a) * 80, oy + Math.sin(a) * 80);
+          this.spawnPolygon(i % 2 === 0 ? 'crasher' : 'big_crasher', ox + Math.cos(a) * 80, oy + Math.sin(a) * 80, false, true);
         }
       } else {
-        this.spawnPolygon(kind, ox, oy);
+        this.spawnPolygon(kind, ox, oy, false, true);
       }
       sfx.playPop(true);
     } else if (cat === 'bot') {
@@ -5046,10 +5156,10 @@ export class GameEngine {
         const def = TANKS[attackerTank.classId];
         const mode = def?.necroConvert;
         if (mode) {
-          const isSq = poly.type === 'square' || poly.type === 'green_square' || poly.type === 'cube3d';
-          const isTri = poly.type === 'triangle' || poly.type === 'green_triangle' || poly.type === 'crasher' || poly.type === 'big_crasher' || poly.type === 'tetra3d';
-          const isPent = poly.type === 'pentagon' || poly.type === 'green_pentagon' || poly.type === 'alpha_pentagon';
-          const isOcta = poly.type === 'octagon' || poly.type === 'octa3d';
+          const isSq = poly.type === 'square' || poly.type === 'green_square' || poly.type === 'cube3d' || poly.type === 'shiny_cube3d';
+          const isTri = poly.type === 'triangle' || poly.type === 'green_triangle' || poly.type === 'crasher' || poly.type === 'big_crasher' || poly.type === 'shiny_crasher' || poly.type === 'shiny_big_crasher' || poly.type === 'tetra3d' || poly.type === 'shiny_tetra3d';
+          const isPent = poly.type === 'pentagon' || poly.type === 'green_pentagon' || poly.type === 'alpha_pentagon' || poly.type === 'shiny_alpha_pentagon';
+          const isOcta = poly.type === 'octagon' || poly.type === 'shiny_octagon' || poly.type === 'octa3d' || poly.type === 'shiny_octa3d';
 
           if (mode === 'square' && isSq) {
             this.spawnRevivedDrone(attackerTank, 'necroDrone', poly.x, poly.y, poly.angle);
@@ -5203,10 +5313,10 @@ export class GameEngine {
       return;
     }
 
-    // Case 2: Pink Crasher -> permanent cursor-guided enemy-only homing orb(s)!
-    if (!stagedNormal && (tp === 'crasher' || tp === 'big_crasher')) {
-      const big = tp === 'big_crasher';
-      this.spawnRingFx(ox, oy, 8, 22, '#f177dd');
+    // Case 2: Crashers & Shiny Crashers -> permanent cursor-guided homing orb(s) (hitting enemies & blocks)!
+    if (!stagedNormal && (tp === 'crasher' || tp === 'big_crasher' || tp === 'shiny_crasher' || tp === 'shiny_big_crasher')) {
+      const big = tp === 'big_crasher' || tp === 'shiny_big_crasher';
+      this.spawnRingFx(ox, oy, 8, 22, tp.startsWith('shiny_') ? '#89ff69' : '#f177dd');
       if (tank === this.player) sfx.playShot('bullet', 0.055);
       this.spawnScavengerHomingOrb(tank, ox, oy, backAng, big, lvScale, cfg);
       return;
@@ -5221,13 +5331,19 @@ export class GameEngine {
     let kbPower = 1.0 * (cfg.bulletKbMult || 1);
 
     if (stagedNormal) {
-      const shinyBoost = (tp === 'green_square' || tp === 'green_triangle' || tp === 'green_pentagon') ? 1.45 : 1.0;
+      const shinyBoost = (POLYGON_DEFS[tp]?.shiny) ? 1.45 : 1.0;
       dmg *= shinyBoost;
       penHp *= shinyBoost;
     } else {
-      // Larger octagons / Alpha Pentagons / Alpha Octagons / 3D & 4D shapes -> colossal ultra-strong bullets!
-      const megaBoost = tp === 'tesseract4d' ? 2.1 : (tp === 'octa3d' || tp === 'tetra3d' || tp === 'cube3d') ? 1.55 : 1.30;
-      radius = clamp(25.5 * (tp === 'tesseract4d' ? 1.18 : 1.0) * (cfg.bulletSizeMult || 1), 24, 34);
+      // Larger octagons / Alpha Pentagons / 3D & 4D shapes (and radiant Shiny versions!) -> colossal ultra-strong bullets!
+      const isShinyMega = !!POLYGON_DEFS[tp]?.shiny;
+      const baseMega = (tp === 'tesseract4d' || tp === 'shiny_tesseract4d')
+        ? 2.1
+        : (tp === 'octa3d' || tp === 'tetra3d' || tp === 'cube3d' || tp === 'shiny_octa3d' || tp === 'shiny_tetra3d' || tp === 'shiny_cube3d')
+        ? 1.55
+        : 1.30;
+      const megaBoost = baseMega * (isShinyMega ? 1.25 : 1.0);
+      radius = clamp(25.5 * ((tp === 'tesseract4d' || tp === 'shiny_tesseract4d') ? 1.18 : 1.0) * (cfg.bulletSizeMult || 1), 24, 34);
       spd = 395;
       dmg = 78 * lvScale * megaBoost * (cfg.bulletDmgMult || 1);
       penHp = 104 * lvScale * megaBoost * (cfg.bulletDmgMult || 1);
@@ -6380,14 +6496,32 @@ export class GameEngine {
       this.crasherTimer = 3.8;
       let crashers = 0;
       for (let i = 0; i < this.polygons.length; i++) if (this.polygons[i].isCrasher) crashers++;
-      if (crashers < 14 && this.polygons.length < this.mode.maxPolygons) {
-        const nestR = Math.min(this.arenaW, this.arenaH) * 0.11;
-        const a = Math.random() * Math.PI * 2;
-        const d = 80 + Math.random() * nestR;
-        const cx = this.arenaW * 0.5 + Math.cos(a) * d;
-        const cy = this.arenaH * 0.5 + Math.sin(a) * d;
-        if (this.countPolysInArea(cx, cy) < this.getAreaLimit(cx, cy)) {
-          this.spawnPolygon(Math.random() < 0.28 ? 'big_crasher' : 'crasher', cx, cy, true);
+      const maxCrashers = this.mode.giant ? 28 : 14;
+      if (crashers < maxCrashers && this.polygons.length < this.mode.maxPolygons) {
+        if (this.mode.giant && this.radioactiveZone && this.purpleZones && this.purpleZones.length) {
+          const inShinyCore = Math.random() < 0.5;
+          const zone = inShinyCore
+            ? this.radioactiveZone
+            : this.purpleZones[Math.floor(Math.random() * this.purpleZones.length)];
+          const a = Math.random() * Math.PI * 2;
+          const d = 90 + Math.random() * (zone.r * 0.80);
+          const cx = zone.x + Math.cos(a) * d;
+          const cy = zone.y + Math.sin(a) * d;
+          if (this.countPolysInArea(cx, cy) < this.getAreaLimit(cx, cy)) {
+            const cType = inShinyCore
+              ? (Math.random() < 0.30 ? 'shiny_big_crasher' : 'shiny_crasher')
+              : (Math.random() < 0.28 ? 'big_crasher' : 'crasher');
+            this.spawnPolygon(cType, cx, cy, true);
+          }
+        } else {
+          const nestR = Math.min(this.arenaW, this.arenaH) * 0.11;
+          const a = Math.random() * Math.PI * 2;
+          const d = 80 + Math.random() * nestR;
+          const cx = this.arenaW * 0.5 + Math.cos(a) * d;
+          const cy = this.arenaH * 0.5 + Math.sin(a) * d;
+          if (this.countPolysInArea(cx, cy) < this.getAreaLimit(cx, cy)) {
+            this.spawnPolygon(Math.random() < 0.28 ? 'big_crasher' : 'crasher', cx, cy, true);
+          }
         }
       }
     }
