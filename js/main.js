@@ -1,13 +1,15 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=32';
-import { TANKS } from './tanks.js?v=32';
-import { GameEngine } from './engine.js?v=32';
-import { ArenaRenderer } from './renderer.js?v=32';
-import { GameUI } from './ui.js?v=32';
-import { AdminPanel } from './admin.js?v=32';
-import { sfx } from './audio.js?v=32';
-import { OnlineSession } from './net.js?v=32';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=33';
+import { TANKS } from './tanks.js?v=33';
+import { GameEngine } from './engine.js?v=33';
+import { ArenaRenderer } from './renderer.js?v=33';
+import { GameUI } from './ui.js?v=33';
+import { AdminPanel } from './admin.js?v=33';
+import { sfx } from './audio.js?v=33';
+import { OnlineSession } from './net.js?v=33';
+import { progression } from './progression.js?v=33';
+import { CustomTankBuilder } from './custom_tank.js?v=33';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -16,14 +18,30 @@ const engine = new GameEngine();
 const renderer = new ArenaRenderer(canvas, minimapCanvas);
 const ui = new GameUI(engine, renderer);
 const admin = new AdminPanel(engine, ui);
+const customBuilder = new CustomTankBuilder(engine, ui);
 const net = new OnlineSession(engine);
 ui.attachAdmin(admin);
+ui.attachCustomBuilder(customBuilder);
 ui.attachNet(net);
+
+renderer.cosmetics = progression.getCosmetics();
+progression.onChange = () => {
+  renderer.cosmetics = progression.getCosmetics();
+  hudDirty = true;
+};
+progression.onAchievementUnlock = (ach) => {
+  ui.pushToast(`★ ACHIEVEMENT UNLOCKED: ${ach.icon} ${ach.name} — ${ach.desc}`, 'is-apex');
+};
+progression.onStreakBanner = (banner) => {
+  ui.showStreakBanner(banner);
+};
 
 let hudDirty = true;
 
 engine.onToast = (text, style) => ui.pushToast(text, style);
 engine.onPlayerDeath = (summary) => ui.showDeath(summary);
+engine.onRoyaleVictory = (summary) => ui.showDeath(summary);
+engine.onProgressionEvent = (type, payload) => progression.handleEvent(type, payload);
 engine.onHudDirty = () => {
   hudDirty = true;
   if (admin.isOpen) admin.syncFromEngine();
@@ -62,6 +80,14 @@ function syncMovementInput() {
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
+    if (customBuilder.isOpen) {
+      customBuilder.close();
+      return;
+    }
+    if (progression.isOpen) {
+      progression.close();
+      return;
+    }
     if (ui.isTreeOpen()) {
       ui.toggleTreeModal(false);
       return;
@@ -93,7 +119,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (ui.isTreeOpen()) return;
+  if (ui.isTreeOpen() || customBuilder.isOpen || progression.isOpen) return;
 
   heldKeys.add(e.code);
   syncMovementInput();
@@ -296,7 +322,7 @@ function frame(nowMs) {
   const rawDt = Math.min(0.1, Math.max(0, (nowMs - lastTime) / 1000));
   lastTime = nowMs;
   const nowSec = nowMs / 1000;
-  const treeOpen = ui.isTreeOpen();
+  const treeOpen = ui.isTreeOpen() || customBuilder.isOpen || progression.isOpen;
 
   // Keep player movement continuously synced with held keys
   syncMovementInput();
@@ -357,4 +383,4 @@ function frame(nowMs) {
 requestAnimationFrame(frame);
 
 // Expose clean handle for debugging & automated verification
-window.__LIEP__ = { engine, renderer, ui, admin, net };
+window.__LIEP__ = { engine, renderer, ui, admin, customBuilder, progression, net };

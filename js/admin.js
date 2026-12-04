@@ -1,10 +1,10 @@
 // L-Key Interactive Admin Panel — Instant 467-Class Switcher (incl. Secret 20-Tier Admin Path),
 // God/Overclock/One-Shot/Aura Powers, Boss Rush & Entity Spawner, Live Physics & World Chaos Tools
 
-import { GAME_MODES, MAX_LEVEL } from './config.js?v=32';
-import { TANKS, ALL_TANK_LIST } from './tanks.js?v=32';
-import { getTankPreviewDataURL } from './renderer.js?v=32';
-import { sfx } from './audio.js?v=32';
+import { GAME_MODES, MAX_LEVEL } from './config.js?v=33';
+import { TANKS, ALL_TANK_LIST } from './tanks.js?v=33';
+import { getTankPreviewDataURL } from './renderer.js?v=33';
+import { sfx } from './audio.js?v=33';
 
 export class AdminPanel {
   constructor(engine, ui) {
@@ -286,6 +286,32 @@ export class AdminPanel {
         if (this.ui.treeView) {
           this.ui.treeView.openAdminSecretTree();
         }
+        break;
+      case 'openCustomTank':
+        if (this.ui.customBuilder) {
+          this.ui.customBuilder.open();
+        }
+        break;
+      case 'evPentagon':
+        this.engine.triggerArenaEvent('pentagon_surge');
+        break;
+      case 'evShiny':
+        this.engine.triggerArenaEvent('shiny_rain');
+        break;
+      case 'evRift':
+        this.engine.triggerArenaEvent('tesseract_rift');
+        break;
+      case 'evRogue':
+        this.engine.triggerArenaEvent('rogue_megaship');
+        break;
+      case 'evStorm':
+        if (!this.engine.royale) {
+          this.ui.ensurePlayingForAdmin();
+          this.engine.switchModeLive('royale');
+          this.ui.selectedMode = 'royale';
+        }
+        this.engine.forceNextRoyaleStorm();
+        this.ui.pushToast('⚠ Storm advancing to next phase!', 'is-boss');
         break;
       case 'lvlPlus10':
         this.engine.setPlayerLevel(Math.min(MAX_LEVEL, (p?.level || 1) + 10));

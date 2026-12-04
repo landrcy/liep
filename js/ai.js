@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=32';
-import { getSpecialStatCost } from './config.js?v=32';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=33';
+import { getSpecialStatCost } from './config.js?v=33';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -1526,6 +1526,21 @@ export function updateBotAI(tank, engine, dt) {
   if (tank.x > engine.arenaW - edgePad) moveX -= 1.6;
   if (tank.y < edgePad) moveY += 1.6;
   if (tank.y > engine.arenaH - edgePad) moveY -= 1.6;
+
+  // 4B. Battle Royale Safe Zone Awareness — steer toward the shrinking safe circle before taking storm damage!
+  if (engine.royale && !tank.isBoss) {
+    const r = engine.royale;
+    const dx = r.nextCenterX - tank.x;
+    const dy = r.nextCenterY - tank.y;
+    const dCur = Math.hypot(tank.x - r.centerX, tank.y - r.centerY);
+    const safeMargin = r.radius * 0.86;
+    if (dCur > safeMargin) {
+      const len = Math.hypot(dx, dy) || 1;
+      const urgency = dCur > r.radius ? 3.2 : 1.75;
+      moveX += (dx / len) * urgency;
+      moveY += (dy / len) * urgency;
+    }
+  }
 
   // 5. Incoming projectile, trap & Electric Gate fence dodging via spatial grid!
   const effDodgeR = Math.max(125, sk.dodgeRadius || 125) + (ai.damagePanicTimer > 0 ? 55 : 0);

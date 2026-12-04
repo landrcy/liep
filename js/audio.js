@@ -211,6 +211,98 @@ class SoundEngine {
       osc.stop(t + idx * 0.055 + 0.58);
     });
   }
+
+  playBoost() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(260, t);
+    osc.frequency.exponentialRampToValueAtTime(640, t + 0.14);
+    gain.gain.setValueAtTime(0.08, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.16);
+  }
+
+  playPortal() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    [340, 680].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t + i * 0.04);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.85, t + i * 0.04 + 0.18);
+      gain.gain.setValueAtTime(0.085, t + i * 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.04 + 0.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t + i * 0.04);
+      osc.stop(t + i * 0.04 + 0.22);
+    });
+  }
+
+  playStreak(tier = 1) {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const base = 440 * Math.pow(1.06, Math.min(8, tier));
+    const notes = tier >= 3 ? [base, base * 1.25, base * 1.5, base * 2] : [base, base * 1.25, base * 1.5];
+    notes.forEach((freq, idx) => {
+      const t = ctx.currentTime + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.095, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
+  }
+
+  playAchievement() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    [587.33, 739.99, 880, 1174.66].forEach((freq, idx) => {
+      const t = ctx.currentTime + idx * 0.065;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.085, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  }
+
+  playVictory() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, idx) => {
+      const t = ctx.currentTime + idx * 0.085;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.105, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.44);
+    });
+  }
 }
 
 export const sfx = new SoundEngine();

@@ -5,12 +5,12 @@
 import {
   COLORS, TEAM_COLORS, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
-  GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
+  GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=32';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=32';
-import { initBotBrain, updateBotAI } from './ai.js?v=32';
-import { sfx } from './audio.js?v=32';
+} from './config.js?v=33';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=33';
+import { initBotBrain, updateBotAI } from './ai.js?v=33';
+import { sfx } from './audio.js?v=33';
 
 let NEXT_ID = 1;
 
@@ -111,6 +111,20 @@ export class GameEngine {
     this.polySpawnTimer = 0;
     this.botRespawnTimer = 0.8;
     this.simTime = 0;
+
+    // Environmental Map Tiles (v33: Boost Pads, Linked Teleporter Portals, Destructible Asteroid Walls)
+    this.boostPads = [];
+    this.portals = [];
+    this.asteroids = [];
+
+    // Random Arena Events & Battle Royale Storm State (v33)
+    this.activeEvent = null;
+    this.eventTimer = 72;
+    this.royale = null;
+    this.spectateTargetId = null;
+    this.onRoyaleVictory = null;
+    this.onProgressionEvent = null;
+    this._milestoneCheckAt = 0;
 
     // Corner Kill Feed (recent tank & boss eliminations, synced across online rooms!)
     this.killFeed = [];
@@ -261,6 +275,13 @@ export class GameEngine {
     this.killFeed = [];
     this.walls = [];
     this.teamBases = [];
+    this.boostPads = [];
+    this.portals = [];
+    this.asteroids = [];
+    this.activeEvent = null;
+    this.eventTimer = this.mode.id === 'sandbox' ? 99999 : (58 + Math.random() * 28);
+    this.royale = null;
+    this.spectateTargetId = null;
     this.cachedLeader = null;
     this._remoteLeaderboard = null;
     this._remoteLeader = null;
@@ -273,6 +294,8 @@ export class GameEngine {
 
     this.buildTeamBases();
     if (this.mode.maze) this.buildMazeWalls();
+    this.buildEnvironmentalTiles();
+    if (this.mode.royale) this.initBattleRoyale();
 
     // Populate initial polygons: dedicated corner square fields + progressively denser clumps toward the middle!
     const cornerPatches = this.mode.id === 'sandbox' ? 2 : 3;
@@ -380,9 +403,695 @@ export class GameEngine {
     }
   }
 
+  // ==================== ENVIRONMENTAL MAP TILES (BOOST PADS · PORTALS · ASTEROIDS) ====================
+  isValidTileSpot(x, y, pad = 160, avoidNest = true) {
+    if (x < pad || x > this.arenaW - pad || y < pad || y > this.arenaH - pad) return false;
+    if (avoidNest) {
+      const nestR = Math.min(this.arenaW, this.arenaH) * 0.14;
+      if (Math.hypot(x - this.arenaW * 0.5, y - this.arenaH * 0.5) < nestR) return false;
+    }
+    for (const base of this.teamBases) {
+      if (x + pad > base.x && x - pad < base.x + base.w && y + pad > base.y && y - pad < base.y + base.h) return false;
+    }
+    if (this.isInsideWall(x, y, pad)) return false;
+    for (const bp of this.boostPads) {
+      if (Math.hypot(x - bp.x, y - bp.y) < pad + 180) return false;
+    }
+    for (const pt of this.portals) {
+      if (Math.hypot(x - pt.x, y - pt.y) < pad + 210) return false;
+    }
+    for (const ast of this.asteroids) {
+      if (Math.hypot(x - ast.x, y - ast.y) < ast.radius + pad + 90) return false;
+    }
+    return true;
+  }
+
+  buildEnvironmentalTiles() {
+    this.boostPads = [];
+    this.portals = [];
+    this.asteroids = [];
+    const isSandbox = this.mode.id === 'sandbox';
+    const isRoyale = !!this.mode.royale;
+    const cx = this.arenaW * 0.5;
+    const cy = this.arenaH * 0.5;
+    const span = Math.min(this.arenaW, this.arenaH);
+
+    // 1. Speed Boost Pads (placed along clean symmetrical tactical ring lanes)
+    const padCount = isSandbox ? 2 : (isRoyale ? 8 : 8);
+    const padRingR = span * (isSandbox ? 0.24 : 0.28);
+    for (let i = 0; i < padCount; i++) {
+      const ang = (i / padCount) * Math.PI * 2 + (isSandbox ? 0 : Math.PI / 8);
+      const px = cx + Math.cos(ang) * padRingR;
+      const py = cy + Math.sin(ang) * padRingR;
+      if (this.isValidTileSpot(px, py, 140, true)) {
+        // Alternate tangent ring lanes and inward rush lanes!
+        const dir = i % 2 === 0 ? ang + Math.PI * 0.5 : ang + Math.PI;
+        this.boostPads.push({
+          id: NEXT_ID++,
+          x: px,
+          y: py,
+          length: 210,
+          width: 96,
+          angle: dir,
+          force: 1280,
+        });
+      }
+    }
+
+    // 2. Linked Teleporter Portal Pairs (Cyan, Gold, Violet)
+    const pairColors = isSandbox ? ['#00b2e1'] : ['#00b2e1', '#eab308', '#a855f7'];
+    const portalRingR = span * (isSandbox ? 0.30 : 0.35);
+    for (let pi = 0; pi < pairColors.length; pi++) {
+      const baseAng = (pi / pairColors.length) * Math.PI + 0.35;
+      let ax = cx + Math.cos(baseAng) * portalRingR;
+      let ay = cy + Math.sin(baseAng) * portalRingR;
+      let bx = cx + Math.cos(baseAng + Math.PI) * portalRingR;
+      let by = cy + Math.sin(baseAng + Math.PI) * portalRingR;
+      // Nudge if blocked by maze walls or team base
+      for (let t = 0; t < 18 && !this.isValidTileSpot(ax, ay, 130, true); t++) {
+        ax = 700 + Math.random() * (this.arenaW - 1400);
+        ay = 700 + Math.random() * (this.arenaH - 1400);
+      }
+      for (let t = 0; t < 18 && (!this.isValidTileSpot(bx, by, 130, true) || Math.hypot(bx - ax, by - ay) < span * 0.34); t++) {
+        bx = 700 + Math.random() * (this.arenaW - 1400);
+        by = 700 + Math.random() * (this.arenaH - 1400);
+      }
+      if (this.isValidTileSpot(ax, ay, 110, true) && this.isValidTileSpot(bx, by, 110, true)) {
+        const pairId = pi + 1;
+        const color = pairColors[pi];
+        this.portals.push(
+          { id: NEXT_ID++, pairId, slot: 0, x: ax, y: ay, radius: 64, color, pulse: 0 },
+          { id: NEXT_ID++, pairId, slot: 1, x: bx, y: by, radius: 64, color, pulse: 0 }
+        );
+      }
+    }
+
+    // 3. Destructible Asteroid Walls (faceted Diep rock cover that fractures & shatters into XP!)
+    const astTarget = isSandbox ? 6 : (isRoyale ? 22 : (this.mode.maze ? 12 : 18));
+    let attempts = 0;
+    while (this.asteroids.length < astTarget && attempts < astTarget * 12) {
+      attempts++;
+      const radius = 58 + Math.random() * 36;
+      const x = 520 + Math.random() * (this.arenaW - 1040);
+      const y = 520 + Math.random() * (this.arenaH - 1040);
+      if (!this.isValidTileSpot(x, y, radius + 95, true)) continue;
+      this.spawnAsteroid(x, y, radius);
+    }
+  }
+
+  spawnAsteroid(x, y, radius = 72) {
+    const sides = 7 + Math.floor(Math.random() * 3);
+    const verts = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2 + (Math.random() - 0.5) * 0.16;
+      const r = radius * (0.82 + Math.random() * 0.24);
+      verts.push({ a, r });
+    }
+    const maxHp = Math.round(780 + radius * 11.5);
+    const ast = {
+      id: NEXT_ID++,
+      x,
+      y,
+      radius,
+      hp: maxHp,
+      maxHp,
+      rot: Math.random() * Math.PI * 2,
+      verts,
+      hitFlash: 0,
+      xp: Math.round(320 + radius * 6),
+    };
+    this.asteroids.push(ast);
+    return ast;
+  }
+
+  damageAsteroid(ast, amount, attackerTank) {
+    if (!ast || ast.hp <= 0) return;
+    const hitAmt = (attackerTank === this.player && this.admin.oneShot) ? Math.max(amount, ast.maxHp + 1) : amount;
+    ast.hp -= hitAmt;
+    ast.hitFlash = 0.08;
+    if (attackerTank && attackerTank.alive) {
+      attackerTank.damageDealt = (attackerTank.damageDealt || 0) + hitAmt;
+    }
+    if (ast.hp <= 0) {
+      this.spawnRingFx(ast.x, ast.y, ast.radius * 0.55, ast.radius * 2.1, '#94a3b8');
+      // Rocky shatter burst + bonus XP shards
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + Math.random() * 0.35;
+        const spd = 75 + Math.random() * 170;
+        const maxLife = 0.36 + Math.random() * 0.28;
+        this.particles.push({
+          x: ast.x + Math.cos(a) * ast.radius * 0.45,
+          y: ast.y + Math.sin(a) * ast.radius * 0.45,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          radius: 4.5 + Math.random() * 4.5,
+          color: i % 3 === 0 ? '#64748b' : '#94a3b8',
+          life: maxLife,
+          maxLife,
+        });
+      }
+      const shardCount = 5;
+      const perShardXp = Math.max(40, Math.round(ast.xp / shardCount));
+      for (let i = 0; i < shardCount; i++) {
+        const a = (i / shardCount) * Math.PI * 2 + Math.random() * 0.5;
+        const spd = 70 + Math.random() * 110;
+        this.shards.push({
+          id: NEXT_ID++,
+          x: ast.x + Math.cos(a) * ast.radius * 0.3,
+          y: ast.y + Math.sin(a) * ast.radius * 0.3,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd,
+          radius: 10,
+          sides: 5,
+          angle: Math.random() * Math.PI * 2,
+          spin: (Math.random() - 0.5) * 4,
+          color: '#cbd5e1',
+          xp: perShardXp,
+          life: 16,
+          maxLife: 16,
+          collected: false,
+        });
+      }
+      if (attackerTank === this.player) {
+        sfx.playPop(true);
+        if (this.onProgressionEvent) this.onProgressionEvent('asteroid', { radius: ast.radius });
+      }
+    }
+  }
+
+  updateEnvironmentalTiles(dt) {
+    // Decay portal pulse & asteroid hitFlash
+    for (let i = 0; i < this.portals.length; i++) {
+      if (this.portals[i].pulse > 0) this.portals[i].pulse = Math.max(0, this.portals[i].pulse - dt * 2.5);
+    }
+    for (let i = this.asteroids.length - 1; i >= 0; i--) {
+      const a = this.asteroids[i];
+      if (a.hp <= 0) {
+        this.asteroids.splice(i, 1);
+      } else if (a.hitFlash > 0) {
+        a.hitFlash = Math.max(0, a.hitFlash - dt);
+      }
+    }
+
+    // Tank interactions with Boost Pads, Portals, and Asteroid Walls
+    for (let ti = 0; ti < this.tanks.length; ti++) {
+      const t = this.tanks[ti];
+      if (!t.alive) continue;
+      if (t.portalCd > 0) t.portalCd = Math.max(0, t.portalCd - dt);
+      if (t.boostCd > 0) t.boostCd = Math.max(0, t.boostCd - dt);
+
+      // 1. Speed Boost Pads
+      for (let bi = 0; bi < this.boostPads.length; bi++) {
+        const bp = this.boostPads[bi];
+        const dx = t.x - bp.x;
+        const dy = t.y - bp.y;
+        const cosA = Math.cos(-bp.angle);
+        const sinA = Math.sin(-bp.angle);
+        const lx = dx * cosA - dy * sinA;
+        const ly = dx * sinA + dy * cosA;
+        if (Math.abs(lx) <= bp.length * 0.5 + t.radius * 0.4 && Math.abs(ly) <= bp.width * 0.5 + t.radius * 0.4) {
+          const push = bp.force * dt * 2.4;
+          t.vx += Math.cos(bp.angle) * push;
+          t.vy += Math.sin(bp.angle) * push;
+          if (t.boostCd <= 0) {
+            t.boostCd = 0.65;
+            this.spawnRingFx(t.x, t.y, t.radius * 0.7, t.radius * 2.1, '#38bdf8');
+            if (t === this.player) {
+              sfx.playBoost();
+              if (this.onProgressionEvent) this.onProgressionEvent('boostPad', {});
+            }
+          }
+        }
+      }
+
+      // 2. Linked Teleporter Portals
+      if (t.portalCd <= 0 && this.portals.length >= 2) {
+        for (let pi = 0; pi < this.portals.length; pi++) {
+          const pt = this.portals[pi];
+          const d = Math.hypot(t.x - pt.x, t.y - pt.y);
+          if (d < pt.radius * 0.78 + t.radius * 0.35) {
+            const twin = this.portals.find((o) => o.pairId === pt.pairId && o.id !== pt.id);
+            if (twin) {
+              this.spawnRingFx(pt.x, pt.y, pt.radius * 0.5, pt.radius * 1.9, pt.color);
+              t.x = twin.x;
+              t.y = twin.y;
+              t.portalCd = 2.6;
+              pt.pulse = 1;
+              twin.pulse = 1;
+              this.spawnRingFx(twin.x, twin.y, twin.radius * 0.5, twin.radius * 2.2, twin.color);
+              // Snap Smol squad along with player if warping!
+              if (t.smolUnits && t.smolUnits.length) {
+                for (const u of t.smolUnits) {
+                  if (!u.alive) continue;
+                  u.x = twin.x + (Math.random() - 0.5) * 60;
+                  u.y = twin.y + (Math.random() - 0.5) * 60;
+                }
+              }
+              if (t === this.player) {
+                sfx.playPortal();
+                if (this.onProgressionEvent) this.onProgressionEvent('portal', {});
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      // 3. Destructible Asteroid Wall Collisions (solid cover + ramming damage)
+      for (let ai = 0; ai < this.asteroids.length; ai++) {
+        const ast = this.asteroids[ai];
+        if (ast.hp <= 0) continue;
+        const dx = t.x - ast.x;
+        const dy = t.y - ast.y;
+        const minD = ast.radius + t.radius;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < minD * minD && d2 > 0.001) {
+          const d = Math.sqrt(d2);
+          const nx = dx / d;
+          const ny = dy / d;
+          const overlap = minD - d;
+          t.x += nx * overlap;
+          t.y += ny * overlap;
+          const vn = t.vx * nx + t.vy * ny;
+          if (vn < 0) {
+            t.vx -= nx * vn * 1.25;
+            t.vy -= ny * vn * 1.25;
+            // Ramming damages asteroids cleanly!
+            this.damageAsteroid(ast, (16 + t.bodyDmg * 1.1) * dt * 22, t);
+          }
+        }
+      }
+    }
+
+    // Projectiles interacting with Boost Pads, Portals, and Destructible Asteroid Walls
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const p = this.projectiles[i];
+      if (p.hp <= 0 || p.life <= 0) continue;
+      if (p.portalCd > 0) p.portalCd = Math.max(0, p.portalCd - dt);
+
+      // Boost Pads accelerate passing bullets (+24% once per pad pass!)
+      if (!p._boostedPad && this.boostPads.length && !ALL_DRONE_KINDS.has(p.kind)) {
+        for (let bi = 0; bi < this.boostPads.length; bi++) {
+          const bp = this.boostPads[bi];
+          const dx = p.x - bp.x;
+          const dy = p.y - bp.y;
+          if (dx * dx + dy * dy < (bp.length * 0.55) * (bp.length * 0.55)) {
+            p.vx += Math.cos(bp.angle) * 210;
+            p.vy += Math.sin(bp.angle) * 210;
+            p.angle = Math.atan2(p.vy, p.vx);
+            p._boostedPad = true;
+            break;
+          }
+        }
+      }
+
+      // Portals warp projectiles cleanly from Ring A -> Ring B!
+      if ((p.portalCd || 0) <= 0 && this.portals.length >= 2 && p.kind !== 'gojoPurple' && !ALL_DRONE_KINDS.has(p.kind)) {
+        for (let pi = 0; pi < this.portals.length; pi++) {
+          const pt = this.portals[pi];
+          const dx = p.x - pt.x;
+          const dy = p.y - pt.y;
+          const r = pt.radius * 0.72;
+          if (dx * dx + dy * dy < r * r) {
+            const twin = this.portals.find((o) => o.pairId === pt.pairId && o.id !== pt.id);
+            if (twin) {
+              p.x = twin.x + (p.vx ? Math.cos(Math.atan2(p.vy, p.vx)) * (twin.radius * 0.35) : 0);
+              p.y = twin.y + (p.vy ? Math.sin(Math.atan2(p.vy, p.vx)) * (twin.radius * 0.35) : 0);
+              p.portalCd = 0.85;
+              twin.pulse = Math.max(twin.pulse, 0.55);
+              break;
+            }
+          }
+        }
+      }
+
+      // Asteroid Walls block & absorb projectiles (ricochets bounce off!)
+      if (this.asteroids.length && p.kind !== 'gojoPurple') {
+        const owner = this.tankById.get(p.ownerId);
+        for (let ai = 0; ai < this.asteroids.length; ai++) {
+          const ast = this.asteroids[ai];
+          if (ast.hp <= 0) continue;
+          const dx = p.x - ast.x;
+          const dy = p.y - ast.y;
+          const hr = ast.radius + (p.radius || 8);
+          if (dx * dx + dy * dy <= hr * hr) {
+            const d = Math.hypot(dx, dy) || 1;
+            const nx = dx / d;
+            const ny = dy / d;
+            this.damageAsteroid(ast, p.dmg * 1.15, owner);
+            if ((p.bouncesLeft || 0) > 0 || p.kind === 'boomerang') {
+              p.x = ast.x + nx * (hr + 2);
+              p.y = ast.y + ny * (hr + 2);
+              if (p.kind === 'bouncePellet' && (p.bouncesLeft || 0) > 0) {
+                this.bounceShotgunPellet(p, nx, ny);
+              } else {
+                const dot = p.vx * nx + p.vy * ny;
+                p.vx -= 2 * dot * nx;
+                p.vy -= 2 * dot * ny;
+                if ((p.bouncesLeft || 0) > 0) p.bouncesLeft--;
+                p.angle = Math.atan2(p.vy, p.vx);
+              }
+            } else if (p.kind === 'railSlug') {
+              p.hp -= 35;
+              if (p.hp <= 0) p.life = 0;
+            } else if (p.kind === 'vortexOrb') {
+              p.x = ast.x + nx * (hr + 2);
+              p.y = ast.y + ny * (hr + 2);
+            } else if (ALL_DRONE_KINDS.has(p.kind)) {
+              p.x = ast.x + nx * (hr + 1);
+              p.y = ast.y + ny * (hr + 1);
+            } else {
+              p.hp = 0;
+              p.life = 0;
+            }
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // ==================== RANDOM ARENA EVENTS ====================
+  triggerArenaEvent(eventId = null) {
+    const keys = this.mode.royale
+      ? ['pentagon_surge', 'shiny_rain', 'tesseract_rift']
+      : ['pentagon_surge', 'shiny_rain', 'tesseract_rift', 'rogue_megaship'];
+    const id = (eventId && ARENA_EVENT_DEFS[eventId]) ? eventId : keys[Math.floor(Math.random() * keys.length)];
+    const def = ARENA_EVENT_DEFS[id];
+    if (!def) return null;
+
+    let zoneX = this.arenaW * 0.5;
+    let zoneY = this.arenaH * 0.5;
+    let zoneR = Math.min(this.arenaW, this.arenaH) * 0.13;
+
+    if (id === 'shiny_rain' || id === 'tesseract_rift') {
+      if (this.royale) {
+        const ang = Math.random() * Math.PI * 2;
+        const dist = Math.random() * Math.max(200, this.royale.radius * 0.55);
+        zoneX = clamp(this.royale.centerX + Math.cos(ang) * dist, 900, this.arenaW - 900);
+        zoneY = clamp(this.royale.centerY + Math.sin(ang) * dist, 900, this.arenaH - 900);
+      } else {
+        for (let k = 0; k < 20; k++) {
+          const tx = 1400 + Math.random() * (this.arenaW - 2800);
+          const ty = 1400 + Math.random() * (this.arenaH - 2800);
+          if (this.isValidTileSpot(tx, ty, 240, true)) { zoneX = tx; zoneY = ty; break; }
+        }
+      }
+      zoneR = id === 'shiny_rain' ? 1150 : 950;
+    }
+
+    const ev = {
+      id,
+      title: def.title,
+      short: def.short,
+      color: def.color,
+      timeLeft: def.duration,
+      duration: def.duration,
+      zoneX,
+      zoneY,
+      zoneR,
+      spawnTick: 0.4,
+      bossTankId: null,
+    };
+    this.activeEvent = ev;
+
+    if (id === 'pentagon_surge') {
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = 80 + Math.random() * zoneR * 0.85;
+        const kind = i < 2 ? 'alpha_pentagon' : i < 6 ? 'hexagon' : 'pentagon';
+        this.spawnPolygon(kind, zoneX + Math.cos(a) * d, zoneY + Math.sin(a) * d, true);
+      }
+    } else if (id === 'shiny_rain') {
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.random() * zoneR * 0.88;
+        const r = Math.random();
+        const kind = r < 0.52 ? 'green_square' : r < 0.84 ? 'green_triangle' : 'green_pentagon';
+        this.spawnPolygon(kind, zoneX + Math.cos(a) * d, zoneY + Math.sin(a) * d, true);
+      }
+    } else if (id === 'tesseract_rift') {
+      this.spawnPolygon('tesseract4d', zoneX, zoneY, true);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const d = 180 + Math.random() * 260;
+        const kind = i % 3 === 0 ? 'cube3d' : i % 3 === 1 ? 'tetra3d' : 'octa3d';
+        this.spawnPolygon(kind, zoneX + Math.cos(a) * d, zoneY + Math.sin(a) * d, true);
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = 120 + Math.random() * 380;
+        this.spawnPolygon('big_crasher', zoneX + Math.cos(a) * d, zoneY + Math.sin(a) * d, true);
+      }
+    } else if (id === 'rogue_megaship') {
+      const megaIds = [
+        'megaship_twin', 'megaship_sniper', 'megaship_mg', 'megaship_flank',
+        'megaship_artificer', 'megaship_stratagier', 'megaship_scavenger', 'megaship_melee',
+      ];
+      const pick = megaIds[Math.floor(Math.random() * megaIds.length)];
+      const mDef = TANKS[pick] || TANKS.megaship_twin;
+      const pos = this.findSafeSpawn(null, true);
+      const boss = this.createTank({
+        name: `ROGUE ${mDef.name.toUpperCase()}`,
+        classId: pick,
+        level: 200,
+        pos,
+        isBoss: true,
+        color: '#ff3b5c',
+      });
+      boss.isRogueMegaship = true;
+      boss.maxHp = Math.min(boss.maxHp, 6800);
+      boss.hp = boss.maxHp;
+      this.tanks.push(boss);
+      ev.bossTankId = boss.id;
+      ev.zoneX = boss.x;
+      ev.zoneY = boss.y;
+      ev.zoneR = 420;
+    }
+
+    sfx.playBossWarn();
+    this.pushToast(`★ ARENA EVENT: ${def.title.toUpperCase()} — ${def.desc}`, 'is-apex');
+    if (this.onHudDirty) this.onHudDirty();
+    return ev;
+  }
+
+  updateArenaEvents(dt) {
+    if (this.activeEvent) {
+      const ev = this.activeEvent;
+      ev.timeLeft -= dt;
+      ev.spawnTick -= dt;
+
+      if (ev.id === 'rogue_megaship') {
+        const boss = this.tankById.get(ev.bossTankId);
+        if (!boss || !boss.alive) {
+          this.activeEvent = null;
+          this.eventTimer = 95 + Math.random() * 35;
+          if (this.onHudDirty) this.onHudDirty();
+          return;
+        }
+        ev.zoneX = boss.x;
+        ev.zoneY = boss.y;
+      } else if (ev.spawnTick <= 0 && this.polygons.length < this.mode.maxPolygons + 55) {
+        ev.spawnTick = ev.id === 'shiny_rain' ? 2.6 : ev.id === 'pentagon_surge' ? 2.4 : 4.5;
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.random() * ev.zoneR * 0.88;
+        const sx = clamp(ev.zoneX + Math.cos(a) * d, 200, this.arenaW - 200);
+        const sy = clamp(ev.zoneY + Math.sin(a) * d, 200, this.arenaH - 200);
+        if (!this.isInsideWall(sx, sy, 48)) {
+          if (ev.id === 'pentagon_surge') {
+            this.spawnPolygon(Math.random() < 0.2 ? 'hexagon' : 'pentagon', sx, sy, true);
+          } else if (ev.id === 'shiny_rain') {
+            const r = Math.random();
+            this.spawnPolygon(r < 0.55 ? 'green_square' : r < 0.85 ? 'green_triangle' : 'green_pentagon', sx, sy, true);
+          } else if (ev.id === 'tesseract_rift') {
+            const r = Math.random();
+            this.spawnPolygon(r < 0.45 ? 'cube3d' : r < 0.80 ? 'tetra3d' : 'octa3d', sx, sy, true);
+          }
+        }
+      }
+
+      if (ev.timeLeft <= 0) {
+        this.pushToast(`Arena Event ended: ${ev.title}.`);
+        this.activeEvent = null;
+        this.eventTimer = 95 + Math.random() * 35;
+        if (this.onHudDirty) this.onHudDirty();
+      }
+    } else if (this.mode.id !== 'sandbox') {
+      this.eventTimer -= dt;
+      if (this.eventTimer <= 0) {
+        this.triggerArenaEvent();
+      }
+    }
+  }
+
+  // ==================== BATTLE ROYALE SHRINKING STORM ====================
+  initBattleRoyale() {
+    const cx = this.arenaW * 0.5;
+    const cy = this.arenaH * 0.5;
+    const startR = Math.hypot(cx, cy) * 0.96;
+    const finalOffA = Math.random() * Math.PI * 2;
+    const finalOffD = Math.min(this.arenaW, this.arenaH) * (0.08 + Math.random() * 0.14);
+    const nextCx = cx + Math.cos(finalOffA) * finalOffD * 0.35;
+    const nextCy = cy + Math.sin(finalOffA) * finalOffD * 0.35;
+    this.royale = {
+      phase: 1,
+      maxPhases: 5,
+      shrinking: false,
+      phaseTimer: 26,
+      centerX: cx,
+      centerY: cy,
+      radius: startR,
+      startCenterX: cx,
+      startCenterY: cy,
+      startRadius: startR,
+      nextCenterX: nextCx,
+      nextCenterY: nextCy,
+      nextRadius: startR * 0.62,
+      finalCenterX: cx + Math.cos(finalOffA) * finalOffD,
+      finalCenterY: cy + Math.sin(finalOffA) * finalOffD,
+      shrinkDuration: 28,
+      shrinkElapsed: 0,
+      dps: 7,
+      totalEntrants: (this.mode.botCount || 31) + 1,
+      aliveCount: (this.mode.botCount || 31) + 1,
+      victoryTriggered: false,
+    };
+  }
+
+  forceNextRoyaleStorm() {
+    if (!this.royale) return;
+    this.royale.phaseTimer = 0.1;
+  }
+
+  updateBattleRoyale(dt) {
+    const r = this.royale;
+    if (!r) return;
+
+    // Count living combatants
+    let alive = 0;
+    for (let i = 0; i < this.tanks.length; i++) {
+      const t = this.tanks[i];
+      if (t.alive && !t.isBoss) alive++;
+    }
+    r.aliveCount = alive;
+
+    // Check Victory Royale!
+    if (!r.victoryTriggered && this.playing && this.player && this.player.alive && alive <= 1) {
+      r.victoryTriggered = true;
+      this.playing = false;
+      sfx.playVictory();
+      if (this.onProgressionEvent) this.onProgressionEvent('royaleWin', {});
+      if (this.onRoyaleVictory) {
+        const p = this.player;
+        this.onRoyaleVictory({
+          isVictory: true,
+          isRoyale: true,
+          placement: 1,
+          totalEntrants: r.totalEntrants,
+          killer: p.name,
+          killerClassId: p.classId,
+          killerClassName: (TANKS[p.classId] || TANKS.tank).name,
+          killerLevel: p.level,
+          killerColor: p.color,
+          className: (TANKS[p.classId] || TANKS.tank).name,
+          score: Math.round(p.score),
+          level: p.level,
+          kills: p.kills,
+          shapes: p.shapesDestroyed || 0,
+          damageDealt: Math.round(p.damageDealt || 0),
+          bestStreak: p.bestStreak || 0,
+          survivedSec: Math.max(1, Math.round(this.simTime - p.spawnedAt)),
+        });
+      }
+      return;
+    }
+
+    // Advance Storm phases
+    if (!r.shrinking) {
+      r.phaseTimer -= dt;
+      if (r.phaseTimer <= 0) {
+        r.shrinking = true;
+        r.shrinkElapsed = 0;
+        r.startCenterX = r.centerX;
+        r.startCenterY = r.centerY;
+        r.startRadius = r.radius;
+        r.shrinkDuration = Math.max(16, 30 - r.phase * 2.5);
+        this.pushToast(`⚠ STORM PHASE ${r.phase} CLOSING! Move inside the safe circle!`, 'is-boss');
+      }
+    } else {
+      r.shrinkElapsed += dt;
+      const frac = clamp(r.shrinkElapsed / r.shrinkDuration, 0, 1);
+      r.centerX = r.startCenterX + (r.nextCenterX - r.startCenterX) * frac;
+      r.centerY = r.startCenterY + (r.nextCenterY - r.startCenterY) * frac;
+      r.radius = r.startRadius + (r.nextRadius - r.startRadius) * frac;
+      if (frac >= 1) {
+        r.shrinking = false;
+        r.phase = Math.min(r.maxPhases + 1, r.phase + 1);
+        r.dps = 6 + r.phase * 4.5;
+        r.phaseTimer = r.phase > r.maxPhases ? 14 : Math.max(12, 24 - r.phase * 2.2);
+        const ratios = [0.62, 0.58, 0.52, 0.44, 0.25, 0.0];
+        const mult = ratios[Math.min(ratios.length - 1, r.phase - 1)];
+        r.nextRadius = Math.max(r.phase > r.maxPhases ? 0 : 280, r.radius * mult);
+        const blend = 0.45;
+        r.nextCenterX = r.centerX + (r.finalCenterX - r.centerX) * blend;
+        r.nextCenterY = r.centerY + (r.finalCenterY - r.centerY) * blend;
+      }
+    }
+
+    // Apply Storm tick damage outside the Safe Circle
+    for (let i = 0; i < this.tanks.length; i++) {
+      const t = this.tanks[i];
+      if (!t.alive || t.isBoss) continue;
+      const d = Math.hypot(t.x - r.centerX, t.y - r.centerY);
+      if (d > r.radius + t.radius * 0.25) {
+        this.damageTank(t, r.dps * dt, null, 'The Storm', false, true);
+      }
+    }
+  }
+
+  // ==================== SPECTATE KILLER HELPERS ====================
+  startSpectating(tankId = null) {
+    let target = tankId ? this.tankById.get(tankId) : null;
+    if (!target || !target.alive) {
+      target = this.tanks.find((t) => t.alive && t !== this.player && !t.isBoss)
+        || this.tanks.find((t) => t.alive && t !== this.player);
+    }
+    this.spectateTargetId = target ? target.id : null;
+    return target || null;
+  }
+
+  cycleSpectateTarget() {
+    const alive = this.tanks.filter((t) => t.alive && t !== this.player);
+    if (!alive.length) {
+      this.spectateTargetId = null;
+      return null;
+    }
+    const idx = alive.findIndex((t) => t.id === this.spectateTargetId);
+    const next = alive[(idx + 1) % alive.length];
+    this.spectateTargetId = next.id;
+    return next;
+  }
+
+  stopSpectating() {
+    this.spectateTargetId = null;
+  }
+
+  getSpectateTarget() {
+    if (!this.spectateTargetId) return null;
+    let target = this.tankById.get(this.spectateTargetId);
+    if (!target || !target.alive) {
+      target = this.tanks.find((t) => t.alive && t !== this.player && !t.isBoss) || null;
+      this.spectateTargetId = target ? target.id : null;
+    }
+    return target;
+  }
+
   isInsideWall(x, y, pad = 20) {
     for (const w of this.walls) {
       if (x + pad > w.x && x - pad < w.x + w.w && y + pad > w.y && y - pad < w.y + w.h) return true;
+    }
+    for (const ast of this.asteroids) {
+      if (ast.hp > 0 && Math.hypot(x - ast.x, y - ast.y) < ast.radius + pad) return true;
     }
     return false;
   }
@@ -550,6 +1259,9 @@ export class GameEngine {
       lastDamageAt: -999,
       lastAttackerId: null,
       lastAttackerName: '',
+      lastAttackerClassId: null,
+      lastAttackerLevel: 1,
+      lastAttackerColor: '#f14e54',
       hitFlash: 0,
       invuln: isPlayer ? 2.5 : isBoss ? 0 : 1.5,
       stealthAlpha: 1,
@@ -557,6 +1269,14 @@ export class GameEngine {
       mimicSpin: Math.random() * Math.PI * 2,
       alive: true,
       kills: 0,
+      shapesDestroyed: 0,
+      damageDealt: 0,
+      currentStreak: 0,
+      rapidStreak: 0,
+      bestStreak: 0,
+      lastKillAt: -99,
+      portalCd: 0,
+      boostCd: 0,
       spawnedAt: this.simTime,
       ignoredTier: 0,
       barrelTimers: [],
@@ -1287,9 +2007,10 @@ export class GameEngine {
 
   grantXp(tank, amount) {
     if (!tank || !tank.alive || amount <= 0) return;
+    const xpGain = amount * (this.mode?.xpMult || 1);
     const prevLv = tank.level;
-    tank.xp += amount;
-    tank.score += amount;
+    tank.xp += xpGain;
+    tank.score += xpGain;
     const newLv = levelFromXp(tank.xp);
     if (newLv > prevLv) {
       const oldPts = skillPointsForLevel(prevLv);
@@ -1407,6 +2128,9 @@ export class GameEngine {
     }
     tank.ignoredTier = 0;
     this.applyTankDef(tank, def, false);
+    if (tank === this.player && this.onProgressionEvent) {
+      this.onProgressionEvent('class', { classId });
+    }
 
     // Give reviver classes (Necromancer, Lich Lord, Abovemancer, Ascendmancer, Trimancer, Allmancer) a matching starter squad!
     if (def.necroConvert) {
@@ -2841,6 +3565,10 @@ export class GameEngine {
     this.forEachNear('polys', midX, midY, scanR, (poly) => {
       if (poly.hp > 0) checkCircle('poly', poly, poly.radius);
     });
+    for (let ai = 0; ai < this.asteroids.length; ai++) {
+      const ast = this.asteroids[ai];
+      if (ast.hp > 0) checkCircle('asteroid', ast, ast.radius);
+    }
     this.forEachNear('tanks', midX, midY, scanR + 170, (other) => {
       if (!other.alive || other === tank) return;
       if (tank.team && other.team && tank.team === other.team) return;
@@ -2916,6 +3644,10 @@ export class GameEngine {
         const kb = 40 * kbPower * clamp(28 / Math.max(16, c.obj.radius), 0.35, 1.2);
         c.obj.vx += dx * kb;
         c.obj.vy += dy * kb;
+      } else if (c.kind === 'asteroid') {
+        this.damageAsteroid(c.obj, dealt, tank);
+        visualEndDist = Math.min(endDist, c.entryD);
+        break;
       } else if (c.kind === 'smolUnit') {
         this.damageSmolUnit(c.obj, c.unit, dealt * 0.78, tank);
         c.unit.vx += dx * 60 * kbPower;
@@ -4140,6 +4872,9 @@ export class GameEngine {
     const hitAmt = (attackerTank === this.player && this.admin.oneShot) ? Math.max(amount, poly.maxHp + 1) : amount;
     poly.hp -= hitAmt;
     poly.hitFlash = 0.08;
+    if (attackerTank && attackerTank.alive) {
+      attackerTank.damageDealt = (attackerTank.damageDealt || 0) + hitAmt;
+    }
     if (poly.hp <= 0) {
       this.spawnRingFx(poly.x, poly.y, poly.radius * 0.7, poly.radius * (poly.dim >= 3 ? 2.6 : 1.9), poly.color);
       // Split broken block into 3–6 jagged collectible XP pieces!
@@ -4165,8 +4900,12 @@ export class GameEngine {
         }
       }
       if (attackerTank && attackerTank.alive) {
+        attackerTank.shapesDestroyed = (attackerTank.shapesDestroyed || 0) + 1;
         if (attackerTank === this.player) {
           sfx.playPop(poly.radius >= 45);
+          if (this.onProgressionEvent) {
+            this.onProgressionEvent('shape', { polyType: poly.type, shiny: !!poly.shiny, dim: poly.dim || 2 });
+          }
           if (poly.dim === 4) {
             this.pushToast(`YOU SHATTERED A 4D TESSERACT! Grab the pieces (+${poly.xp.toLocaleString()} XP)!`, 'is-apex');
           } else if (poly.dim === 3) {
@@ -5349,10 +6088,16 @@ export class GameEngine {
       this.ejectScavengerStomach(victim);
     }
     if (attackerTank) {
+      attackerTank.damageDealt = (attackerTank.damageDealt || 0) + finalAmt;
       victim.lastAttackerId = attackerTank.id;
       victim.lastAttackerName = attackerTank.name;
+      victim.lastAttackerClassId = attackerTank.classId;
+      victim.lastAttackerLevel = attackerTank.level;
+      victim.lastAttackerColor = attackerTank.color;
     } else if (sourceName) {
+      victim.lastAttackerId = null;
       victim.lastAttackerName = sourceName;
+      victim.lastAttackerClassId = null;
     }
 
     if (victim.hp <= 0) {
@@ -5361,7 +6106,7 @@ export class GameEngine {
       this.removeTankEntities(victim.id);
 
       // Launch the dying tank's cannons off — players & bots pick them up for the kill XP!
-      const xpReward = victim.isBoss ? 30000 : Math.min(24000, Math.round(120 + victim.score * 0.45));
+      const xpReward = victim.isRogueMegaship ? 60000 : victim.isBoss ? 30000 : Math.min(24000, Math.round(120 + victim.score * 0.45));
       this.spawnTankCannonDrops(victim, xpReward);
 
       const victimDef = TANKS[victim.classId] || TANKS.tank;
@@ -5385,7 +6130,7 @@ export class GameEngine {
         this.pushKillFeed({
           killer: victim.lastAttackerName || sourceName || 'Polygon',
           killerClass: '',
-          killerColor: '#ffe869',
+          killerColor: sourceName === 'The Storm' ? '#ff4d6d' : '#ffe869',
           killerIsPlayer: false,
           killerIsBoss: false,
           killerId: 0,
@@ -5400,10 +6145,28 @@ export class GameEngine {
 
       if (attackerTank && attackerTank.alive && attackerTank !== victim) {
         attackerTank.kills++;
+        attackerTank.currentStreak = (attackerTank.currentStreak || 0) + 1;
+        attackerTank.rapidStreak = (this.simTime - (attackerTank.lastKillAt ?? -99) <= 8.5)
+          ? (attackerTank.rapidStreak || 0) + 1
+          : 1;
+        attackerTank.lastKillAt = this.simTime;
+        if (attackerTank.currentStreak > (attackerTank.bestStreak || 0)) {
+          attackerTank.bestStreak = attackerTank.currentStreak;
+        }
         if (attackerTank === this.player) {
           sfx.playPop(true);
+          if (this.onProgressionEvent) {
+            this.onProgressionEvent('kill', {
+              isBoss: !!victim.isBoss,
+              isRogueMegaship: !!victim.isRogueMegaship,
+              lifeStreak: attackerTank.currentStreak,
+              rapidStreak: attackerTank.rapidStreak,
+            });
+          }
           this.pushToast(
-            victim.isBoss
+            victim.isRogueMegaship
+              ? `ROGUE MEGASHIP DESTROYED: ${victim.name}! Collect its launched cannons (+60,000 XP)!`
+              : victim.isBoss
               ? `BOSS SLAIN: ${victim.name}! Collect its launched cannons (+30,000 XP)!`
               : `Destroyed ${victim.name}! Pick up their launched cannons for +${xpReward.toLocaleString()} XP!`,
             victim.isBoss ? 'is-apex' : ''
@@ -5417,13 +6180,29 @@ export class GameEngine {
         this.playing = false;
         this.lastDeathLevel = victim.level;
         sfx.playPop(true);
+        const killerTank = victim.lastAttackerId ? this.tankById.get(victim.lastAttackerId) : null;
+        const killerClassId = killerTank?.classId || victim.lastAttackerClassId || null;
+        const killerDef = killerClassId ? (TANKS[killerClassId] || null) : null;
+        const aliveLeft = this.royale ? Math.max(2, this.tanks.filter((t) => t.alive && !t.isBoss).length + 1) : null;
         if (this.onPlayerDeath) {
           this.onPlayerDeath({
+            isVictory: false,
+            isRoyale: !!this.mode.royale,
+            placement: aliveLeft,
+            totalEntrants: this.royale ? this.royale.totalEntrants : null,
             killer: victim.lastAttackerName || 'a Polygon',
+            killerId: killerTank && killerTank.alive ? killerTank.id : null,
+            killerClassId,
+            killerClassName: killerDef ? killerDef.name : null,
+            killerLevel: killerTank?.level || victim.lastAttackerLevel || null,
+            killerColor: killerTank?.color || victim.lastAttackerColor || '#f14e54',
             className: (TANKS[victim.classId] || TANKS.tank).name,
             score: Math.round(victim.score),
             level: victim.level,
             kills: victim.kills,
+            shapes: victim.shapesDestroyed || 0,
+            damageDealt: Math.round(victim.damageDealt || 0),
+            bestStreak: victim.bestStreak || 0,
             survivedSec: Math.max(1, Math.round(this.simTime - victim.spawnedAt)),
           });
         }
@@ -5495,7 +6274,7 @@ export class GameEngine {
     }
 
     this.botRespawnTimer -= dt;
-    if (this.botRespawnTimer <= 0) {
+    if (this.botRespawnTimer <= 0 && !this.mode.royale) {
       this.botRespawnTimer = 1.4;
       const bots = this.tanks.filter((t) => t.alive && !t.isPlayer && !t.isRemotePlayer && !t.isBoss).length;
       if (bots < this.admin.botCount) {
@@ -5519,6 +6298,22 @@ export class GameEngine {
 
     // 1B. Rebuild zero-GC coarse spatial grid & O(1) lookup maps once per step (massive FPS boost!)
     this.rebuildCoarseGrid();
+
+    // 1B2. Random Arena Events, Environmental Map Tiles (Boost Pads / Portals / Asteroids) & Battle Royale Storm!
+    this.updateArenaEvents(dt);
+    this.updateEnvironmentalTiles(dt);
+    if (this.royale) this.updateBattleRoyale(dt);
+
+    // Periodic live milestone checks (High Roller 50k score & 5-minute Survivor achievements)
+    if (this.player && this.player.alive && this.simTime - this._milestoneCheckAt >= 1.2) {
+      this._milestoneCheckAt = this.simTime;
+      if (this.onProgressionEvent) {
+        this.onProgressionEvent('scoreMilestone', {
+          score: this.player.score,
+          survivedSec: this.simTime - this.player.spawnedAt,
+        });
+      }
+    }
 
     // 1C. Admin World Auras: Magnet Vacuum (pulls shards & polygons within 920px) + Bullet-Clearing Shield Aura!
     if (this.player && this.player.alive) {
@@ -7901,6 +8696,18 @@ export class GameEngine {
       const ty = me.y + this.camera.offY;
       this.camera.x += (tx - this.camera.x) * cLerp;
       this.camera.y += (ty - this.camera.y) * cLerp;
+    } else if (this.spectateTargetId) {
+      const target = this.getSpectateTarget();
+      if (target) {
+        const def = TANKS[target.classId] || TANKS.tank;
+        const desiredZoom = clamp(0.92 / Math.max(0.95, def.fovMult || 1), 0.36, 1.05);
+        const sLerp = 1 - Math.exp(-7 * dt);
+        this.camera.x += (target.x - this.camera.x) * sLerp;
+        this.camera.y += (target.y - this.camera.y) * sLerp;
+        this.camera.zoom += (desiredZoom - this.camera.zoom) * (1 - Math.exp(-3 * dt));
+      } else {
+        this.spectateTargetId = null;
+      }
     } else {
       // Gentle scenic pan across the live arena behind the Title Screen
       const sLerp = 1 - Math.exp(-2 * dt);

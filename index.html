@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=32" />
+  <link rel="stylesheet" href="styles.css?v=33" />
 </head>
 <body>
   <!-- Fullscreen Vector Arena Canvas -->
@@ -27,6 +27,7 @@
         <button type="button" class="mode-btn" data-mode="2tdm" style="--mc:#7cf29c">2 Teams</button>
         <button type="button" class="mode-btn" data-mode="4tdm" style="--mc:#ff7c7c">4 Teams</button>
         <button type="button" class="mode-btn" data-mode="maze" style="--mc:#ffe46b">Maze</button>
+        <button type="button" class="mode-btn" data-mode="royale" style="--mc:#ff5c8a">Battle Royale</button>
         <button type="button" class="mode-btn" data-mode="sandbox" style="--mc:#c892ff">Sandbox</button>
       </div>
 
@@ -52,6 +53,8 @@
         <button type="button" class="mini-pill" id="titleThemeBtn">Theme: Classic</button>
         <button type="button" class="mini-pill" id="titleSoundBtn">Sound: On</button>
         <button type="button" class="mini-pill" id="titleTreeBtn">Class Tree (Y)</button>
+        <button type="button" class="mini-pill mini-pill--accent" id="titleCustomBtn">⚒ Custom Tank</button>
+        <button type="button" class="mini-pill mini-pill--gold" id="titleProfileBtn">★ Profile &amp; Stats</button>
       </div>
 
       <div class="controls-strip">
@@ -69,18 +72,27 @@
     </div>
   </section>
 
-  <!-- ==================== DEATH OVERLAY ==================== -->
-  <section id="deathOverlay" class="overlay-screen" hidden aria-label="Game Over">
-    <div class="death-card">
-      <div class="death-kicker" id="deathKillerLine">Destroyed by Pentagon</div>
-      <h2 class="death-title" id="deathClassTitle">Lv. 1 Tank</h2>
-      <div class="death-stats">
+  <!-- ==================== DEATH & VICTORY SUMMARY OVERLAY ==================== -->
+  <section id="deathOverlay" class="overlay-screen" hidden aria-label="Match Summary">
+    <div class="death-card" id="deathCard">
+      <div class="death-hero">
+        <div class="death-preview-wrap" id="deathPreviewWrap">
+          <canvas id="deathPreviewCanvas" width="96" height="96"></canvas>
+          <span class="death-preview-badge" id="deathKillerBadge"></span>
+        </div>
+        <div class="death-hero-text">
+          <div class="death-kicker" id="deathKillerLine">Destroyed by Pentagon</div>
+          <h2 class="death-title" id="deathClassTitle">Lv. 1 Tank</h2>
+          <div class="death-badges-row" id="deathBadgesRow"></div>
+        </div>
+      </div>
+      <div class="death-stats death-stats--six">
         <div class="dstat">
           <span class="dstat-lbl">Score</span>
           <span class="dstat-val" id="deathScore">0</span>
         </div>
         <div class="dstat">
-          <span class="dstat-lbl">Level</span>
+          <span class="dstat-lbl">Peak Level</span>
           <span class="dstat-val" id="deathLevel">1</span>
         </div>
         <div class="dstat">
@@ -88,17 +100,40 @@
           <span class="dstat-val" id="deathKills">0</span>
         </div>
         <div class="dstat">
-          <span class="dstat-lbl">Time</span>
+          <span class="dstat-lbl">Shapes</span>
+          <span class="dstat-val" id="deathShapes">0</span>
+        </div>
+        <div class="dstat">
+          <span class="dstat-lbl">Damage</span>
+          <span class="dstat-val" id="deathDamage">0</span>
+        </div>
+        <div class="dstat">
+          <span class="dstat-lbl">Survived</span>
           <span class="dstat-val" id="deathTime">0:00</span>
         </div>
       </div>
       <p class="death-respawn-note" id="deathRespawnNote">You will respawn at half your previous level.</p>
       <div class="death-actions">
         <button type="button" id="respawnBtn" class="play-btn">Continue</button>
+        <button type="button" id="spectateKillerBtn" class="mini-pill mini-pill--lg mini-pill--accent" hidden>👁 Spectate Killer</button>
+        <button type="button" id="deathProfileBtn" class="mini-pill mini-pill--lg mini-pill--gold">★ Profile</button>
         <button type="button" id="menuBtn" class="mini-pill mini-pill--lg">Change Mode</button>
       </div>
     </div>
   </section>
+
+  <!-- ==================== SPECTATE KILLER FLOATING BAR ==================== -->
+  <div id="spectateBar" class="spectate-bar" hidden aria-live="polite">
+    <div class="spectate-info">
+      <span class="spectate-dot"></span>
+      <span id="spectateLabel">Spectating: Rival</span>
+    </div>
+    <div class="spectate-actions">
+      <button type="button" id="spectateNextBtn" class="hud-chip">Next Target</button>
+      <button type="button" id="spectateRespawnBtn" class="hud-chip hud-chip--admin">Respawn Now</button>
+      <button type="button" id="spectateMenuBtn" class="hud-chip">Change Mode</button>
+    </div>
+  </div>
 
   <!-- ==================== AUTHENTIC DIEP.IO IN-GAME HUD ==================== -->
   <div id="gameHud" class="game-hud" hidden>
@@ -113,8 +148,18 @@
       </div>
     </div>
 
-    <!-- Top-Center: System Toasts & Boss Banners -->
-    <div id="toastFeed" class="toast-feed" aria-live="polite"></div>
+    <!-- Top-Center: Active Arena Event / Battle Royale Status + Kill-Streak Announcer + System Toasts -->
+    <div class="hud-top-center">
+      <div id="arenaStatusBar" class="arena-status-bar" hidden>
+        <div id="royalePill" class="status-pill status-pill--royale" hidden></div>
+        <div id="eventPill" class="status-pill status-pill--event" hidden></div>
+      </div>
+      <div id="streakAnnouncer" class="streak-announcer" hidden aria-live="polite">
+        <div id="streakTitle" class="streak-title hud-stroked">DOUBLE KILL!</div>
+        <div id="streakSub" class="streak-sub">2× RAPID ELIMINATION</div>
+      </div>
+      <div id="toastFeed" class="toast-feed" aria-live="polite"></div>
+    </div>
 
     <!-- Top-Right: Leaderboard + Quick Controls -->
     <div class="hud-top-right">
@@ -123,6 +168,8 @@
         <button type="button" id="hudAutoSpinBtn" class="hud-chip" title="Toggle Auto-Spin (C)">Spin [C]</button>
         <button type="button" id="hudAnchorBtn" class="hud-chip" hidden title="Toggle Smol transparent blue anchor ring (V)">Anchor [V]</button>
         <button type="button" id="hudTreeBtn" class="hud-chip" title="View Full Class Tree (Y)">Tree [Y]</button>
+        <button type="button" id="hudCustomBtn" class="hud-chip" title="Open Custom Tank Workshop">⚒ Custom</button>
+        <button type="button" id="hudProfileBtn" class="hud-chip" title="Profile, Achievements & Cosmetics">★ Profile</button>
         <button type="button" id="hudThemeBtn" class="hud-chip" title="Toggle Classic / Dark Theme">Theme</button>
         <button type="button" id="hudAdminBtn" class="hud-chip hud-chip--admin" title="Toggle Admin Panel (L)">Admin [L]</button>
       </div>
@@ -243,6 +290,7 @@
           <button type="button" class="adm-btn adm-btn--apex" data-adm-act="jumpAdminGodhead">Stage 20 Godhead</button>
           <button type="button" class="adm-btn adm-btn--accent" data-adm-act="openAdminTree">20-Tier Tree</button>
           <button type="button" class="adm-btn adm-btn--gojo" data-adm-act="equipGojo">∞ Gojo (JJK)</button>
+          <button type="button" class="adm-btn adm-btn--gold" data-adm-act="openCustomTank" style="grid-column: span 2;">⚒ Open Custom Tank Workshop</button>
         </div>
       </div>
 
@@ -436,7 +484,18 @@
         <button type="button" class="adm-btn" data-adm-mode="2tdm">2 Teams</button>
         <button type="button" class="adm-btn" data-adm-mode="4tdm">4 Teams</button>
         <button type="button" class="adm-btn" data-adm-mode="maze">Maze</button>
+        <button type="button" class="adm-btn adm-btn--boss" data-adm-mode="royale">Battle Royale</button>
         <button type="button" class="adm-btn adm-btn--accent" data-adm-mode="sandbox">Sandbox</button>
+      </div>
+
+      <div class="admin-section-label">Trigger Arena Events &amp; Storm</div>
+      <div class="admin-btn-grid">
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-act="evPentagon">Pentagon Surge</button>
+        <button type="button" class="adm-btn adm-btn--shiny" data-adm-act="evShiny">Shiny Green Rain</button>
+        <button type="button" class="adm-btn adm-btn--apex" data-adm-act="evRift">4D Tesseract Rift</button>
+        <button type="button" class="adm-btn adm-btn--boss" data-adm-act="evRogue">Rogue Megaship</button>
+        <button type="button" class="adm-btn adm-btn--danger" data-adm-act="evStorm">Next Storm Ring</button>
+        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="openCustomTank">⚒ Custom Tank</button>
       </div>
 
       <div class="admin-section-label">Arena &amp; Feed Tools</div>
@@ -453,8 +512,8 @@
   <div id="liepTooltip" class="liep-tooltip" role="tooltip" hidden></div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v32</div>
+  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v33</div>
 
-  <script type="module" src="js/main.js?v=32"></script>
+  <script type="module" src="js/main.js?v=33"></script>
 </body>
 </html>

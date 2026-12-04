@@ -285,6 +285,20 @@ export const GAME_MODES = {
     maze: true,
     bossInterval: 130,
   },
+  royale: {
+    id: 'royale',
+    label: 'Battle Royale',
+    desc: '32-tank survival showdown — shrinking storm zone, 2.5× XP rush, zero respawns. Last tank standing wins!',
+    arenaW: 9600,
+    arenaH: 9600,
+    botCount: 31,
+    maxPolygons: 440,
+    teams: 0,
+    maze: false,
+    royale: true,
+    xpMult: 2.5,
+    bossInterval: 99999,
+  },
   sandbox: {
     id: 'sandbox',
     label: 'Sandbox',
@@ -296,6 +310,41 @@ export const GAME_MODES = {
     teams: 0,
     maze: false,
     bossInterval: 99999,
+  },
+};
+
+export const ARENA_EVENT_DEFS = {
+  pentagon_surge: {
+    id: 'pentagon_surge',
+    title: 'Pentagon Nest Surge',
+    short: 'NEST SURGE',
+    desc: 'The central Nest erupts with Pentagons, Hexagons & Alpha Pentagons!',
+    duration: 38,
+    color: '#768dfc',
+  },
+  shiny_rain: {
+    id: 'shiny_rain',
+    title: 'Shiny Green Rain',
+    short: 'SHINY RAIN',
+    desc: 'Ultra-rare Shiny Green shapes are raining inside the pinged sector!',
+    duration: 34,
+    color: '#43ff91',
+  },
+  tesseract_rift: {
+    id: 'tesseract_rift',
+    title: '4D Tesseract Rift',
+    short: '4D RIFT',
+    desc: 'A dimensional fracture spawned 3D polyhedrons & 4D Tesseracts!',
+    duration: 45,
+    color: '#c084fc',
+  },
+  rogue_megaship: {
+    id: 'rogue_megaship',
+    title: 'Rogue Megaship Invasion',
+    short: 'ROGUE MEGASHIP',
+    desc: 'A colossal rogue Lv 200 Megaship has entered the arena — rally to bring it down!',
+    duration: 85,
+    color: '#ff4d6d',
   },
 };
 

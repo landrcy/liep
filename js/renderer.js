@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=32';
-import { TANKS } from './tanks.js?v=32';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=33';
+import { TANKS } from './tanks.js?v=33';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -2351,6 +2351,7 @@ export class ArenaRenderer {
     this.miniCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
     this.themeName = 'classic';
     this.lastMiniTime = -1;
+    this.cosmetics = null;
   }
 
   resize() {
@@ -2446,6 +2447,210 @@ export class ArenaRenderer {
         if (wall.x + wall.w < minX || wall.x > maxX || wall.y + wall.h < minY || wall.y > maxY) continue;
         ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
         ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+      }
+    }
+
+    // 4A. Active Random Arena Event Zone Marker (Pentagon Surge, Shiny Rain, 4D Tesseract Rift)
+    if (engine.activeEvent && engine.activeEvent.id !== 'rogue_megaship') {
+      const ev = engine.activeEvent;
+      if (ev.zoneX + ev.zoneR >= minX && ev.zoneX - ev.zoneR <= maxX && ev.zoneY + ev.zoneR >= minY && ev.zoneY - ev.zoneR <= maxY) {
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.4);
+        ctx.save();
+        ctx.fillStyle = ev.color + '14';
+        ctx.beginPath();
+        ctx.arc(ev.zoneX, ev.zoneY, ev.zoneR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = ev.color;
+        ctx.globalAlpha = 0.52 + pulse * 0.28;
+        ctx.lineWidth = 4.2;
+        ctx.setLineDash([28, 18]);
+        ctx.beginPath();
+        ctx.arc(ev.zoneX, ev.zoneY, ev.zoneR, nowSec * 0.16, nowSec * 0.16 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+    }
+
+    // 4A2. Speed Boost Pads (Diep mechanical floor tracks with sliding velocity bars!)
+    if (engine.boostPads && engine.boostPads.length) {
+      for (let i = 0; i < engine.boostPads.length; i++) {
+        const bp = engine.boostPads[i];
+        if (bp.x + bp.length < minX || bp.x - bp.length > maxX || bp.y + bp.length < minY || bp.y - bp.length > maxY) continue;
+        ctx.save();
+        ctx.translate(bp.x, bp.y);
+        ctx.rotate(bp.angle);
+        const hl = bp.length * 0.5;
+        const hw = bp.width * 0.5;
+
+        // Recessed grey Diep track plate
+        ctx.fillStyle = this.themeName === 'dark' ? 'rgba(30, 41, 59, 0.72)' : 'rgba(153, 153, 153, 0.34)';
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.roundRect(-hl, -hw, bp.length, bp.width, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        // Clipped animated sliding cyan boost bars indicating direction cleanly
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(-hl + 4, -hw + 4, bp.length - 8, bp.width - 8, 12);
+        ctx.clip();
+        const phase = (nowSec * 1.65) % 1;
+        for (let k = -1; k < 4; k++) {
+          const bx = -hl + ((k + phase) / 3) * bp.length;
+          ctx.fillStyle = 'rgba(0, 178, 225, 0.32)';
+          ctx.strokeStyle = '#00b2e1';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(bx - 16, -hw + 14);
+          ctx.lineTo(bx + 12, 0);
+          ctx.lineTo(bx - 16, hw - 14);
+          ctx.lineTo(bx - 2, hw - 14);
+          ctx.lineTo(bx + 26, 0);
+          ctx.lineTo(bx - 2, -hw + 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.restore();
+      }
+    }
+
+    // 4A3. Linked Teleporter Portals (Diep mechanical steel rings + color-paired aperture!)
+    if (engine.portals && engine.portals.length) {
+      for (let i = 0; i < engine.portals.length; i++) {
+        const pt = engine.portals[i];
+        if (pt.x + pt.radius + 20 < minX || pt.x - pt.radius - 20 > maxX || pt.y + pt.radius + 20 < minY || pt.y - pt.radius - 20 > maxY) continue;
+        const pulse = pt.pulse || 0;
+        const r = pt.radius * (1 + pulse * 0.14);
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+
+        // Inner soft vortex aperture
+        ctx.fillStyle = pt.color + '2e';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.86, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating inner pair-colored dashed energy ring
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = 4.5;
+        ctx.setLineDash([18, 10]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.66, nowSec * 1.4, nowSec * 1.4 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Outer Diep #999999 grey mechanical steel collar with 6 radial clamp blocks
+        ctx.strokeStyle = theme.stroke;
+        ctx.fillStyle = theme.barrel;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 0.80, 0, Math.PI * 2, true);
+        ctx.fill('evenodd');
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.80, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 6 outer grey stabilizer lugs
+        const lugRot = nowSec * 0.35 * (pt.slot === 0 ? 1 : -1);
+        for (let k = 0; k < 6; k++) {
+          const a = lugRot + (k / 6) * Math.PI * 2;
+          ctx.save();
+          ctx.rotate(a);
+          ctx.fillStyle = pt.color;
+          ctx.strokeStyle = theme.stroke;
+          ctx.lineWidth = 2.4;
+          ctx.fillRect(r * 0.76, -5, r * 0.30, 10);
+          ctx.strokeRect(r * 0.76, -5, r * 0.30, 10);
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 4A4. Destructible Asteroid Walls (chunky faceted grey Diep rock blocks with progressive cracks!)
+    if (engine.asteroids && engine.asteroids.length) {
+      for (let i = 0; i < engine.asteroids.length; i++) {
+        const ast = engine.asteroids[i];
+        if (ast.hp <= 0) continue;
+        if (ast.x + ast.radius + 20 < minX || ast.x - ast.radius - 20 > maxX || ast.y + ast.radius + 20 < minY || ast.y - ast.radius - 20 > maxY) continue;
+        const hpRatio = Math.max(0, Math.min(1, ast.hp / ast.maxHp));
+        ctx.save();
+        ctx.translate(ast.x, ast.y);
+        ctx.rotate(ast.rot);
+        ctx.lineJoin = 'round';
+
+        const baseRock = ast.hitFlash > 0 ? '#fca5a5' : (this.themeName === 'dark' ? '#5c6472' : '#8e96a2');
+        ctx.fillStyle = baseRock;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 4.0;
+        ctx.beginPath();
+        for (let k = 0; k < ast.verts.length; k++) {
+          const v = ast.verts[k];
+          const px = Math.cos(v.a) * v.r;
+          const py = Math.sin(v.a) * v.r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp inner bevel plate for classic Diep rock weight
+        ctx.fillStyle = darkenHex(baseRock, 0.14);
+        ctx.beginPath();
+        for (let k = 0; k < ast.verts.length; k++) {
+          const v = ast.verts[k];
+          const px = Math.cos(v.a) * v.r * 0.62;
+          const py = Math.sin(v.a) * v.r * 0.62;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Re-stroke outer edge crisp
+        ctx.beginPath();
+        for (let k = 0; k < ast.verts.length; k++) {
+          const v = ast.verts[k];
+          const px = Math.cos(v.a) * v.r;
+          const py = Math.sin(v.a) * v.r;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // Progressive structural crack lines as the asteroid breaks down!
+        if (hpRatio < 0.85) {
+          ctx.strokeStyle = darkenHex(baseRock, 0.48);
+          ctx.lineWidth = 2.6;
+          const cracks = hpRatio < 0.30 ? 4 : hpRatio < 0.58 ? 3 : 2;
+          for (let c = 0; c < cracks; c++) {
+            const v = ast.verts[(c * 2) % ast.verts.length];
+            const ex = Math.cos(v.a) * v.r * 0.92;
+            const ey = Math.sin(v.a) * v.r * 0.92;
+            const mx = Math.cos(v.a + 0.18) * v.r * 0.42;
+            const my = Math.sin(v.a + 0.18) * v.r * 0.42;
+            ctx.beginPath();
+            ctx.moveTo(ex, ey);
+            ctx.lineTo(mx, my);
+            ctx.lineTo(0, 0);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        if (hpRatio < 0.995) {
+          this.drawHealthBar(ctx, ast.x, ast.y + ast.radius + 10, Math.max(46, ast.radius * 1.45), hpRatio);
+        }
       }
     }
 
@@ -4261,6 +4466,8 @@ export class ArenaRenderer {
             ctx.restore();
           }
 
+          const cosm = isMe ? this.cosmetics : null;
+          const effBarrelColor = tank.barrelColor || (cosm && cosm.barrelFill) || theme.barrel;
           drawTankVector(ctx, {
             def,
             x: tank.x,
@@ -4269,7 +4476,7 @@ export class ArenaRenderer {
             angle: tank.angle,
             spinAngle: tank.spinAngle,
             color: bodyColor,
-            barrelColor: tank.barrelColor || theme.barrel,
+            barrelColor: effBarrelColor,
             strokeColor: theme.stroke,
             recoilArr: tank.barrelRecoil,
             turretAngles: tank.turretAngles,
@@ -4279,6 +4486,84 @@ export class ArenaRenderer {
             hitFlash: tank.hitFlash,
             lineWidth: visualRadius > 42 ? 4 : 3,
           });
+
+          // Unlockable Diep-Clean Player Cosmetics (crisp muzzle cuff + subtle hull rim / crest)
+          if (cosm && visAlpha >= 0.12) {
+            if (cosm.barrelCuff && def.barrels && def.barrels.length && def.barrels.length <= 14) {
+              ctx.save();
+              ctx.globalAlpha = visAlpha;
+              ctx.translate(tank.x, tank.y);
+              ctx.rotate(tank.angle);
+              for (let bi = 0; bi < def.barrels.length; bi++) {
+                const br = def.barrels[bi];
+                if (br.decorative) continue;
+                const rec = (tank.barrelRecoil && tank.barrelRecoil[bi]) ? tank.barrelRecoil[bi] * visualRadius * 0.18 : 0;
+                const len = visualRadius * (br.length || 1.85) - rec;
+                const wid = visualRadius * (br.width || 0.84);
+                const cuffW = Math.max(4, Math.min(8, len * 0.16));
+                ctx.save();
+                ctx.rotate(br.angle || 0);
+                ctx.translate((br.offsetX || 0) * visualRadius, (br.offsetY || 0) * visualRadius);
+                ctx.fillStyle = cosm.barrelCuff;
+                ctx.strokeStyle = theme.stroke;
+                ctx.lineWidth = 2.0;
+                ctx.fillRect(Math.max(visualRadius * 0.72, len - cuffW - 3), -wid * 0.5, cuffW, wid);
+                ctx.strokeRect(Math.max(visualRadius * 0.72, len - cuffW - 3), -wid * 0.5, cuffW, wid);
+                ctx.restore();
+              }
+              ctx.restore();
+            }
+            if (cosm.hullTrim === 'double_rim') {
+              ctx.save();
+              ctx.globalAlpha = visAlpha * 0.55;
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 2.2;
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, visualRadius * 0.74, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            } else if (cosm.hullTrim === 'hex_bezel') {
+              ctx.save();
+              ctx.globalAlpha = visAlpha * 0.62;
+              ctx.strokeStyle = theme.stroke;
+              ctx.lineWidth = 2.4;
+              drawRegularPoly(ctx, tank.x, tank.y, visualRadius * 0.76, 8, tank.spinAngle * 0.45);
+              ctx.stroke();
+              ctx.restore();
+            } else if (cosm.hullTrim === 'tesseract_halo') {
+              ctx.save();
+              ctx.globalAlpha = visAlpha * 0.65;
+              ctx.strokeStyle = '#c084fc';
+              ctx.lineWidth = 2.2;
+              ctx.setLineDash([7, 6]);
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, visualRadius + 7.5, nowSec * 0.9, nowSec * 0.9 + Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+            } else if (cosm.hullTrim === 'crown_crest') {
+              ctx.save();
+              ctx.globalAlpha = visAlpha;
+              const cy = tank.y - visualRadius - 14;
+              ctx.translate(tank.x, cy);
+              ctx.fillStyle = '#facc15';
+              ctx.strokeStyle = '#555555';
+              ctx.lineWidth = 2.0;
+              ctx.lineJoin = 'round';
+              ctx.beginPath();
+              ctx.moveTo(-9, 5);
+              ctx.lineTo(-10, -5);
+              ctx.lineTo(-4, 0);
+              ctx.lineTo(0, -7);
+              ctx.lineTo(4, 0);
+              ctx.lineTo(10, -5);
+              ctx.lineTo(9, 5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
 
           // Gojo Hollow Purple Convergence Windup: Blue & Red orbs spiraling rapidly together in front of Gojo!
           if (def.gojo && (tank.gojoPurpleCharge || 0) > 0) {
@@ -4603,6 +4888,37 @@ export class ArenaRenderer {
       }
     }
 
+    // 8B. Battle Royale Shrinking Storm Danger Zone (single crisp evenodd mask + next safe zone ring!)
+    if (engine.royale) {
+      const r = engine.royale;
+      ctx.save();
+      ctx.fillStyle = 'rgba(225, 29, 72, 0.22)';
+      ctx.beginPath();
+      const pad = 2600;
+      ctx.rect(-pad, -pad, engine.arenaW + pad * 2, engine.arenaH + pad * 2);
+      ctx.arc(r.centerX, r.centerY, Math.max(2, r.radius), 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+
+      // Bold storm edge line
+      ctx.strokeStyle = '#ff3b5c';
+      ctx.lineWidth = 6.5;
+      ctx.beginPath();
+      ctx.arc(r.centerX, r.centerY, Math.max(2, r.radius), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Next safe circle preview ring
+      if (r.nextRadius > 10 && r.nextRadius < r.radius - 12) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([22, 16]);
+        ctx.beginPath();
+        ctx.arc(r.nextCenterX, r.nextCenterY, r.nextRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
     ctx.restore(); // end world camera
 
     // 9. Leader Arrow pointing toward #1 tank (classic Diep.io HUD cue!)
@@ -4842,6 +5158,71 @@ export class ArenaRenderer {
       for (const wall of engine.walls) {
         mctx.fillRect(wall.x * sx, wall.y * sy, wall.w * sx, wall.h * sy);
       }
+    }
+
+    // Destructible Asteroids on minimap
+    if (engine.asteroids && engine.asteroids.length) {
+      mctx.fillStyle = 'rgba(120, 128, 142, 0.78)';
+      for (const ast of engine.asteroids) {
+        if (ast.hp <= 0) continue;
+        mctx.beginPath();
+        mctx.arc(ast.x * sx, ast.y * sy, Math.max(1.5, ast.radius * sx), 0, Math.PI * 2);
+        mctx.fill();
+      }
+    }
+
+    // Linked Teleporter Portals on minimap
+    if (engine.portals && engine.portals.length) {
+      for (const pt of engine.portals) {
+        mctx.strokeStyle = pt.color;
+        mctx.lineWidth = 1.6;
+        mctx.beginPath();
+        mctx.arc(pt.x * sx, pt.y * sy, 2.8, 0, Math.PI * 2);
+        mctx.stroke();
+      }
+    }
+
+    // Battle Royale Storm Circle & Next Safe Circle on minimap
+    if (engine.royale) {
+      const r = engine.royale;
+      mctx.save();
+      mctx.fillStyle = 'rgba(225, 29, 72, 0.25)';
+      mctx.beginPath();
+      mctx.rect(0, 0, mw, mh);
+      mctx.arc(r.centerX * sx, r.centerY * sy, Math.max(1, r.radius * sx), 0, Math.PI * 2, true);
+      mctx.fill('evenodd');
+      mctx.strokeStyle = '#ff3b5c';
+      mctx.lineWidth = 1.6;
+      mctx.beginPath();
+      mctx.arc(r.centerX * sx, r.centerY * sy, Math.max(1, r.radius * sx), 0, Math.PI * 2);
+      mctx.stroke();
+      if (r.nextRadius > 10 && r.nextRadius < r.radius - 10) {
+        mctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        mctx.lineWidth = 1.1;
+        mctx.setLineDash([3, 3]);
+        mctx.beginPath();
+        mctx.arc(r.nextCenterX * sx, r.nextCenterY * sy, r.nextRadius * sx, 0, Math.PI * 2);
+        mctx.stroke();
+        mctx.setLineDash([]);
+      }
+      mctx.restore();
+    }
+
+    // Active Arena Event pulsing minimap ping!
+    if (engine.activeEvent) {
+      const ev = engine.activeEvent;
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+      mctx.save();
+      mctx.strokeStyle = ev.color;
+      mctx.lineWidth = 2.0;
+      mctx.beginPath();
+      mctx.arc(ev.zoneX * sx, ev.zoneY * sy, Math.max(5.5, ev.zoneR * sx) + pulse * 3.5, 0, Math.PI * 2);
+      mctx.stroke();
+      mctx.fillStyle = ev.color;
+      mctx.beginPath();
+      mctx.arc(ev.zoneX * sx, ev.zoneY * sy, 3.2, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.restore();
     }
 
     // Leader dot & Boss pings

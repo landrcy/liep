@@ -4,13 +4,14 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=32';
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=32';
-import { renderTankPreview } from './renderer.js?v=32';
-import { sfx } from './audio.js?v=32';
-import { ClassTreeView } from './tree.js?v=32';
-import { tooltip } from './tooltip.js?v=32';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=32';
+} from './config.js?v=33';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=33';
+import { renderTankPreview } from './renderer.js?v=33';
+import { sfx } from './audio.js?v=33';
+import { ClassTreeView } from './tree.js?v=33';
+import { tooltip } from './tooltip.js?v=33';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=33';
+import { progression } from './progression.js?v=33';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -32,9 +33,12 @@ export class GameUI {
     this.engine = engine;
     this.renderer = renderer;
     this.adminPanel = null;
+    this.customBuilder = null;
     this.net = null;
     this.onlineEnabled = true;
     this.selectedMode = engine.mode.id;
+    this._lastKillerId = null;
+    this._streakTimeout = null;
 
     // Cache DOM refs
     this.el = {
@@ -53,23 +57,46 @@ export class GameUI {
       titleThemeBtn: document.getElementById('titleThemeBtn'),
       titleSoundBtn: document.getElementById('titleSoundBtn'),
       titleTreeBtn: document.getElementById('titleTreeBtn'),
+      titleCustomBtn: document.getElementById('titleCustomBtn'),
+      titleProfileBtn: document.getElementById('titleProfileBtn'),
 
       deathOverlay: document.getElementById('deathOverlay'),
+      deathCard: document.getElementById('deathCard'),
+      deathPreviewWrap: document.getElementById('deathPreviewWrap'),
+      deathPreviewCanvas: document.getElementById('deathPreviewCanvas'),
+      deathKillerBadge: document.getElementById('deathKillerBadge'),
+      deathBadgesRow: document.getElementById('deathBadgesRow'),
       deathKillerLine: document.getElementById('deathKillerLine'),
       deathClassTitle: document.getElementById('deathClassTitle'),
       deathScore: document.getElementById('deathScore'),
       deathLevel: document.getElementById('deathLevel'),
       deathKills: document.getElementById('deathKills'),
+      deathShapes: document.getElementById('deathShapes'),
+      deathDamage: document.getElementById('deathDamage'),
       deathTime: document.getElementById('deathTime'),
       deathRespawnNote: document.getElementById('deathRespawnNote'),
       respawnBtn: document.getElementById('respawnBtn'),
+      spectateKillerBtn: document.getElementById('spectateKillerBtn'),
+      deathProfileBtn: document.getElementById('deathProfileBtn'),
       menuBtn: document.getElementById('menuBtn'),
+
+      spectateBar: document.getElementById('spectateBar'),
+      spectateLabel: document.getElementById('spectateLabel'),
+      spectateNextBtn: document.getElementById('spectateNextBtn'),
+      spectateRespawnBtn: document.getElementById('spectateRespawnBtn'),
+      spectateMenuBtn: document.getElementById('spectateMenuBtn'),
 
       gameHud: document.getElementById('gameHud'),
       upgradeBox: document.getElementById('upgradeBox'),
       upgradeTitle: document.getElementById('upgradeTitle'),
       ignoreUpgradeBtn: document.getElementById('ignoreUpgradeBtn'),
       upgradeGrid: document.getElementById('upgradeGrid'),
+      arenaStatusBar: document.getElementById('arenaStatusBar'),
+      royalePill: document.getElementById('royalePill'),
+      eventPill: document.getElementById('eventPill'),
+      streakAnnouncer: document.getElementById('streakAnnouncer'),
+      streakTitle: document.getElementById('streakTitle'),
+      streakSub: document.getElementById('streakSub'),
       toastFeed: document.getElementById('toastFeed'),
       killFeed: document.getElementById('killFeed'),
 
@@ -79,6 +106,8 @@ export class GameUI {
       hudAutoSpinBtn: document.getElementById('hudAutoSpinBtn'),
       hudAnchorBtn: document.getElementById('hudAnchorBtn'),
       hudTreeBtn: document.getElementById('hudTreeBtn'),
+      hudCustomBtn: document.getElementById('hudCustomBtn'),
+      hudProfileBtn: document.getElementById('hudProfileBtn'),
       hudThemeBtn: document.getElementById('hudThemeBtn'),
       hudAdminBtn: document.getElementById('hudAdminBtn'),
       lbRows: document.getElementById('lbRows'),
@@ -121,6 +150,10 @@ export class GameUI {
 
   attachAdmin(adminPanel) {
     this.adminPanel = adminPanel;
+  }
+
+  attachCustomBuilder(builder) {
+    this.customBuilder = builder;
   }
 
   attachNet(net) {
@@ -279,23 +312,30 @@ export class GameUI {
       }
     });
 
-    this.el.respawnBtn.addEventListener('click', () => {
+    const doRespawn = () => {
       sfx.ensure();
-      const startLv = Math.max(1, Math.floor(this.engine.lastDeathLevel / 2));
+      this.engine.stopSpectating();
+      if (this.el.spectateBar) this.el.spectateBar.hidden = true;
       this.el.deathOverlay.hidden = true;
       this.el.gameHud.hidden = false;
-      if (this.net?.isGuest()) {
-        this.net.sendAction('respawn', {
-          nick: this.engine.playerNick || this.el.nickInput.value.trim() || 'Player',
-          startLevel: startLv,
-        });
+      if (this.engine.mode.royale && !this.net?.isGuest()) {
+        this.engine.initArena('royale', true);
       } else {
-        this.engine.spawnPlayer(this.engine.playerNick, startLv);
+        const startLv = Math.max(1, Math.floor(this.engine.lastDeathLevel / 2));
+        if (this.net?.isGuest()) {
+          this.net.sendAction('respawn', {
+            nick: this.engine.playerNick || this.el.nickInput.value.trim() || 'Player',
+            startLevel: startLv,
+          });
+        } else {
+          this.engine.spawnPlayer(this.engine.playerNick, startLv);
+        }
       }
       this.updateHud();
-    });
-
-    this.el.menuBtn.addEventListener('click', () => {
+    };
+    const goMenu = () => {
+      this.engine.stopSpectating();
+      if (this.el.spectateBar) this.el.spectateBar.hidden = true;
       if (this.net?.isOnline()) {
         this.net.leave();
         this.engine.initArena(this.selectedMode, false);
@@ -304,7 +344,36 @@ export class GameUI {
       this.el.gameHud.hidden = true;
       this.el.titleOverlay.hidden = false;
       this.el.nickInput.focus();
+    };
+
+    this.el.respawnBtn.addEventListener('click', doRespawn);
+    this.el.menuBtn.addEventListener('click', goMenu);
+    this.el.spectateRespawnBtn?.addEventListener('click', doRespawn);
+    this.el.spectateMenuBtn?.addEventListener('click', goMenu);
+    this.el.spectateKillerBtn?.addEventListener('click', () => {
+      const target = this.engine.startSpectating(this._lastKillerId);
+      if (!target) {
+        this.pushToast('No live tanks left to spectate!');
+        return;
+      }
+      this.el.deathOverlay.hidden = true;
+      this.el.gameHud.hidden = true;
+      if (this.el.spectateBar) this.el.spectateBar.hidden = false;
+      this.updateSpectateBar();
     });
+    this.el.spectateNextBtn?.addEventListener('click', () => {
+      this.engine.cycleSpectateTarget();
+      this.updateSpectateBar();
+    });
+
+    // Custom Tank Workshop & Profile / Achievements / Cosmetics buttons
+    const openCustom = () => { if (this.customBuilder) this.customBuilder.open(); };
+    const openProfile = () => { progression.open(); };
+    this.el.titleCustomBtn?.addEventListener('click', openCustom);
+    this.el.hudCustomBtn?.addEventListener('click', openCustom);
+    this.el.titleProfileBtn?.addEventListener('click', openProfile);
+    this.el.hudProfileBtn?.addEventListener('click', openProfile);
+    this.el.deathProfileBtn?.addEventListener('click', openProfile);
 
     // Theme & Sound toggles
     const toggleTheme = () => {
@@ -514,20 +583,110 @@ export class GameUI {
     }, 4200);
   }
 
+  showStreakBanner({ title, sub = '', color = '#facc15' }) {
+    const el = this.el.streakAnnouncer;
+    if (!el) return;
+    this.el.streakTitle.textContent = title;
+    this.el.streakTitle.style.color = color;
+    this.el.streakSub.textContent = sub;
+    el.hidden = false;
+    el.classList.remove('is-pop');
+    void el.offsetWidth;
+    el.classList.add('is-pop');
+    if (this._streakTimeout) clearTimeout(this._streakTimeout);
+    this._streakTimeout = setTimeout(() => {
+      el.hidden = true;
+    }, 2400);
+  }
+
+  updateSpectateBar() {
+    if (!this.el.spectateBar || this.el.spectateBar.hidden) return;
+    const t = this.engine.getSpectateTarget();
+    if (!t) {
+      this.el.spectateLabel.textContent = 'Spectating: Arena';
+      return;
+    }
+    const def = TANKS[t.classId] || TANKS.tank;
+    this.el.spectateLabel.textContent = `Spectating: ${t.name} (Lv. ${t.level} ${def.name})`;
+  }
+
   showDeath(summary) {
     tooltip.hide();
+    this.engine.stopSpectating();
+    if (this.el.spectateBar) this.el.spectateBar.hidden = true;
     this.el.gameHud.hidden = true;
     this.el.deathOverlay.hidden = false;
-    this.el.deathKillerLine.textContent = `Destroyed by ${summary.killer}`;
-    this.el.deathClassTitle.textContent = `Lv. ${summary.level} ${summary.className}`;
-    this.el.deathScore.textContent = summary.score.toLocaleString();
-    this.el.deathLevel.textContent = String(summary.level);
-    this.el.deathKills.textContent = String(summary.kills);
+
+    const isWin = !!summary.isVictory;
+    this.el.deathCard?.classList.toggle('is-victory', isWin);
+    this._lastKillerId = summary.killerId || null;
+
+    // Record Personal Bests & detect any new records!
+    const newRecords = progression.handleEvent('runEnd', summary) || [];
+
+    if (isWin) {
+      this.el.deathKillerLine.textContent = `♛ VICTORY ROYALE — #1 / ${summary.totalEntrants || 32} LAST TANK STANDING!`;
+      this.el.deathClassTitle.textContent = `Champion: Lv. ${summary.level} ${summary.className}`;
+    } else if (summary.isRoyale && summary.placement) {
+      this.el.deathKillerLine.textContent = `Placed #${summary.placement} / ${summary.totalEntrants || 32} · Destroyed by ${summary.killer}`;
+      this.el.deathClassTitle.textContent = `Lv. ${summary.level} ${summary.className}`;
+    } else {
+      this.el.deathKillerLine.textContent = `Destroyed by ${summary.killer}`;
+      this.el.deathClassTitle.textContent = `Lv. ${summary.level} ${summary.className}`;
+    }
+
+    // Render Killer Tank (or Champion Tank) live vector preview!
+    if (this.el.deathPreviewCanvas && this.el.deathPreviewWrap) {
+      const previewId = summary.killerClassId && TANKS[summary.killerClassId] ? summary.killerClassId : null;
+      if (previewId) {
+        this.el.deathPreviewWrap.hidden = false;
+        renderTankPreview(this.el.deathPreviewCanvas, previewId, -0.5, summary.killerColor || '#f14e54');
+        if (this.el.deathKillerBadge) {
+          this.el.deathKillerBadge.textContent = isWin
+            ? `♛ Lv.${summary.level}`
+            : (summary.killerLevel ? `Lv.${summary.killerLevel} ${summary.killerClassName || ''}` : (summary.killerClassName || ''));
+        }
+      } else {
+        this.el.deathPreviewWrap.hidden = true;
+      }
+    }
+
+    // Highlight Best Streak + New Personal Best badges
+    if (this.el.deathBadgesRow) {
+      const badges = [];
+      if ((summary.bestStreak || 0) >= 2) badges.push(`<span class="dbadge dbadge--streak">⚡ ${summary.bestStreak} Streak</span>`);
+      if (newRecords.includes('score')) badges.push('<span class="dbadge dbadge--best">★ NEW BEST SCORE</span>');
+      if (newRecords.includes('kills') && (summary.kills || 0) > 0) badges.push('<span class="dbadge dbadge--best">★ NEW BEST KILLS</span>');
+      if (newRecords.includes('time') && (summary.survivedSec || 0) >= 30) badges.push('<span class="dbadge dbadge--best">★ LONGEST RUN</span>');
+      this.el.deathBadgesRow.innerHTML = badges.join('');
+    }
+
+    this.el.deathScore.textContent = (summary.score || 0).toLocaleString();
+    this.el.deathLevel.textContent = String(summary.level || 1);
+    this.el.deathKills.textContent = String(summary.kills || 0);
+    if (this.el.deathShapes) this.el.deathShapes.textContent = String(summary.shapes || 0);
+    if (this.el.deathDamage) this.el.deathDamage.textContent = formatScore(summary.damageDealt || 0);
     this.el.deathTime.textContent = formatDuration(summary.survivedSec);
-    const nextLv = Math.max(1, Math.floor(summary.level / 2));
-    this.el.deathRespawnNote.textContent = nextLv > 1
-      ? `You will respawn at Level ${nextLv} (half your previous level).`
-      : 'Click Continue to jump right back into the arena.';
+
+    // Spectate Killer button (shown when a living rival tank exists!)
+    if (this.el.spectateKillerBtn) {
+      const hasAliveRival = !isWin && this.engine.tanks.some((t) => t.alive && t !== this.engine.player);
+      this.el.spectateKillerBtn.hidden = !hasAliveRival;
+      this.el.spectateKillerBtn.textContent = summary.killerId ? '👁 Spectate Killer' : '👁 Spectate Arena';
+    }
+
+    if (summary.isRoyale) {
+      this.el.respawnBtn.textContent = 'Play New Royale';
+      this.el.deathRespawnNote.textContent = isWin
+        ? 'You conquered the Battle Royale! Click Play New Royale to defend your crown.'
+        : 'Battle Royale has no respawns — spectate the endgame or launch a fresh match!';
+    } else {
+      this.el.respawnBtn.textContent = 'Continue';
+      const nextLv = Math.max(1, Math.floor((summary.level || 1) / 2));
+      this.el.deathRespawnNote.textContent = nextLv > 1
+        ? `You will respawn at Level ${nextLv} (half your previous level).`
+        : 'Click Continue to jump right back into the arena.';
+    }
   }
 
   // ==================== CORE STAT BARS (9 STANDARD / 6 SCAVENGER) + CLASS SPECIAL BAR [0] ====================
@@ -1125,11 +1284,46 @@ export class GameUI {
     feedEl.appendChild(frag);
   }
 
+  updateArenaStatusHud() {
+    const bar = this.el.arenaStatusBar;
+    const rPill = this.el.royalePill;
+    const ePill = this.el.eventPill;
+    if (!bar) return;
+    let any = false;
+
+    if (this.engine.royale && rPill) {
+      const r = this.engine.royale;
+      any = true;
+      rPill.hidden = false;
+      const timerTxt = r.shrinking
+        ? `STORM CLOSING (${Math.max(0, Math.ceil(r.shrinkDuration - r.shrinkElapsed))}s)`
+        : `SAFE ZONE ${formatDuration(r.phaseTimer)}`;
+      rPill.classList.toggle('is-closing', !!r.shrinking);
+      rPill.textContent = `ALIVE ${r.aliveCount}/${r.totalEntrants} · P${r.phase} ${timerTxt}`;
+    } else if (rPill) {
+      rPill.hidden = true;
+    }
+
+    if (this.engine.activeEvent && ePill) {
+      const ev = this.engine.activeEvent;
+      any = true;
+      ePill.hidden = false;
+      ePill.style.setProperty('--ev-col', ev.color);
+      ePill.textContent = `★ ${ev.short} · ${formatDuration(ev.timeLeft)}`;
+    } else if (ePill) {
+      ePill.hidden = true;
+    }
+
+    bar.hidden = !any;
+  }
+
   // ==================== SCOREBOARD & BOTTOM BARS ====================
   updateHud() {
     const p = this.engine.player;
     this.syncQuickChips();
     this.updateBloatHud();
+    this.updateArenaStatusHud();
+    this.updateSpectateBar();
     this.renderKillFeed();
     if (this.el.hudModePill && this.engine.mode) {
       const mLabel = this.engine.mode.label.toUpperCase();
@@ -1140,7 +1334,8 @@ export class GameUI {
 
     if (p && p.alive) {
       const def = TANKS[p.classId] || TANKS.tank;
-      this.el.hudPlayerName.textContent = p.name;
+      const badgePrefix = progression.getBadgePrefix();
+      this.el.hudPlayerName.textContent = `${badgePrefix}${p.name}`;
 
       // Leaderboard
       const lb = this.engine.getLeaderboard();
@@ -1170,6 +1365,7 @@ export class GameUI {
 
   renderLeaderboard(lb, topScore, player) {
     const frag = document.createDocumentFragment();
+    const myBadge = progression.getBadgePrefix();
     for (const t of lb) {
       const isMe = !!(player && (t === player || t.id === player.id));
       const isOtherHuman = !isMe && !!(t.isHuman || t.isRemotePlayer);
@@ -1186,7 +1382,8 @@ export class GameUI {
 
       const txt = document.createElement('span');
       txt.className = 'lb-text';
-      txt.textContent = `${isOtherHuman ? '★ ' : ''}${t.name} - ${formatScore(t.score)}`;
+      const prefix = isMe ? myBadge : (isOtherHuman ? '★ ' : '');
+      txt.textContent = `${prefix}${t.name} - ${formatScore(t.score)}`;
 
       row.append(fill, txt);
       frag.appendChild(row);

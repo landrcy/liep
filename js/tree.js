@@ -3,10 +3,11 @@
 // + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
 // Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=32';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=32';
-import { getTankPreviewDataURL } from './renderer.js?v=32';
-import { tooltip } from './tooltip.js?v=32';
+import { SPECIAL_STAT_DEFS } from './config.js?v=33';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=33';
+import { getTankPreviewDataURL } from './renderer.js?v=33';
+import { tooltip } from './tooltip.js?v=33';
+import { progression } from './progression.js?v=33';
 
 export const BRANCH_TABS = [
   { id: 'all',          label: 'Full Tree',             color: '#ffffff' },
@@ -1128,7 +1129,8 @@ export class ClassTreeView {
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `tree-node${id === rootNodeId ? ' is-root' : ''}${id === currentId ? ' is-current' : ''}${tierClass}`;
+      const isDisc = progression.isDiscovered(id);
+      btn.className = `tree-node${id === rootNodeId ? ' is-root' : ''}${id === currentId ? ' is-current' : ''}${isDisc ? ' is-discovered' : ''}${tierClass}`;
       btn.dataset.tankId = id;
       btn.style.left = `${p.x}px`;
       btn.style.top = `${p.y}px`;
