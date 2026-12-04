@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=29';
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=29';
-import { renderTankPreview } from './renderer.js?v=29';
-import { sfx } from './audio.js?v=29';
-import { ClassTreeView } from './tree.js?v=29';
-import { tooltip } from './tooltip.js?v=29';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=29';
+} from './config.js?v=30';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=30';
+import { renderTankPreview } from './renderer.js?v=30';
+import { sfx } from './audio.js?v=30';
+import { ClassTreeView } from './tree.js?v=30';
+import { tooltip } from './tooltip.js?v=30';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=30';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -1036,18 +1036,22 @@ export class GameUI {
       const ratio = Math.max(0, Math.min(1, p.shotgunCharge || 0));
       const pct = Math.round(ratio * 100);
       const spChoke = p.specialKey === 'shotgunChoke' ? (p.specialLevel || 0) : 0;
-      const minP = sg.minPellets ?? 2;
+      const minP = sg.minPellets ?? 1;
       const maxP = (sg.maxPellets ?? 20) + spChoke * 2;
-      const estPellets = minP + Math.round((maxP - minP) * ratio);
+      const estPellets = Math.max(minP, Math.min(maxP, minP + Math.floor((maxP - minP) * ratio + 0.0001)));
       const col = sg.ringColor || '#fbbf24';
+      wrap.style.setProperty('--bloat-col', col);
       this.el.bloatFill.style.setProperty('--bloat-col', col);
       this.el.bloatFill.style.width = `${(ratio * 100).toFixed(1)}%`;
-      wrap.classList.toggle('is-full', ratio >= 0.90);
+      wrap.classList.toggle('is-full', ratio >= 0.995);
       wrap.classList.toggle('is-empty', ratio <= 0.005);
       const slugTag = (sg.slugCore && ratio >= 0.58) ? ' + SLUG' : '';
+      const pelletWord = estPellets === 1 ? 'Bullet' : 'Pellets';
       this.el.bloatText.textContent = ratio <= 0.005
-        ? `Hold Click to Charge (${sg.chargeTime || 7}s · ${maxP} Pellets)`
-        : `Shotgun: ${pct}% (${estPellets} Pellets${slugTag})`;
+        ? `Hold Click to Charge (${minP}–${maxP} Pellets · Hold Forever)`
+        : ratio >= 0.995
+        ? `READY 100% — Release to Blast ${maxP} Pellets${slugTag}!`
+        : `Shotgun: ${pct}% (${estPellets} ${pelletWord}${slugTag})`;
       return;
     }
     if (!def?.bloated) {
@@ -1058,6 +1062,7 @@ export class GameUI {
     const ratio = Math.max(0, Math.min(1, p.bloatCharge || 0));
     const pct = Math.round(ratio * 100);
     const col = def.bloated.color || '#38bdf8';
+    wrap.style.setProperty('--bloat-col', col);
     this.el.bloatFill.style.setProperty('--bloat-col', col);
     this.el.bloatFill.style.width = `${(ratio * 100).toFixed(1)}%`;
     wrap.classList.toggle('is-full', ratio >= 0.98);

@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=29';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=29';
-import { initBotBrain, updateBotAI } from './ai.js?v=29';
-import { sfx } from './audio.js?v=29';
+} from './config.js?v=30';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=30';
+import { initBotBrain, updateBotAI } from './ai.js?v=30';
+import { sfx } from './audio.js?v=30';
 
 let NEXT_ID = 1;
 
@@ -1922,10 +1922,10 @@ export class GameEngine {
     const projLife = lifeMap[barrel.proj] || 2.3;
     const actualKind = barrel.proj === 'mineShell' ? 'springMine' : barrel.proj;
 
-    // Gentle per-pellet balancing for multi-pellet Bloated cluster spurts (huge burst DPS while pressurized, slow weak trickle when empty!)
-    const bloatPelletDmgScale = spurtCount > 1 ? Math.max(0.68, Math.pow(0.90, spurtCount - 1)) : 1.0;
+    // Balanced per-pellet scaling for multi-pellet Bloated cluster spurts (punchy burst while pressurized, slow trickle when empty — not 8x OP!)
+    const bloatPelletDmgScale = spurtCount > 1 ? Math.max(0.38, Math.pow(0.76, spurtCount - 1)) : 1.0;
     const bloatChargePower = bCfg
-      ? (bCfg.chargeScaleSize ? (0.88 + bCharge * 0.32) : (0.94 + bCharge * 0.12))
+      ? (bCfg.chargeScaleSize ? (0.84 + bCharge * 0.26) : (0.84 + bCharge * 0.18))
       : 1.0;
 
     for (let k = 0; k < spurtCount; k++) {
@@ -2019,8 +2019,9 @@ export class GameEngine {
     const charge = clamp(rawCharge, 0, 1);
     const spChoke = this.getSpecialLevel(tank, 'shotgunChoke');
 
-    // Pick primary shotgun muzzle (or first firing barrel) & animate recoil on all companion shotgun muzzles
+    // Pick primary shotgun muzzle (or center-aligned firing barrel) & animate recoil on all companion shotgun muzzles
     let primaryIdx = def.barrels.findIndex((br) => !br.decorative && br.shape === 'shotgun');
+    if (primaryIdx < 0) primaryIdx = def.barrels.findIndex((br) => !br.decorative && Math.abs(br.angle || 0) < 0.01);
     if (primaryIdx < 0) primaryIdx = def.barrels.findIndex((br) => !br.decorative);
     if (primaryIdx < 0) primaryIdx = 0;
     const br = def.barrels[primaryIdx] || { length: 1.92, width: 1.38, dmg: 0.90, pen: 0.92, spd: 1.12, size: 0.78, recoil: 2.3 };
@@ -2052,15 +2053,15 @@ export class GameEngine {
     tank.vx -= cosA * kickForce;
     tank.vy -= sinA * kickForce;
 
-    // Pellet count scales linearly with hold charge: e.g. 2 → 20 on base Shotgun (+2 max per Quick Charge pip)
-    const minP = cfg.minPellets ?? 2;
+    // Pellet count scales smoothly from 1 bullet (quick tap) up to 20+ pellets at full charge (+2 max per Quick Charge pip)
+    const minP = cfg.minPellets ?? 1;
     const maxP = (cfg.maxPellets ?? 20) + spChoke * 2;
-    const count = Math.max(minP, Math.min(maxP, minP + Math.round((maxP - minP) * charge)));
+    const count = Math.max(minP, Math.min(maxP, minP + Math.floor((maxP - minP) * charge + 0.0001)));
 
     const dmgScale = isMe ? this.getPlayerDmgMult() : 1;
-    const powerScale = 0.82 + 0.30 * charge;
-    const baseDmg = (8 + tank.stats.bulletDmg * 4.2) * (br.dmg ?? 0.90) * powerScale * dmgScale;
-    const basePen = (10 + tank.stats.bulletPen * 7.5) * (br.pen ?? 0.92) * powerScale * (dmgScale > 1 ? Math.sqrt(dmgScale) : 1);
+    const powerScale = 0.96 + 0.16 * charge;
+    const baseDmg = (8 + tank.stats.bulletDmg * 4.2) * (br.dmg ?? 1.24) * powerScale * dmgScale;
+    const basePen = (10 + tank.stats.bulletPen * 7.5) * (br.pen ?? 1.28) * powerScale * (dmgScale > 1 ? Math.sqrt(dmgScale) : 1);
     const baseSpd = (440 + tank.stats.bulletSpd * 52) * (br.spd ?? 1.12) * (isMe ? this.admin.bulletSpdMult : 1);
     const pelletSizeScale = cfg.pelletSizeMult != null ? cfg.pelletSizeMult : (br.size ?? 0.78);
     const baseSize = Math.max(5.5, tank.radius * 0.41 * pelletSizeScale * (isMe ? this.admin.bulletSizeMult : 1));
@@ -2103,9 +2104,9 @@ export class GameEngine {
         const frac = 0.24 + (count > 1 ? ((k >> 1) / Math.max(1, Math.ceil(count / 2) - 1)) * 0.62 : 0.45) + (Math.random() - 0.5) * 0.20;
         shotAngle = baseAngle + curveSide * clamp(frac, 0.14, 1.05) * halfCone;
       } else {
-        // Stratified random spread across cone so full 20-pellet clouds feel rich & organic
+        // Stratified random spread across cone so full 20-pellet clouds feel rich & organic (single quick-tap stays accurate!)
         const slot = count > 1 ? ((k + 0.5) / count) * 2 - 1 : 0;
-        const jitter = (Math.random() - 0.5) * (count > 4 ? 0.52 : 0.95);
+        const jitter = (Math.random() - 0.5) * (count === 1 ? 0.14 : count > 4 ? 0.52 : 0.95);
         shotAngle = baseAngle + clamp(slot * 0.78 + jitter, -1.08, 1.08) * halfCone;
       }
 
@@ -5806,8 +5807,8 @@ export class GameEngine {
         if (!def.smolBossCore) continue;
       }
 
-      // Shotgun Circular Charge Ring: fills smoothly around the tank while holding click (7s base to full),
-      // auto-blasts at 100% OR fires proportionally on click release (up to 20+ randomized pellets)!
+      // Shotgun Mini Circular Charge Dial: fills smoothly while holding click (7s base to full),
+      // holds 100% FOREVER while holding click, and blasts 1 -> 20+ randomized pellets on click release!
       const sgCfg = def.shotgun || null;
       if (sgCfg) {
         if (!tank.barrelRecoil || tank.barrelRecoil.length !== def.barrels.length) {
@@ -5822,7 +5823,9 @@ export class GameEngine {
         if (wantsFire) {
           if (tank.shotgunCooldown <= 0) {
             tank.shotgunCharge = Math.min(1, (tank.shotgunCharge || 0) + dt * sgRate);
-            if (tank.shotgunCharge >= 1) {
+            const handsFreeAuto = isMe && this.autoFire && !tank.input.fire;
+            const botDualRelease = !isMe && !tank.isRemotePlayer && !!sgCfg.dualFire;
+            if (tank.shotgunCharge >= 1 && (handsFreeAuto || botDualRelease)) {
               this.fireShotgunBlast(tank, def, 1.0);
               tank.shotgunCharge = 0;
               tank.shotgunCooldown = 0.24;
@@ -5943,12 +5946,14 @@ export class GameEngine {
             const maxSp = br.spurtCap != null ? br.spurtCap : (bCfg.spurtMax || 4);
             let spurtCount = 1;
             if (bloatShotCharge > 0.02 && maxSp > 1) {
+              const isStarterBloat = typeof def.tier === 'number' && def.tier <= 3;
               const bonus = maxSp >= 3 ? spBloat * 0.38 : spBloat * 0.22;
               const raw = 1 + (maxSp - 1 + bonus) * Math.pow(bloatShotCharge, 0.65);
               const flutter = 0.28 * Math.sin((tank.bloatSpurtPhase || 0) + i * 1.4);
-              spurtCount = Math.max(1, Math.min(maxSp + 2, Math.round(raw + flutter)));
-              if (startedFiring && bloatShotCharge >= 0.72 && maxSp >= 2) {
-                spurtCount = Math.min(maxSp + 2, spurtCount + 1);
+              const capSp = isStarterBloat ? maxSp : (maxSp + 2);
+              spurtCount = Math.max(1, Math.min(capSp, Math.round(raw + flutter)));
+              if (!isStarterBloat && startedFiring && bloatShotCharge >= 0.72 && maxSp >= 2) {
+                spurtCount = Math.min(capSp, spurtCount + 1);
               }
             }
             bloatShot = { charge: bloatShotCharge, spurtCount, cfg: bCfg };

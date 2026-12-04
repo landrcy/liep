@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=29';
-import { TANKS } from './tanks.js?v=29';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=30';
+import { TANKS } from './tanks.js?v=30';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -363,7 +363,7 @@ function draw4DTesseract(ctx, poly, baseColor) {
   }
 }
 
-export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strokeColor, lineWidth = 2.8, bloatCharge = 0.55) {
+export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strokeColor, lineWidth = 2.8, bloatCharge = 0.55, simpleStarter = false) {
   const len = barrel.length * radius;
   const wid = barrel.width * radius;
   const hw = wid * 0.5;
@@ -417,63 +417,97 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.rect(0, -hw, len, wid);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = darkenHex(barrelColor, 0.16);
-    ctx.beginPath();
-    ctx.rect(len * 0.62, -hw * 1.06, len * 0.24, wid * 1.06);
-    ctx.fill();
-    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.16);
+      ctx.beginPath();
+      ctx.rect(len * 0.62, -hw * 1.06, len * 0.24, wid * 1.06);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'rail') {
-    // Diep-native twin-rail barrel: sleek recessed grey center channel + outer rails
-    ctx.beginPath();
-    ctx.rect(0, -hw, len, wid);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = darkenHex(barrelColor, 0.24);
-    ctx.beginPath();
-    ctx.rect(len * 0.16, -hw * 0.30, len * 0.84, wid * 0.30);
-    ctx.fill();
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = Math.max(1.6, lineWidth * 0.7);
-    ctx.stroke();
-    // Subtle muzzle collar notch
-    ctx.fillStyle = barrelColor;
-    ctx.lineWidth = lineWidth;
-    ctx.beginPath();
-    ctx.rect(len * 0.36, -hw * 1.06, len * 0.16, wid * 1.06);
-    ctx.fill();
-    ctx.stroke();
+    if (simpleStarter) {
+      // Clean minimalist Diep starter rail rectangle
+      ctx.beginPath();
+      ctx.rect(0, -hw, len, wid);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Diep-native twin-rail barrel: sleek recessed grey center channel + outer rails
+      ctx.beginPath();
+      ctx.rect(0, -hw, len, wid);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = darkenHex(barrelColor, 0.24);
+      ctx.beginPath();
+      ctx.rect(len * 0.16, -hw * 0.30, len * 0.84, wid * 0.30);
+      ctx.fill();
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(1.6, lineWidth * 0.7);
+      ctx.stroke();
+      // Subtle muzzle collar notch
+      ctx.fillStyle = barrelColor;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.rect(len * 0.36, -hw * 1.06, len * 0.16, wid * 1.06);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'beam') {
-    // Diep-native emitter barrel: tapered housing + mechanical grey condenser cap
-    ctx.beginPath();
-    ctx.moveTo(0, -hw * 0.92);
-    ctx.lineTo(len * 0.86, -hw * 0.68);
-    ctx.lineTo(len * 0.86, hw * 0.68);
-    ctx.lineTo(0, hw * 0.92);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = darkenHex(barrelColor, 0.18);
-    ctx.beginPath();
-    ctx.arc(len * 0.88, 0, hw * 0.62, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    if (simpleStarter) {
+      // Clean minimalist Diep tapered barrel for low-tier Artificer
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.92);
+      ctx.lineTo(len, -hw * 0.64);
+      ctx.lineTo(len, hw * 0.64);
+      ctx.lineTo(0, hw * 0.92);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Diep-native emitter barrel: tapered housing + mechanical grey condenser cap
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.92);
+      ctx.lineTo(len * 0.86, -hw * 0.68);
+      ctx.lineTo(len * 0.86, hw * 0.68);
+      ctx.lineTo(0, hw * 0.92);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = darkenHex(barrelColor, 0.18);
+      ctx.beginPath();
+      ctx.arc(len * 0.88, 0, hw * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'vortex') {
-    // Diep-native gravity dish: flared trapezoid + stepped darker grey focusing collar
-    ctx.beginPath();
-    ctx.moveTo(0, -hw * 0.68);
-    ctx.lineTo(len * 0.88, -hw * 1.08);
-    ctx.lineTo(len * 0.88, hw * 1.08);
-    ctx.lineTo(0, hw * 0.68);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = darkenHex(barrelColor, 0.22);
-    ctx.beginPath();
-    ctx.rect(len * 0.72, -hw * 0.96, len * 0.18, wid * 0.96);
-    ctx.fill();
-    ctx.stroke();
+    if (simpleStarter) {
+      // Clean single-piece flared funnel for low-tier Graviton
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.68);
+      ctx.lineTo(len, -hw * 1.08);
+      ctx.lineTo(len, hw * 1.08);
+      ctx.lineTo(0, hw * 0.68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Diep-native gravity dish: flared trapezoid + stepped darker grey focusing collar
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.68);
+      ctx.lineTo(len * 0.88, -hw * 1.08);
+      ctx.lineTo(len * 0.88, hw * 1.08);
+      ctx.lineTo(0, hw * 0.68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.rect(len * 0.72, -hw * 0.96, len * 0.18, wid * 0.96);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'splitter') {
-    // Stratagier / Grand Stratagier tactical splitter cannon: wide barrel + diagonal chevron collar + forked muzzle notch
+    // Stratagier / Grand Stratagier tactical splitter cannon (clean single-piece silhouette for Tier <= 3!)
     ctx.beginPath();
     ctx.moveTo(0, -hw * 0.88);
     ctx.lineTo(len, -hw * 1.04);
@@ -483,37 +517,59 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // Angled splitter stabilizer collar
-    ctx.fillStyle = darkenHex(barrelColor, 0.20);
-    ctx.beginPath();
-    ctx.moveTo(len * 0.34, -hw * 0.96);
-    ctx.lineTo(len * 0.56, -hw * 0.98);
-    ctx.lineTo(len * 0.70, 0);
-    ctx.lineTo(len * 0.56, hw * 0.98);
-    ctx.lineTo(len * 0.34, hw * 0.96);
-    ctx.lineTo(len * 0.48, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (!simpleStarter) {
+      // Angled splitter stabilizer collar (Tier 4+ evolved detail)
+      ctx.fillStyle = darkenHex(barrelColor, 0.20);
+      ctx.beginPath();
+      ctx.moveTo(len * 0.34, -hw * 0.96);
+      ctx.lineTo(len * 0.56, -hw * 0.98);
+      ctx.lineTo(len * 0.70, 0);
+      ctx.lineTo(len * 0.56, hw * 0.98);
+      ctx.lineTo(len * 0.34, hw * 0.96);
+      ctx.lineTo(len * 0.48, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'gate') {
-    // Electric Gate twin-prong conductor cannon: central coil housing + dual outer electric gate prongs
-    ctx.beginPath();
-    ctx.rect(0, -hw * 0.72, len * 0.74, wid * 0.72);
-    ctx.fill();
-    ctx.stroke();
-    // Upper and lower forked gate conductor prongs
-    ctx.fillStyle = darkenHex(barrelColor, 0.14);
-    ctx.beginPath();
-    ctx.rect(len * 0.42, -hw * 1.04, len * 0.58, wid * 0.30);
-    ctx.rect(len * 0.42, hw * 0.44, len * 0.58, wid * 0.30);
-    ctx.fill();
-    ctx.stroke();
-    // Bright cyan capacitor arc bridge between the prongs
-    ctx.fillStyle = barrel.accent || '#38bdf8';
-    ctx.beginPath();
-    ctx.rect(len * 0.54, -hw * 0.36, len * 0.24, wid * 0.36);
-    ctx.fill();
-    ctx.stroke();
+    if (simpleStarter) {
+      // Clean single-piece flat-grey forked gate barrel for low-tier Electric Gate
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.76);
+      ctx.lineTo(len * 0.48, -hw * 0.76);
+      ctx.lineTo(len * 0.48, -hw * 1.02);
+      ctx.lineTo(len, -hw * 1.02);
+      ctx.lineTo(len, -hw * 0.42);
+      ctx.lineTo(len * 0.64, -hw * 0.42);
+      ctx.lineTo(len * 0.64, hw * 0.42);
+      ctx.lineTo(len, hw * 0.42);
+      ctx.lineTo(len, hw * 1.02);
+      ctx.lineTo(len * 0.48, hw * 1.02);
+      ctx.lineTo(len * 0.48, hw * 0.76);
+      ctx.lineTo(0, hw * 0.76);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Electric Gate twin-prong conductor cannon: central coil housing + dual outer electric gate prongs
+      ctx.beginPath();
+      ctx.rect(0, -hw * 0.72, len * 0.74, wid * 0.72);
+      ctx.fill();
+      ctx.stroke();
+      // Upper and lower forked gate conductor prongs
+      ctx.fillStyle = darkenHex(barrelColor, 0.14);
+      ctx.beginPath();
+      ctx.rect(len * 0.42, -hw * 1.04, len * 0.58, wid * 0.30);
+      ctx.rect(len * 0.42, hw * 0.44, len * 0.58, wid * 0.30);
+      ctx.fill();
+      ctx.stroke();
+      // Bright cyan capacitor arc bridge between the prongs
+      ctx.fillStyle = barrel.accent || '#38bdf8';
+      ctx.beginPath();
+      ctx.rect(len * 0.54, -hw * 0.36, len * 0.24, wid * 0.36);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'vacuum') {
     // Classic Diep-clean widened suction funnel (single clean flared trapezoid like normal Diep barrels!)
     ctx.beginPath();
@@ -535,24 +591,38 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.fill();
     ctx.stroke();
   } else if (barrel.shape === 'tesla') {
-    // Stepped electric Tesla coil prong barrel: insulated shaft + dual darker coil rings + glowing cyan emitter tip
-    ctx.beginPath();
-    ctx.rect(0, -hw * 0.78, len * 0.88, wid * 0.78);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = darkenHex(barrelColor, 0.22);
-    ctx.beginPath();
-    ctx.rect(len * 0.26, -hw * 1.08, len * 0.14, wid * 1.08);
-    ctx.rect(len * 0.56, -hw * 1.04, len * 0.14, wid * 1.04);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = barrel.accent || '#67e8f9';
-    ctx.beginPath();
-    ctx.arc(len * 0.92, 0, hw * 0.58, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    if (simpleStarter) {
+      // Clean single-piece flat-grey stepped coil barrel for low-tier Arc Coil
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.86);
+      ctx.lineTo(len * 0.70, -hw * 0.78);
+      ctx.lineTo(len, -hw * 0.46);
+      ctx.lineTo(len, hw * 0.46);
+      ctx.lineTo(len * 0.70, hw * 0.78);
+      ctx.lineTo(0, hw * 0.86);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Stepped electric Tesla coil prong barrel: insulated shaft + dual darker coil rings + glowing cyan emitter tip
+      ctx.beginPath();
+      ctx.rect(0, -hw * 0.78, len * 0.88, wid * 0.78);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.rect(len * 0.26, -hw * 1.08, len * 0.14, wid * 1.08);
+      ctx.rect(len * 0.56, -hw * 1.04, len * 0.14, wid * 1.04);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = barrel.accent || '#67e8f9';
+      ctx.beginPath();
+      ctx.arc(len * 0.92, 0, hw * 0.58, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'prism') {
-    // Faceted crystalline Prism optical cannon: flared angular housing + golden crystal focusing tip
+    // Faceted crystalline Prism optical cannon (clean flat-grey silhouette on Tier <= 3; golden crystal on Tier 4+!)
     ctx.beginPath();
     ctx.moveTo(0, -hw * 0.74);
     ctx.lineTo(len * 0.78, -hw * 1.02);
@@ -562,15 +632,17 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = barrel.accent || '#facc15';
-    ctx.beginPath();
-    ctx.moveTo(len * 0.66, -hw * 0.58);
-    ctx.lineTo(len * 1.02, 0);
-    ctx.lineTo(len * 0.66, hw * 0.58);
-    ctx.lineTo(len * 0.52, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = barrel.accent || '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(len * 0.66, -hw * 0.58);
+      ctx.lineTo(len * 1.02, 0);
+      ctx.lineTo(len * 0.66, hw * 0.58);
+      ctx.lineTo(len * 0.52, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'blade') {
     // Curved boomerang blade chute: sleek wide slot + beveled outer blade-guide rails
     ctx.beginPath();
@@ -583,13 +655,15 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = darkenHex(barrelColor, 0.18);
-    ctx.beginPath();
-    ctx.rect(len * 0.24, -hw * 0.42, len * 0.42, wid * 0.42);
-    ctx.fill();
-    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.18);
+      ctx.beginPath();
+      ctx.rect(len * 0.24, -hw * 0.42, len * 0.42, wid * 0.42);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'snare') {
-    // Wide armored mine/decoy bay chute with amber hazard cap
+    // Wide armored mine/decoy bay chute (clean single-piece flat-grey on Tier <= 3; amber cap on Tier 4+!)
     ctx.beginPath();
     ctx.moveTo(0, -hw * 0.88);
     ctx.lineTo(len * 0.72, -hw * 1.18);
@@ -600,26 +674,30 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = barrel.accent || '#f59e0b';
-    ctx.beginPath();
-    ctx.rect(len * 0.62, -hw * 0.56, len * 0.24, wid * 0.56);
-    ctx.fill();
-    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = barrel.accent || '#f59e0b';
+      ctx.beginPath();
+      ctx.rect(len * 0.62, -hw * 0.56, len * 0.24, wid * 0.56);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'tripwire') {
     // Slender stake-launcher rail with glowing amber tip fork
     ctx.beginPath();
     ctx.rect(0, -hw * 0.72, len * 0.84, wid * 0.72);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = barrel.accent || '#fb923c';
-    ctx.beginPath();
-    ctx.moveTo(len * 0.82, -hw * 1.12);
-    ctx.lineTo(len * 1.04, -hw * 0.44);
-    ctx.lineTo(len * 1.04, hw * 0.44);
-    ctx.lineTo(len * 0.82, hw * 1.12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = barrel.accent || '#fb923c';
+      ctx.beginPath();
+      ctx.moveTo(len * 0.82, -hw * 1.12);
+      ctx.lineTo(len * 1.04, -hw * 0.44);
+      ctx.lineTo(len * 1.04, hw * 0.44);
+      ctx.lineTo(len * 0.82, hw * 1.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'exhaust') {
     // Classic Diep-clean wider rear output barrel (fires digested bullets & ejects eaten parts!)
     ctx.beginPath();
@@ -631,73 +709,100 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.fill();
     ctx.stroke();
   } else if (barrel.shape === 'bloat') {
-    // Bulbous pressurized bladder-flask nozzle: swells clearly past the hull radius + glowing pressure gauge band!
-    const bc = Math.max(0, Math.min(1, bloatCharge ?? 0.55));
-    const visStart = Math.min(len * 0.54, radius * 0.92);
-    const bulgeX = visStart + (len - visStart) * 0.44;
-    const neckX = visStart + (len - visStart) * 0.78;
-    const belly = hw * (1.20 + bc * 0.18);
-    ctx.beginPath();
-    ctx.moveTo(0, -hw * 0.72);
-    ctx.lineTo(visStart, -hw * 0.76);
-    ctx.quadraticCurveTo(bulgeX, -belly, neckX, -hw * 0.78);
-    ctx.lineTo(len, -hw * 1.06);
-    ctx.lineTo(len, hw * 1.06);
-    ctx.lineTo(neckX, hw * 0.78);
-    ctx.quadraticCurveTo(bulgeX, belly, visStart, hw * 0.76);
-    ctx.lineTo(0, hw * 0.72);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (simpleStarter) {
+      // Classic minimalist Diep.io starter Bloated barrel: clean single-piece flat-grey chunky flared trapezoid!
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.84);
+      ctx.lineTo(len, -hw * 1.08);
+      ctx.lineTo(len, hw * 1.08);
+      ctx.lineTo(0, hw * 0.84);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Evolved Tier 4+ Bloated pressurized bladder-flask nozzle: swells past hull + glowing pressure gauge band!
+      const bc = Math.max(0, Math.min(1, bloatCharge ?? 0.55));
+      const visStart = Math.min(len * 0.54, radius * 0.92);
+      const bulgeX = visStart + (len - visStart) * 0.44;
+      const neckX = visStart + (len - visStart) * 0.78;
+      const belly = hw * (1.20 + bc * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.72);
+      ctx.lineTo(visStart, -hw * 0.76);
+      ctx.quadraticCurveTo(bulgeX, -belly, neckX, -hw * 0.78);
+      ctx.lineTo(len, -hw * 1.06);
+      ctx.lineTo(len, hw * 1.06);
+      ctx.lineTo(neckX, hw * 0.78);
+      ctx.quadraticCurveTo(bulgeX, belly, visStart, hw * 0.76);
+      ctx.lineTo(0, hw * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-    // Glowing pressure-gauge chamber band clearly visible on the exposed bulging belly
-    const acc = barrel.accent || '#38bdf8';
-    const bandW = Math.max(radius * 0.16, (len - visStart) * 0.28);
-    const bandX = bulgeX - bandW * 0.52;
-    const bandH = belly * 1.38;
-    ctx.fillStyle = bc >= 0.92 ? lightenHex(acc, 0.35) : acc;
-    ctx.beginPath();
-    ctx.roundRect(bandX, -bandH * 0.5, bandW, bandH, Math.max(2, hw * 0.24));
-    ctx.fill();
-    ctx.stroke();
+      // Glowing pressure-gauge chamber band clearly visible on the exposed bulging belly
+      const acc = barrel.accent || '#38bdf8';
+      const bandW = Math.max(radius * 0.16, (len - visStart) * 0.28);
+      const bandX = bulgeX - bandW * 0.52;
+      const bandH = belly * 1.38;
+      ctx.fillStyle = bc >= 0.92 ? lightenHex(acc, 0.35) : acc;
+      ctx.beginPath();
+      ctx.roundRect(bandX, -bandH * 0.5, bandW, bandH, Math.max(2, hw * 0.24));
+      ctx.fill();
+      ctx.stroke();
 
-    // Reinforced neck collar ring just before the flared nozzle lip
-    ctx.fillStyle = darkenHex(barrelColor, 0.20);
-    ctx.beginPath();
-    ctx.rect(neckX - Math.max(2, (len - visStart) * 0.08), -hw * 0.88, Math.max(3, (len - visStart) * 0.13), wid * 0.88);
-    ctx.fill();
-    ctx.stroke();
+      // Reinforced neck collar ring just before the flared nozzle lip
+      ctx.fillStyle = darkenHex(barrelColor, 0.20);
+      ctx.beginPath();
+      ctx.rect(neckX - Math.max(2, (len - visStart) * 0.08), -hw * 0.88, Math.max(3, (len - visStart) * 0.13), wid * 0.88);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else if (barrel.shape === 'shotgun') {
-    // Classic Diep-clean flared shotgun choke barrel: stepped breech -> reinforced collar band -> wide flared scatter muzzle!
-    const chokeX = len * 0.62;
-    const flareStart = len * 0.72;
-    ctx.beginPath();
-    ctx.moveTo(0, -hw * 0.74);
-    ctx.lineTo(chokeX, -hw * 0.74);
-    ctx.lineTo(flareStart, -hw * 0.86);
-    ctx.lineTo(len, -hw * 1.14);
-    ctx.lineTo(len, hw * 1.14);
-    ctx.lineTo(flareStart, hw * 0.86);
-    ctx.lineTo(chokeX, hw * 0.74);
-    ctx.lineTo(0, hw * 0.74);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    if (simpleStarter) {
+      // Classic minimalist Diep.io starter Shotgun barrel: clean single-piece flat-grey stepped scatter flare!
+      const neck = len * 0.68;
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.74);
+      ctx.lineTo(neck, -hw * 0.74);
+      ctx.lineTo(len, -hw * 1.12);
+      ctx.lineTo(len, hw * 1.12);
+      ctx.lineTo(neck, hw * 0.74);
+      ctx.lineTo(0, hw * 0.74);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Evolved Tier 4+ Shotgun choke barrel: stepped breech -> colored choke band -> wide flared scatter muzzle!
+      const chokeX = len * 0.62;
+      const flareStart = len * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(0, -hw * 0.74);
+      ctx.lineTo(chokeX, -hw * 0.74);
+      ctx.lineTo(flareStart, -hw * 0.86);
+      ctx.lineTo(len, -hw * 1.14);
+      ctx.lineTo(len, hw * 1.14);
+      ctx.lineTo(flareStart, hw * 0.86);
+      ctx.lineTo(chokeX, hw * 0.74);
+      ctx.lineTo(0, hw * 0.74);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
 
-    // Crisp colored choke band + dark steel muzzle reinforcement collar
-    const bandW = Math.max(3.2, len * 0.12);
-    ctx.fillStyle = barrel.accent || '#fbbf24';
-    ctx.beginPath();
-    ctx.rect(chokeX - bandW * 0.5, -hw * 0.84, bandW, hw * 1.68);
-    ctx.fill();
-    ctx.stroke();
+      // Crisp colored choke band + dark steel muzzle reinforcement collar
+      const bandW = Math.max(3.2, len * 0.12);
+      ctx.fillStyle = barrel.accent || '#fbbf24';
+      ctx.beginPath();
+      ctx.rect(chokeX - bandW * 0.5, -hw * 0.84, bandW, hw * 1.68);
+      ctx.fill();
+      ctx.stroke();
 
-    const lipW = Math.max(2.6, len * 0.085);
-    ctx.fillStyle = darkenHex(barrelColor, 0.22);
-    ctx.beginPath();
-    ctx.rect(len - lipW, -hw * 1.12, lipW, hw * 2.24);
-    ctx.fill();
-    ctx.stroke();
+      const lipW = Math.max(2.6, len * 0.085);
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.rect(len - lipW, -hw * 1.12, lipW, hw * 2.24);
+      ctx.fill();
+      ctx.stroke();
+    }
   } else {
     // Classic Diep.io crisp rectangle barrel
     ctx.beginPath();
@@ -1269,12 +1374,13 @@ export function drawTankVector(ctx, opts) {
     ctx.restore();
   }
 
-  // 2. Barrels (oriented to tank aim angle)
+  // 2. Barrels (oriented to tank aim angle; Tier 1-3 starter classes use clean flat-grey Diep silhouettes!)
+  const simpleStarter = typeof def.tier === 'number' && def.tier <= 3;
   ctx.save();
   ctx.rotate(angle);
   for (let i = 0; i < def.barrels.length; i++) {
     const rec = recoilArr ? (recoilArr[i] || 0) * radius * 0.26 : 0;
-    drawBarrel(ctx, def.barrels[i], radius, rec, barrelColor, strokeColor, lineWidth, bloatCharge);
+    drawBarrel(ctx, def.barrels[i], radius, rec, barrelColor, strokeColor, lineWidth, bloatCharge, simpleStarter);
   }
   ctx.restore();
 
@@ -1894,8 +2000,8 @@ export function drawTankVector(ctx, opts) {
       ctx.stroke();
 
       ctx.restore();
-    } else if (def.bloated) {
-      // Subtle clean pressurized core gauge dot on circular Bloated hulls (Bloated, Geyser, Burst Pod, Rupture, Monsoon, Deluge)
+    } else if (def.bloated && !(typeof def.tier === 'number' && def.tier <= 3)) {
+      // Subtle pressurized core gauge dot on Tier 4+ evolved circular Bloated hulls (starter Bloated stays classic Diep-clean!)
       const bc = Math.max(0, Math.min(1, bloatCharge || 0));
       if (bc > 0.04) {
         const acc = def.bloated.color || '#38bdf8';
@@ -2092,25 +2198,6 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     ctx.restore();
   }
 
-  // Subtle circular Shotgun charge ring icon cue on Shotgun class previews!
-  if (def.shotgun) {
-    const ringR = Math.min(w, h) * 0.43;
-    const acc = def.shotgun.ringColor || '#fbbf24';
-    ctx.save();
-    ctx.strokeStyle = 'rgba(45, 51, 63, 0.34)';
-    ctx.lineWidth = Math.max(2.0, w * 0.032);
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.5, ringR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = acc;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.5, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * 0.72);
-    ctx.stroke();
-    ctx.restore();
-  }
-
   if (def.orbitShields) {
     ctx.save();
     ctx.fillStyle = col;
@@ -2168,7 +2255,7 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
   drawTankVector(ctx, {
     def,
     x: w * 0.5,
-    y: h * 0.5,
+    y: def.shotgun ? h * 0.45 : h * 0.5,
     radius: r,
     angle,
     spinAngle: angle * 0.6,
@@ -2177,6 +2264,30 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     strokeColor: '#555555',
     lineWidth: Math.max(1.8, w * 0.032),
   });
+
+  // Compact mini Shotgun charge circle tucked neatly underneath the preview tank!
+  if (def.shotgun) {
+    const dialR = Math.max(4.5, Math.min(w, h) * 0.088);
+    const dcx = w * 0.5;
+    const dcy = h - dialR - Math.max(3.5, h * 0.055);
+    const acc = def.shotgun.ringColor || '#fbbf24';
+    ctx.save();
+    ctx.fillStyle = 'rgba(34, 39, 49, 0.74)';
+    ctx.beginPath();
+    ctx.arc(dcx, dcy, dialR + 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = Math.max(1.8, dialR * 0.34);
+    ctx.beginPath();
+    ctx.arc(dcx, dcy, dialR * 0.76, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = acc;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(dcx, dcy, dialR * 0.76, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * 0.72);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   // Mimic preview badge: subtle floating fake XP cannon icon above the stealth Smasher hull!
   if (def.mimicCannon) {
@@ -4058,26 +4169,8 @@ export class ArenaRenderer {
           }
         }
 
-        // Shotgun Circular Charge Ring around the tank: fills smoothly 0° → 360° while holding click!
-        if (def.shotgun && visAlpha >= 0.08) {
-          const sgRatio = Math.max(0, Math.min(1, tank.shotgunCharge || 0));
-          if (isMe || sgRatio > 0.01) {
-            this.drawShotgunRing(
-              ctx,
-              tank.x,
-              tank.y,
-              visualRadius,
-              sgRatio,
-              def.shotgun.ringColor || '#fbbf24',
-              nowSec,
-              !!def.shotgun.slugCore,
-              visAlpha,
-            );
-          }
-        }
-
-        // Full-pressure pulsing halo ring when Bloated bar reaches 100%!
-        if (def.bloated && bloatRatio >= 0.96 && visAlpha >= 0.08) {
+        // Full-pressure pulsing halo ring when Tier 4+ evolved Bloated bar reaches 100% (starter Tier 3 Bloated stays minimalist Diep-clean!)
+        if (def.bloated && !(typeof def.tier === 'number' && def.tier <= 3) && bloatRatio >= 0.96 && visAlpha >= 0.08) {
           ctx.save();
           const pulse = 0.5 + 0.5 * Math.sin(nowSec * 9.0 + tank.id);
           ctx.globalAlpha = visAlpha * (0.42 + pulse * 0.36);
@@ -4308,6 +4401,26 @@ export class ArenaRenderer {
             const by = tank.y + barAnchorR + (showHp ? 21 : 11);
             this.drawBloatBar(ctx, tank.x, by, bw, bloatRatio, def.bloated.color || '#38bdf8', nowSec);
           }
+          // Compact Mini Circular Shotgun Charge Dial neatly UNDER the tank (fills 0° -> 360°, holds 100% forever!)
+          if (def.shotgun) {
+            const sgRatio = Math.max(0, Math.min(1, tank.shotgunCharge || 0));
+            if (isMe || sgRatio > 0.01) {
+              const dialR = Math.max(7.5, Math.min(tank.radius > 70 ? 13.0 : 10.5, tank.radius * 0.30));
+              const extraY = (showHp ? 23 : 8) + (def.bloated ? 11 : 0);
+              const dialY = tank.y + barAnchorR + extraY + dialR + 2.5;
+              this.drawShotgunRing(
+                ctx,
+                tank.x,
+                dialY,
+                dialR,
+                sgRatio,
+                def.shotgun.ringColor || '#fbbf24',
+                nowSec,
+                !!def.shotgun.slugCore,
+                visAlpha,
+              );
+            }
+          }
           // Clean Multi-Colored Stomach Storage Bar below Scavenger (first eatSlots items actively digesting, extras queued!)
           if (def.scavenger && tank.stomach && tank.stomach.length > 0) {
             const bw = Math.max(46, tank.radius * 2.15);
@@ -4433,45 +4546,54 @@ export class ArenaRenderer {
     }
   }
 
-  // Circular Shotgun Charge Bar around the tank: fills smoothly clockwise 0° -> 360° while holding click!
-  drawShotgunRing(ctx, cx, cy, tankRadius, ratio, accent = '#fbbf24', nowSec = 0, hasSlugCore = false, alpha = 1) {
+  // Compact Mini Circular Shotgun Charge Dial underneath the tank: fills smoothly 0° -> 360° while holding click, pulses READY at 100%!
+  drawShotgunRing(ctx, cx, cy, dialR, ratio, accent = '#fbbf24', nowSec = 0, hasSlugCore = false, alpha = 1) {
     const r = Math.max(0, Math.min(1, ratio));
-    const ringR = tankRadius + Math.max(10, tankRadius * 0.25);
-    const trackW = tankRadius > 100 ? 9.5 : tankRadius > 60 ? 7.2 : 5.6;
+    const ringR = Math.max(6.5, dialR);
+    const trackW = Math.max(2.6, Math.min(4.0, ringR * 0.34));
     const startA = -Math.PI * 0.5;
+    const isFull = r >= 0.995;
     const nearFull = r >= 0.85;
-    const pulse = nearFull ? (0.5 + 0.5 * Math.sin(nowSec * 14)) : 0;
+    const pulse = nearFull ? (0.5 + 0.5 * Math.sin(nowSec * (isFull ? 11 : 14))) : 0;
 
     ctx.save();
-    ctx.globalAlpha = alpha * (r > 0.005 ? 0.92 : 0.48);
+    ctx.globalAlpha = alpha * (r > 0.005 ? 0.96 : 0.62);
 
-    // Dark recessed circular track around tank
-    ctx.strokeStyle = 'rgba(38, 43, 54, 0.62)';
-    ctx.lineWidth = trackW + 2.4;
+    // Compact recessed dark circular dial disc behind the ring
+    ctx.fillStyle = 'rgba(34, 39, 49, 0.78)';
     ctx.beginPath();
-    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.arc(cx, cy, ringR + trackW * 0.5 + 1.4, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Inner subtle empty channel
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = trackW * 0.72;
+    // Subtle pulsing outer rim glow when holding a 100% READY blast!
+    if (isFull) {
+      ctx.strokeStyle = lightenHex(accent, 0.30);
+      ctx.lineWidth = 1.6 + pulse * 1.1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringR + trackW * 0.5 + 2.1 + pulse * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Inner subtle empty ring track
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = trackW * 0.85;
     ctx.beginPath();
     ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
     ctx.stroke();
 
     // Active clockwise charge arc!
     if (r > 0.005) {
-      ctx.strokeStyle = nearFull ? lightenHex(accent, 0.22 + pulse * 0.24) : accent;
-      ctx.lineWidth = trackW + (nearFull ? pulse * 1.2 : 0);
-      ctx.lineCap = 'round';
+      ctx.strokeStyle = isFull ? lightenHex(accent, 0.24 + pulse * 0.22) : nearFull ? lightenHex(accent, 0.14) : accent;
+      ctx.lineWidth = trackW + (isFull ? 0.4 + pulse * 0.5 : 0);
+      ctx.lineCap = isFull ? 'butt' : 'round';
       ctx.beginPath();
       ctx.arc(cx, cy, ringR, startA, startA + Math.PI * 2 * r);
       ctx.stroke();
     }
 
-    // Crisp quarter-circle tick notches (25%, 50%, 75%, 100%)
-    ctx.strokeStyle = 'rgba(20, 24, 32, 0.65)';
-    ctx.lineWidth = 1.6;
+    // Subtle quarter tick notches (12, 3, 6, 9 o'clock)
+    ctx.strokeStyle = 'rgba(18, 22, 30, 0.60)';
+    ctx.lineWidth = 1.1;
     ctx.lineCap = 'butt';
     for (let k = 0; k < 4; k++) {
       const a = startA + k * Math.PI * 0.5;
@@ -4481,12 +4603,26 @@ export class ArenaRenderer {
       ctx.stroke();
     }
 
-    // Optional Breacher / Rail / Howitzer Slug lock-in marker at 58% charge!
+    // Glowing center pip when held at 100% READY (hold forever -> release to blast!)
+    if (isFull) {
+      ctx.fillStyle = lightenHex(accent, 0.35 + pulse * 0.25);
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(2.4, ringR * (0.34 + pulse * 0.08)), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (r > 0.005) {
+      // Subtle center dot scaling slightly while charging
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(1.4, ringR * 0.18), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Optional Breacher / Rail / Howitzer Slug lock-in dot at 58% charge!
     if (hasSlugCore) {
       const sa = startA + Math.PI * 2 * 0.58;
-      ctx.fillStyle = r >= 0.58 ? '#ffffff' : 'rgba(255, 255, 255, 0.60)';
+      ctx.fillStyle = r >= 0.58 ? '#ffffff' : 'rgba(255, 255, 255, 0.55)';
       ctx.beginPath();
-      ctx.arc(cx + Math.cos(sa) * ringR, cy + Math.sin(sa) * ringR, r >= 0.58 ? 3.2 : 2.3, 0, Math.PI * 2);
+      ctx.arc(cx + Math.cos(sa) * ringR, cy + Math.sin(sa) * ringR, r >= 0.58 ? 2.1 : 1.5, 0, Math.PI * 2);
       ctx.fill();
     }
 

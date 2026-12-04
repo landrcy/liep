@@ -795,8 +795,8 @@ body.theme-dark {
 }
 
 .bar-track--bloat.is-full {
-  border-color: #e0f2fe;
-  box-shadow: 0 0 12px rgba(56, 189, 248, 0.72);
+  border-color: #fef9c3;
+  box-shadow: 0 0 12px color-mix(in srgb, var(--bloat-col, #38bdf8) 78%, transparent);
 }
 
 .bar-track--bloat.is-empty {
@@ -822,12 +822,12 @@ body.theme-dark {
 }
 
 .bar-fill--bloat {
-  background: linear-gradient(90deg, var(--bloat-col, #38bdf8), #7dd3fc);
+  background: linear-gradient(90deg, var(--bloat-col, #38bdf8), color-mix(in srgb, var(--bloat-col, #38bdf8) 68%, #ffffff));
   transition: none;
 }
 
 .bar-track--bloat.is-full .bar-fill--bloat {
-  filter: brightness(1.16);
+  filter: brightness(1.14);
 }
 
 .bloat-ticks {

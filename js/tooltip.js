@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=29';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=29';
-import { renderTankPreview } from './renderer.js?v=29';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=30';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=30';
+import { renderTankPreview } from './renderer.js?v=30';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -488,7 +488,7 @@ class LiepTooltip {
         : sg.pelletKind === 'curvePellet'
         ? 'Cursor-Pincer Arcs'
         : '±25% Size · ±10% Stats';
-      traits.push({ label: `Circular ${sg.chargeTime || 7}s Charge · Up to ${sg.maxPellets || 20} Pellets (${gimmick})`, cls: 'is-orange' });
+      traits.push({ label: `Mini Charge Dial (Hold Forever) · ${sg.minPellets ?? 1}–${sg.maxPellets || 20} Pellets (${gimmick})`, cls: 'is-orange' });
     }
     if (def.bloated) {
       traits.push({ label: 'Pressure Bar · Cluster Spurts (Slow Empty)', cls: 'is-cyan' });
