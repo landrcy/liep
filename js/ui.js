@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=22';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=22';
-import { renderTankPreview } from './renderer.js?v=22';
-import { sfx } from './audio.js?v=22';
-import { ClassTreeView } from './tree.js?v=22';
-import { tooltip } from './tooltip.js?v=22';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=22';
+} from './config.js?v=23';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=23';
+import { renderTankPreview } from './renderer.js?v=23';
+import { sfx } from './audio.js?v=23';
+import { ClassTreeView } from './tree.js?v=23';
+import { tooltip } from './tooltip.js?v=23';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=23';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -377,7 +377,7 @@ export class GameUI {
     for (const btn of this.el.modeStrip.querySelectorAll('.mode-btn')) {
       btn.classList.toggle('is-active', btn.dataset.mode === modeId);
     }
-    this.el.modeDesc.textContent = mode.desc;
+    if (this.el.modeDesc) this.el.modeDesc.textContent = mode.desc;
     this.engine.initArena(modeId, false);
     this.el.hudModePill.textContent = mode.label.toUpperCase();
     if (this.adminPanel) this.adminPanel.syncFromEngine();

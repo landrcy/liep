@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=22';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=23';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -160,56 +160,56 @@ export const BOT_MINDSETS = {
   dumb:       { id: 'dumb',       label: 'Dumb' },
 };
 
-// 15 Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Abovemancer/Ascendmancer/Allmancer + Artificer + Javelin -> 27 Final Mythic (Lv 125)!
+// Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Abovemancer/Ascendmancer/Allmancer + Artificer + Javelin + Stratagier + Scavenger + Smol -> 46 Final Mythic (Lv 125)!
 const PATH_ARCHETYPES = [
   {
     name: 'Bullet Storm',
     mindsets: ['farmer', 'aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
-    steps: [['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'], ['hyper_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank'], ['omni_cannon', 'bullet_nova', 'chroma_core', 'gatling_titan', 'zeus']],
+    steps: [['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'], ['hyper_triplet', 'salvo_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank', 'storm_octo'], ['colossus_twin', 'starburst', 'prism_archon'], ['omni_cannon', 'sovereign_barrage', 'bullet_nova', 'supernova_ring', 'chroma_core', 'hyper_prism']],
   },
   {
     name: 'Sniper Assassin',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'knockback', 'maxHp', 'regen'],
-    steps: [['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'], ['rail_ranger', 'phantom', 'apex_predator'], ['star_piercer', 'deadeye', 'wraith']],
+    steps: [['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'], ['rail_ranger', 'phantom', 'apex_predator', 'vulcan_sprayer'], ['longshot_rail', 'nightshade', 'tempest_rotary'], ['star_piercer', 'deadeye', 'wraith', 'eclipse_sniper', 'hurricane']],
   },
   {
     name: 'Drone Master',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'moveSpd', 'reload', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['overlord', 'manager', 'factory', 'battleship'], ['emperor', 'foundry', 'dreadnought'], ['overmind', 'automaton', 'carrier']],
+    steps: [['sniper'], ['overseer'], ['overlord', 'manager', 'factory', 'battleship'], ['emperor', 'specter_manager', 'foundry', 'dreadnought'], ['sovereign_drone', 'cyber_foundry', 'admiral'], ['overmind', 'automaton', 'carrier', 'armada_prime']],
   },
   {
     name: 'Allmancer Legion',
     mindsets: ['aggressive', 'greedy', 'farmer'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['necromancer'], ['abovemancer', 'lich_lord'], ['ascendmancer', 'trimancer'], ['allmancer', 'trifecta_prime', 'pharaoh', 'overmind']],
+    steps: [['sniper'], ['overseer'], ['necromancer'], ['abovemancer', 'lich_lord'], ['ascendmancer', 'trimancer', 'sovereign_drone'], ['allmancer', 'trifecta_prime', 'pharaoh', 'overmind']],
   },
   {
     name: 'Trapper Fortress',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'regen', 'moveSpd', 'bulletSpd'],
-    steps: [['sniper'], ['trapper'], ['auto_trapper', 'mega_trapper', 'gunner_trapper', 'overtrapper'], ['fortress', 'aegis'], ['bastion_prime', 'citadel']],
+    steps: [['sniper'], ['trapper'], ['auto_trapper', 'mega_trapper', 'gunner_trapper', 'overtrapper'], ['fortress', 'aegis', 'sentinel_trapper'], ['warden_bastion'], ['bastion_prime', 'citadel', 'aegis_monolith']],
   },
   {
     name: 'Heavy Destroyer',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'knockback', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'minigun'], ['world_breaker', 'armageddon', 'gatling_titan']],
+    steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'hellfire_rocketeer', 'minigun', 'vulcan_sprayer'], ['titan_annihilator', 'cataclysm_cruiser', 'tempest_rotary'], ['world_breaker', 'armageddon', 'meteor_king', 'gatling_titan', 'hurricane']],
   },
   {
     name: 'Jet Fighter',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'bodyDmg', 'bulletSpd'],
-    steps: [['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner'], ['skybreaker', 'comet']],
+    steps: [['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner'], ['starfighter'], ['skybreaker', 'comet', 'nova_jet']],
   },
   {
     name: 'Scavenger Vacuum',
     mindsets: ['farmer', 'greedy'],
     preferLv20: true,
     build: ['vacuumRange', 'eatSpeed', 'stomachSize', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['scavenger'], ['gulper', 'recycler', 'siphon'], ['pelican', 'devourer', 'scrap_cannon', 'salvo_hopper', 'vortex_maw', 'swarm_feeder'], ['gorger', 'furnace', 'singularity_maw'], ['world_eater', 'abyssal_siphon', 'ouroboros']],
+    steps: [['scavenger'], ['gulper', 'recycler', 'siphon'], ['pelican', 'devourer', 'scrap_cannon', 'salvo_hopper', 'vortex_maw', 'swarm_feeder'], ['gorger', 'furnace', 'singularity_maw'], ['world_eater', 'abyssal_siphon'], ['ouroboros', 'void_gulper']],
   },
   {
     name: 'Smol Swarm',
@@ -224,7 +224,7 @@ const PATH_ARCHETYPES = [
     preferSmasher: true,
     preferLv20: true,
     build: ['bodyDmg', 'maxHp', 'moveSpd', 'regen'],
-    steps: [['brawler'], ['smasher', 'vanguard'], ['colossus', 'mace_knight', 'auto_smasher'], ['juggernaut', 'titan'], ['leviathan', 'behemoth']],
+    steps: [['brawler'], ['smasher', 'vanguard'], ['colossus', 'mace_knight', 'auto_smasher'], ['juggernaut', 'titan'], ['ironclad_colossus'], ['leviathan', 'behemoth', 'colossus_prime']],
   },
   {
     name: 'Melee Assassin',
@@ -232,31 +232,31 @@ const PATH_ARCHETYPES = [
     preferSmasher: true,
     preferLv20: true,
     build: ['moveSpd', 'bodyDmg', 'maxHp', 'regen'],
-    steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'mimic', 'dread_ram'], ['shredder', 'behemoth', 'leviathan']],
+    steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'mimic', 'dread_ram'], ['phantom_saw', 'ironclad_colossus'], ['shredder', 'doppelganger', 'colossus_prime']],
   },
   {
     name: 'Auto Turret Cruiser',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'maxHp', 'moveSpd', 'knockback', 'regen'],
-    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank'], ['auto_12', 'citadel', 'bullet_nova', 'gatling_titan', 'omni_cannon']],
+    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank', 'storm_octo'], ['auto_10', 'colossus_twin', 'starburst'], ['auto_12', 'orbital_nexus', 'bullet_nova', 'supernova_ring', 'sovereign_barrage']],
   },
   {
     name: 'Artificer Arc Tesla',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
-    steps: [['artificer'], ['arc_coil'], ['tesla', 'stormbringer'], ['tempest'], ['zeus']],
+    steps: [['artificer'], ['arc_coil'], ['tesla', 'stormbringer'], ['tempest', 'prism_weaver'], ['storm_archon', 'prism_archon'], ['zeus', 'arc_monarch', 'chroma_core']],
   },
   {
     name: 'Artificer Prism Beam',
     mindsets: ['farmer', 'aggressive'],
     build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['artificer'], ['prism'], ['helios', 'refractor'], ['hyperion'], ['solaris']],
+    steps: [['artificer'], ['prism'], ['helios', 'refractor'], ['hyperion', 'prism_weaver'], ['aurora_spire'], ['solaris', 'hyper_prism']],
   },
   {
     name: 'Artificer Gravity Well',
     mindsets: ['greedy', 'farmer', 'aggressive'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'moveSpd', 'bulletSpd', 'regen'],
-    steps: [['artificer'], ['graviton'], ['singularity', 'pulsar'], ['event_horizon'], ['black_hole']],
+    steps: [['artificer'], ['graviton'], ['singularity', 'pulsar'], ['event_horizon', 'gravity_pulsar'], ['void_nexus'], ['black_hole', 'singularity_prime']],
   },
   {
     name: 'Sniper Javelin Railgun',
@@ -268,13 +268,13 @@ const PATH_ARCHETYPES = [
     name: 'Stratagier Trapmaster',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['stratagier'], ['grand_stratagier', 'electric_gate', 'snare_layer'], ['ricochet', 'caltrop', 'volt_cage', 'tether_snare', 'tripwire', 'decoy_mine'], ['prism_maze', 'faraday_grid', 'ambush_architect'], ['labyrinthine', 'gridlock', 'grandmaster']],
+    steps: [['stratagier'], ['grand_stratagier', 'electric_gate', 'snare_layer'], ['ricochet', 'caltrop', 'volt_cage', 'tether_snare', 'tripwire', 'decoy_mine'], ['prism_maze', 'faraday_grid', 'ambush_architect'], ['labyrinthine', 'gridlock'], ['grandmaster', 'volt_architect']],
   },
   {
     name: 'Sniper Javelin Boomerang & Mortar',
     mindsets: ['farmer', 'aggressive', 'greedy', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon']],
+    steps: [['sniper'], ['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon', 'meteor_king']],
   },
 ];
 

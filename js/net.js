@@ -7,8 +7,8 @@
 // resilient hello retries, deterministic earliest-joiner Host election, automatic Host migration,
 // 20Hz viewport-culled snapshots, Guest input streaming, and reliable stat/upgrade/respawn/Smol RPCs.
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=22';
-import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=22';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=23';
+import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=23';
 
 // Permanent app namespace — NEVER tie to patch numbers so cached & fresh tabs always meet in the same lobby!
 const APP_ID = 'landrcy.github.io/liep';

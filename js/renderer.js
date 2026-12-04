@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=22';
-import { TANKS } from './tanks.js?v=22';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=23';
+import { TANKS } from './tanks.js?v=23';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -935,6 +935,63 @@ export function drawTankVector(ctx, opts) {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  } else if (def.body === 'phantom_saw') {
+    // Phantom Saw (T6 Stealth Scythe): 12-tooth swept outer stealth rotor + counter-rotating 6-blade inner crescent collar
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.40, radius * 0.98, 12, spinAngle * 2.4);
+    ctx.fill();
+    ctx.fillStyle = darkenHex(barrelColor, 0.14);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    drawStarPoly(ctx, 0, 0, radius * 1.24, radius * 0.88, 6, -spinAngle * 1.9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'phantom_mimic') {
+    // Doppelganger (T7 Final Mimic Ambush): twin counter-rotating 8-point notched stealth hex shells + bait emitter ring
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.32, 8, spinAngle * 0.75);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    drawStarPoly(ctx, 0, 0, radius * 1.26, radius * 0.96, 6, -spinAngle * 1.15);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'siege_ram') {
+    // Colossus Prime (T7 Pure Siege Rammer): colossal armored twin-horned fortress siege prow + octagon rear armor
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, -radius * 0.12, 0, radius * 1.30, 8, spinAngle * 0.25);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.90, 0);
+    ctx.lineTo(radius * 0.72, -radius * 1.34);
+    ctx.lineTo(-radius * 0.56, -radius * 1.22);
+    ctx.lineTo(-radius * 0.56, radius * 1.22);
+    ctx.lineTo(radius * 0.72, radius * 1.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.82);
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.76, 0);
+    ctx.lineTo(radius * 0.62, -radius * 0.54);
+    ctx.lineTo(radius * 0.62, radius * 0.54);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.rect(radius * 0.48, -radius * 1.18, radius * 0.54, radius * 0.36);
+    ctx.rect(radius * 0.48, radius * 0.82, radius * 0.54, radius * 0.36);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   } else if (def.body === 'octagon') {
     ctx.save();
     ctx.fillStyle = strokeColor;
@@ -990,9 +1047,9 @@ export function drawTankVector(ctx, opts) {
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    if (def.body === 'mimic_hex') {
+    if (def.body === 'mimic_hex' || def.body === 'phantom_mimic') {
       ctx.beginPath();
-      ctx.arc(0, 0, radius * 0.40, 0, Math.PI * 2);
+      ctx.arc(0, 0, radius * (def.body === 'phantom_mimic' ? 0.44 : 0.40), 0, Math.PI * 2);
       ctx.fillStyle = barrelColor;
       ctx.strokeStyle = strokeColor;
       ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);

@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=22';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=22';
-import { initBotBrain, updateBotAI } from './ai.js?v=22';
-import { sfx } from './audio.js?v=22';
+} from './config.js?v=23';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=23';
+import { initBotBrain, updateBotAI } from './ai.js?v=23';
+import { sfx } from './audio.js?v=23';
 
 let NEXT_ID = 1;
 
