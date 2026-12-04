@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=35';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=35';
-import { renderTankPreview } from './renderer.js?v=35';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=36';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=36';
+import { renderTankPreview } from './renderer.js?v=36';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -446,7 +446,7 @@ class LiepTooltip {
       : def.unlockLevel === 25
       ? 'SKIP → LV 25'
       : def.unlockLevel === 20
-      ? (def.shotgun ? 'TWIN → LV 20' : 'SKIP LV 15 · LV 20')
+      ? 'SKIP LV 15 · LV 20'
       : typeof def.tier === 'number'
       ? `TIER ${def.tier} · LV ${reqLv}`
       : (def.branch || 'SPECIAL').toUpperCase();

@@ -1,15 +1,15 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=35';
-import { TANKS } from './tanks.js?v=35';
-import { GameEngine } from './engine.js?v=35';
-import { ArenaRenderer } from './renderer.js?v=35';
-import { GameUI } from './ui.js?v=35';
-import { AdminPanel } from './admin.js?v=35';
-import { sfx } from './audio.js?v=35';
-import { OnlineSession } from './net.js?v=35';
-import { progression } from './progression.js?v=35';
-import { CustomTankBuilder } from './custom_tank.js?v=35';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=36';
+import { TANKS } from './tanks.js?v=36';
+import { GameEngine } from './engine.js?v=36';
+import { ArenaRenderer } from './renderer.js?v=36';
+import { GameUI } from './ui.js?v=36';
+import { AdminPanel } from './admin.js?v=36';
+import { sfx } from './audio.js?v=36';
+import { OnlineSession } from './net.js?v=36';
+import { progression } from './progression.js?v=36';
+import { CustomTankBuilder } from './custom_tank.js?v=36';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');

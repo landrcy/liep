@@ -2,9 +2,9 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=35';
-import { applyBranchExpansions } from './tanks_expansions.js?v=35';
-import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=35';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=36';
+import { applyBranchExpansions } from './tanks_expansions.js?v=36';
+import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=36';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;
@@ -5119,13 +5119,12 @@ export const TANKS = {
   // ==================== SHOTGUN BRANCH (TWIN -> LV 20 TIER 3 -> TIER 7 LV 125!) ====================
   // Compact circular 7s charge dial under your tank: hold click to charge 1 -> 20 randomized pellets
   // (±25% size, ±10% randomized dmg/pen/spd/knockback), hold 100% forever & release anytime to blast!
-  // Strong & OP right at Lv 20, with evolutions adding unique bullet gimmicks rather than huge raw stat jumps.
+  // Strong & punchy right at Lv 30, with evolutions adding unique bullet gimmicks rather than huge raw stat jumps.
   shotgun: {
     name: 'Shotgun',
     tier: 3,
-    unlockLevel: 20,
-    branch: 'Twin → Shotgun (Lv 20)',
-    desc: 'Unlocks at Lv 20 off Twin! Hold click to charge the mini circle under your tank (hold full charge forever & release to blast!). Starts at 1 punchy bullet up to 20 randomized pellets — OP early, modest raw scaling later!',
+    branch: 'Twin → Shotgun (Lv 30)',
+    desc: 'Unlocks at Lv 30 off Twin! Hold click to charge the mini circle under your tank (hold full charge forever & release to blast!). Starts at 1 punchy bullet up to 20 randomized pellets — strong right away, modest raw scaling later!',
     specialStat: 'shotgunChoke',
     shotgun: {
       chargeTime: 7.0,

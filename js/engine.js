@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=35';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=35';
-import { initBotBrain, updateBotAI } from './ai.js?v=35';
-import { sfx } from './audio.js?v=35';
+} from './config.js?v=36';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=36';
+import { initBotBrain, updateBotAI } from './ai.js?v=36';
+import { sfx } from './audio.js?v=36';
 
 let NEXT_ID = 1;
 
@@ -2008,9 +2008,6 @@ export class GameEngine {
           sfx.playLevelUp(true);
         } else if (prevLv < 25 && newLv >= 25 && tank.classId === 'tank') {
           this.pushToast('Level 25 — Smol Squad Path Unlocked!');
-          sfx.playLevelUp(false);
-        } else if (prevLv < 20 && newLv >= 20 && tank.classId === 'twin') {
-          this.pushToast('Level 20 — Shotgun Evolution Unlocked off Twin!');
           sfx.playLevelUp(false);
         } else if (prevLv < 50 && newLv >= 50 && TANKS[tank.classId]?.smol && TANKS[tank.classId]?.tier === 3) {
           this.pushToast('Level 50 — Smol Tier 4 Evolutions Available!');
