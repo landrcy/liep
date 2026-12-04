@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=24';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=24';
-import { renderTankPreview } from './renderer.js?v=24';
-import { sfx } from './audio.js?v=24';
-import { ClassTreeView } from './tree.js?v=24';
-import { tooltip } from './tooltip.js?v=24';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=24';
+} from './config.js?v=25';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=25';
+import { renderTankPreview } from './renderer.js?v=25';
+import { sfx } from './audio.js?v=25';
+import { ClassTreeView } from './tree.js?v=25';
+import { tooltip } from './tooltip.js?v=25';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=25';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -494,6 +494,50 @@ export class GameUI {
   // ==================== CORE STAT BARS (9 STANDARD / 6 SCAVENGER) + CLASS SPECIAL BAR [0] ====================
   buildStatBars() {
     this.el.statBars.innerHTML = '';
+
+    // Hold-to-upgrade helper: pressing & holding any '+' button immediately upgrades once, then rapidly repeats until released or capped!
+    const bindHoldRepeat = (btn, stepFn) => {
+      let delayTimer = null;
+      let repeatTimer = null;
+      let suppressNextClick = false;
+      const stopHold = () => {
+        if (delayTimer !== null) { clearTimeout(delayTimer); delayTimer = null; }
+        if (repeatTimer !== null) { clearInterval(repeatTimer); repeatTimer = null; }
+        window.removeEventListener('pointerup', stopHold);
+        window.removeEventListener('pointercancel', stopHold);
+        window.removeEventListener('blur', stopHold);
+      };
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (btn.disabled) return;
+        e.preventDefault();
+        e.stopPropagation();
+        stopHold();
+        suppressNextClick = true;
+        stepFn();
+        window.addEventListener('pointerup', stopHold);
+        window.addEventListener('pointercancel', stopHold);
+        window.addEventListener('blur', stopHold);
+        delayTimer = setTimeout(() => {
+          delayTimer = null;
+          if (btn.disabled) { stopHold(); return; }
+          repeatTimer = setInterval(() => {
+            if (btn.disabled) { stopHold(); return; }
+            stepFn();
+          }, 72);
+        }, 220);
+      });
+      btn.addEventListener('pointerleave', stopHold);
+      btn.addEventListener('click', (e) => {
+        if (suppressNextClick) {
+          suppressNextClick = false;
+          e.preventDefault();
+          return;
+        }
+        stepFn();
+      });
+    };
+
     this.statRows = ALL_STAT_DEFS.map((stat, idx) => {
       const item = { stat, hotkey: idx + 1, row: null, keyEl: null, segs: null, plus: null, segCount: 0 };
       const row = document.createElement('div');
@@ -516,7 +560,7 @@ export class GameUI {
       plus.className = 'stat-plus';
       plus.textContent = '+';
       plus.setAttribute('aria-label', `Upgrade ${stat.label}`);
-      plus.addEventListener('click', () => {
+      bindHoldRepeat(plus, () => {
         const p = this.engine.player;
         if (p && p.alive) {
           if (this.net?.isGuest()) {
@@ -547,7 +591,7 @@ export class GameUI {
       return item;
     });
 
-    // Dedicated Path-Specific Special Stat bar ([0], costs 2 skill points per pip, max 5!)
+    // Dedicated Path-Specific Special Stat bar ([0], costs 2 or 4 skill points per pip, max 5!)
     const sRow = document.createElement('div');
     sRow.className = 'stat-row stat-row--special';
     sRow.id = 'specialStatRow';
@@ -573,7 +617,7 @@ export class GameUI {
     sPlus.className = 'stat-plus';
     sPlus.textContent = '+';
     sPlus.setAttribute('aria-label', 'Upgrade Path Special Stat (costs 2 skill points)');
-    sPlus.addEventListener('click', () => {
+    bindHoldRepeat(sPlus, () => {
       const p = this.engine.player;
       if (p && p.alive) {
         if (this.net?.isGuest()) {
@@ -739,7 +783,10 @@ export class GameUI {
     const isLv20Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 20);
     const isLv35Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 35 && TANKS[cid]?.smol);
     const isLv50Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 50 && TANKS[cid]?.smol);
-    this.el.upgradeTitle.textContent = tierNum === 7
+    const isFinalBoss = avail.length === 1 && !!TANKS[avail[0]]?.convergeBoss;
+    this.el.upgradeTitle.textContent = isFinalBoss
+      ? 'Final Boss (Lv 125)'
+      : tierNum === 7
       ? 'Final Mythic (Lv 125)'
       : tierNum === 6
       ? 'Ascended (Lv 90)'
@@ -776,10 +823,16 @@ export class GameUI {
       const nameEl = document.createElement('span');
       nameEl.className = 'upg-card-name';
       nameEl.textContent = def.name;
+      if (def.name.length >= 14) nameEl.style.fontSize = '10.5px';
 
       btn.append(cv, nameEl);
 
-      if (def.tier === 7) {
+      if (def.convergeBoss) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag upg-tier-tag--mythic';
+        tag.textContent = 'FINAL BOSS';
+        btn.appendChild(tag);
+      } else if (def.tier === 7) {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag upg-tier-tag--mythic';
         tag.textContent = 'FINAL';

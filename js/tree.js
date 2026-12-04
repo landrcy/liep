@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=24';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=24';
-import { renderTankPreview } from './renderer.js?v=24';
-import { tooltip } from './tooltip.js?v=24';
+import { SPECIAL_STAT_DEFS } from './config.js?v=25';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=25';
+import { renderTankPreview } from './renderer.js?v=25';
+import { tooltip } from './tooltip.js?v=25';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -499,7 +499,7 @@ export class ClassTreeView {
           from: id,
           to: childId,
           fromTier: def.tier,
-          isPrimary: primaryParent.get(childId) === id,
+          isPrimary: primaryParent.get(childId) === id || !!TANKS[childId]?.convergeBoss,
           branchRoot: branchOf.get(childId) || branchOf.get(id),
         });
       }
@@ -562,6 +562,23 @@ export class ClassTreeView {
         if (cur.x < prev.x + minGap) {
           cur.x = prev.x + minGap;
         }
+      }
+    }
+
+    // Center convergence Final Bosses (e.g. Giga Mothership) cleanly above ALL converging parent branches!
+    for (const [id, p] of pos.entries()) {
+      if (!TANKS[id]?.convergeBoss) continue;
+      let minPx = Infinity;
+      let maxPx = -Infinity;
+      for (const edge of edges) {
+        if (edge.to === id && pos.has(edge.from)) {
+          const px = pos.get(edge.from).x;
+          if (px < minPx) minPx = px;
+          if (px > maxPx) maxPx = px;
+        }
+      }
+      if (minPx <= maxPx) {
+        p.x = (minPx + maxPx) * 0.5;
       }
     }
 
@@ -863,15 +880,15 @@ export class ClassTreeView {
       const col = BRANCH_COLORS[p.branchRoot] || '#00b2e1';
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `tree-node${id === 'tank' ? ' is-root' : ''}${id === currentId ? ' is-current' : ''}${def.tier === 7 ? ' is-mythic' : (def.tier === 5 || def.tier === 6) ? ' is-apex' : ''}`;
+      btn.className = `tree-node${id === 'tank' ? ' is-root' : ''}${id === currentId ? ' is-current' : ''}${def.convergeBoss ? ' is-boss-crown' : def.tier === 7 ? ' is-mythic' : (def.tier === 5 || def.tier === 6) ? ' is-apex' : ''}`;
       btn.dataset.tankId = id;
       btn.style.left = `${p.x}px`;
       btn.style.top = `${p.y}px`;
       btn.style.setProperty('--bc', col);
 
       const cv = document.createElement('canvas');
-      cv.width = 104;
-      cv.height = 104;
+      cv.width = def.convergeBoss ? 140 : 104;
+      cv.height = def.convergeBoss ? 140 : 104;
       renderTankPreview(cv, id, -0.55);
 
       const nameEl = document.createElement('span');
@@ -884,6 +901,11 @@ export class ClassTreeView {
         const tag = document.createElement('span');
         tag.className = 'tree-node-badge is-you';
         tag.textContent = 'YOU';
+        btn.appendChild(tag);
+      } else if (def.convergeBoss) {
+        const tag = document.createElement('span');
+        tag.className = 'tree-node-badge is-mythic';
+        tag.textContent = 'FINAL BOSS';
         btn.appendChild(tag);
       } else if (def.tier === 7) {
         const tag = document.createElement('span');

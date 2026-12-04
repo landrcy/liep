@@ -1304,6 +1304,20 @@ body.theme-dark .minimap-canvas {
   box-shadow: 0 0 16px rgba(192, 132, 252, 0.32);
 }
 
+.tree-node.is-boss-crown {
+  width: 146px;
+  height: 102px;
+  border-width: 2.5px;
+  border-color: rgba(250, 204, 21, 0.95);
+  background: linear-gradient(180deg, rgba(58, 38, 16, 0.96) 0%, rgba(18, 32, 54, 0.98) 100%);
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.45), 0 0 42px rgba(56, 189, 248, 0.25);
+}
+
+.tree-node.is-boss-crown canvas {
+  width: 72px;
+  height: 72px;
+}
+
 .tree-node.is-current {
   border-color: #00e5ff;
   box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.38), 0 0 22px rgba(0, 229, 255, 0.50);

@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=24';
-import { TANKS } from './tanks.js?v=24';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=25';
+import { TANKS } from './tanks.js?v=25';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -998,6 +998,13 @@ export function drawTankVector(ctx, opts) {
     drawRegularPoly(ctx, 0, 0, radius * 1.20, 8, spinAngle * 0.4);
     ctx.fill();
     ctx.restore();
+  } else if (def.body === 'giga_mothership') {
+    // Humongous 16-tooth counter-rotating boss sawblade armor crown!
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, 16, radius * 1.15, radius * 0.96, -spinAngle * 0.45);
+    ctx.fill();
+    ctx.restore();
   }
 
   // 2. Barrels (oriented to tank aim angle)
@@ -1031,6 +1038,33 @@ export function drawTankVector(ctx, opts) {
     drawRegularPoly(ctx, 0, 0, radius * 1.18, 5, angle);
     ctx.fill();
     ctx.stroke();
+  } else if (def.body === 'giga_mothership') {
+    // Massive 12-sided Boss Mothership Fortress Hull + inner rotating citadel deck + glowing Smol Hive Reactor!
+    drawRegularPoly(ctx, 0, 0, radius * 1.03, 12, angle);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.62, 6, spinAngle * 0.35);
+    ctx.fillStyle = darkenHex(fillCol, 0.16);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.24, 0, Math.PI * 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.55);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.11, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
   } else if (def.body === 'octagon' || def.body === 'behemoth_oct') {
     drawRegularPoly(ctx, 0, 0, radius * 1.05, 8, angle);
     ctx.fill();
@@ -1099,16 +1133,84 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
   ctx.clearRect(0, 0, w, h);
 
   const col = colorOverride || def.bodyColor || COLORS.player;
-  if (def.smol) {
-    // Iconic Smol squad preview: translucent blue anchor circle + authentic orbiting mini-tanks (3 normal, 6 Swarm, 9 Micro Swarm!)
+  if (def.smolBossCore) {
+    // Iconic Giga Mothership Final Boss preview: massive central Fortress Boss + 6 orbiting mixed elite Smol escorts!
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const count = Math.min(9, (def.smolBaseCount || 3) * (def.smolCountMult || 1));
+    const bossR = Math.min(w, h) * 0.215;
+    const orbitR = Math.min(w, h) * 0.40;
+    const escortR = Math.max(3.6, Math.min(w, h) * 0.058);
+    const roles = ['smol_spark', 'smol_destroyer', 'smol_trapper', 'smol_spike', 'smol_assassin', 'smol_triplet'];
+    const strokeCol = '#555555';
+
+    ctx.save();
+    // Subtle golden-cyan boss aura ring
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+    ctx.lineWidth = Math.max(1.2, w * 0.014);
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, orbitR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw the massive central Mothership Boss
+    drawTankVector(ctx, {
+      def,
+      x: cx,
+      y: cy,
+      radius: bossR,
+      angle,
+      spinAngle: angle * 1.2,
+      color: col,
+      barrelColor: '#999999',
+      strokeColor: strokeCol,
+      recoilArr: null,
+      turretAngles: null,
+      alpha: 1,
+      hitFlash: 0,
+      lineWidth: Math.max(1.4, w * 0.017),
+    });
+
+    // Draw 6 mixed elite Smol escorts orbiting around it
+    for (let i = 0; i < roles.length; i++) {
+      const rDef = TANKS[roles[i]] || def;
+      const miniDef = {
+        body: rDef.smolUnitBody || (rDef.smasher ? 'hexagon' : 'circle'),
+        barrels: rDef.barrels || [],
+      };
+      const a = angle * 0.65 + (i / roles.length) * Math.PI * 2;
+      drawTankVector(ctx, {
+        def: miniDef,
+        x: cx + Math.cos(a) * orbitR,
+        y: cy + Math.sin(a) * orbitR,
+        radius: escortR,
+        angle: a,
+        spinAngle: angle * 1.8 + i,
+        color: col,
+        barrelColor: '#999999',
+        strokeColor: strokeCol,
+        recoilArr: null,
+        turretAngles: null,
+        alpha: 1,
+        hitFlash: 0,
+        lineWidth: Math.max(1.0, w * 0.011),
+      });
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (def.smol) {
+    // Iconic Smol squad preview: translucent blue anchor circle + authentic orbiting mini-tanks (3 normal, 6 Swarm, 9 Micro, 12 Legion!)
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const count = Math.min(12, (def.smolBaseCount || 3) * (def.smolCountMult || 1));
+    const isLegion = count >= 12;
     const isMicro = count >= 9;
     const isSwarm = count >= 6;
-    const anchorR = Math.min(w, h) * (isMicro ? 0.31 : isSwarm ? 0.30 : 0.27);
-    const unitR = Math.max(3.5, Math.min(w, h) * (isMicro ? 0.068 : isSwarm ? 0.088 : (def.fovMult >= 1.15 ? 0.114 : 0.125)));
-    const orbitR = anchorR * (isMicro ? 1.18 : isSwarm ? 1.15 : 1.08);
+    const anchorR = Math.min(w, h) * (isLegion ? 0.32 : isMicro ? 0.31 : isSwarm ? 0.30 : 0.27);
+    const unitR = Math.max(3.2, Math.min(w, h) * (isLegion ? 0.056 : isMicro ? 0.068 : isSwarm ? 0.088 : (def.fovMult >= 1.15 ? 0.114 : 0.125)));
+    const orbitR = anchorR * (isLegion ? 1.20 : isMicro ? 1.18 : isSwarm ? 1.15 : 1.08);
     const miniDef = {
       body: def.smolUnitBody || (def.smasher ? 'hexagon' : 'circle'),
       barrels: def.barrels || [],
@@ -1142,7 +1244,7 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
         turretAngles: null,
         alpha: 1,
         hitFlash: 0,
-        lineWidth: Math.max(1.05, w * (isMicro ? 0.012 : isSwarm ? 0.014 : 0.018)),
+        lineWidth: Math.max(0.95, w * (isLegion ? 0.010 : isMicro ? 0.012 : isSwarm ? 0.014 : 0.018)),
       });
     }
     ctx.restore();
@@ -2490,30 +2592,37 @@ export class ArenaRenderer {
       const isSmolSquad = !!(def.smol && Array.isArray(tank.smolUnits) && tank.smolUnits.length > 0);
       if (isSmolSquad) {
         const units = tank.smolUnits;
-        const anchorR = Math.max(46, tank.radius * (units.length > 16 ? 2.65 : units.length > 8 ? 2.45 : 2.15));
-        // Toggleable transparent blue anchor circle (moved by WASD, NO hitbox — toggle visibility with [V]!)
+        const isBossCore = !!def.smolBossCore;
+        const anchorR = isBossCore
+          ? (tank.radius + 54)
+          : Math.max(46, tank.radius * (units.length > 24 ? 2.85 : units.length > 16 ? 2.65 : units.length > 8 ? 2.45 : 2.15));
+        // Toggleable transparent blue anchor circle (or subtle Boss command ring on Giga Mothership — toggle with [V]!)
         if (tank.smolAnchorVisible !== false) {
           ctx.save();
           const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.0 + tank.id);
           ctx.globalAlpha = visAlpha * (isMe ? 1 : 0.42);
-          ctx.fillStyle = isMe
-            ? `rgba(56, 189, 248, ${(0.11 + pulse * 0.05).toFixed(3)})`
-            : 'rgba(56, 189, 248, 0.06)';
-          ctx.beginPath();
-          ctx.arc(tank.x, tank.y, anchorR, 0, Math.PI * 2);
-          ctx.fill();
+          if (!isBossCore) {
+            ctx.fillStyle = isMe
+              ? `rgba(56, 189, 248, ${(0.11 + pulse * 0.05).toFixed(3)})`
+              : 'rgba(56, 189, 248, 0.06)';
+            ctx.beginPath();
+            ctx.arc(tank.x, tank.y, anchorR, 0, Math.PI * 2);
+            ctx.fill();
+          }
 
-          ctx.strokeStyle = isMe
+          ctx.strokeStyle = isBossCore
+            ? `rgba(250, 204, 21, ${(0.34 + pulse * 0.18).toFixed(3)})`
+            : isMe
             ? `rgba(56, 189, 248, ${(0.56 + pulse * 0.22).toFixed(3)})`
             : 'rgba(56, 189, 248, 0.34)';
-          ctx.lineWidth = isMe ? 2.4 : 1.8;
-          ctx.setLineDash([9, 6]);
+          ctx.lineWidth = isBossCore ? 2.6 : (isMe ? 2.4 : 1.8);
+          ctx.setLineDash(isBossCore ? [14, 9] : [9, 6]);
           ctx.lineDashOffset = -nowSec * 14;
           ctx.beginPath();
           ctx.arc(tank.x, tank.y, anchorR, 0, Math.PI * 2);
           ctx.stroke();
 
-          if (isMe) {
+          if (isMe && !isBossCore) {
             ctx.setLineDash([]);
             ctx.fillStyle = 'rgba(125, 211, 252, 0.78)';
             ctx.beginPath();
@@ -2523,16 +2632,40 @@ export class ArenaRenderer {
           ctx.restore();
         }
 
-        // Draw each alive mini-tank with its actual class barrels / custom Smasher body (star, double_hex, pentagon_hull), per-barrel recoil & hit-flash!
+        // For Giga Mothership (Tier 7 Final Boss), draw the MASSIVE, HUMONGOUS central Boss Mothership hull!
+        if (isBossCore && visAlpha >= 0.03) {
+          drawTankVector(ctx, {
+            def,
+            x: tank.x,
+            y: tank.y,
+            radius: tank.radius,
+            angle: tank.angle,
+            spinAngle: tank.spinAngle,
+            color: bodyColor,
+            barrelColor: tank.barrelColor || theme.barrel,
+            strokeColor: theme.stroke,
+            recoilArr: tank.barrelRecoil,
+            turretAngles: tank.turretAngles,
+            alpha: visAlpha,
+            hitFlash: tank.hitFlash,
+            lineWidth: 4.8,
+          });
+        }
+
+        // Draw each alive mini-tank with its actual class barrels / custom Smasher body (or rotating elite bossRole on Giga Mothership!)
         if (visAlpha >= 0.03) {
-          const miniDef = {
+          const defaultMiniDef = {
             body: def.smolUnitBody || (def.smasher ? 'hexagon' : 'circle'),
             barrels: def.barrels || [],
           };
           for (let ui = 0; ui < units.length; ui++) {
             const u = units[ui];
             if (!u.alive) continue;
-            const ur = u.radius || Math.max(5.8, tank.radius * 0.54 * (def.smolSizeMult || 1));
+            const roleDef = (isBossCore && u.bossRole && TANKS[u.bossRole]) ? TANKS[u.bossRole] : null;
+            const miniDef = roleDef
+              ? { body: roleDef.smolUnitBody || (roleDef.smasher ? 'hexagon' : 'circle'), barrels: roleDef.barrels || [] }
+              : defaultMiniDef;
+            const ur = u.radius || Math.max(5.2, tank.radius * 0.54 * (def.smolSizeMult || 1));
             const recArr = (Array.isArray(u.barrelRecoil) && u.barrelRecoil.length === miniDef.barrels.length)
               ? u.barrelRecoil
               : miniDef.barrels.map(() => u.recoil || 0);
@@ -2550,7 +2683,7 @@ export class ArenaRenderer {
               turretAngles: null,
               alpha: visAlpha,
               hitFlash: u.hitFlash || 0,
-              lineWidth: Math.max(1.5, Math.min(2.6, ur * 0.19)),
+              lineWidth: Math.max(1.35, Math.min(2.6, ur * 0.19)),
             });
             if (tank.invuln > 0) {
               ctx.save();
@@ -2694,14 +2827,19 @@ export class ArenaRenderer {
       if (visAlpha > 0.14) {
         ctx.save();
         ctx.globalAlpha = visAlpha;
-        const labelOffsetR = isSmolSquad ? Math.max(46, tank.radius * (tank.smolUnits.length > 16 ? 2.65 : tank.smolUnits.length > 8 ? 2.45 : 2.15)) : tank.radius;
+        const isBossCore = !!def.smolBossCore;
+        const labelOffsetR = isBossCore
+          ? (tank.radius + 14)
+          : isSmolSquad
+          ? Math.max(46, tank.radius * (tank.smolUnits.length > 24 ? 2.85 : tank.smolUnits.length > 16 ? 2.65 : tank.smolUnits.length > 8 ? 2.45 : 2.15))
+          : tank.radius;
         if (!isMe || tank.isBoss) {
-          ctx.font = `700 ${tank.isBoss ? 18 : 13}px Ubuntu, sans-serif`;
+          ctx.font = `700 ${(tank.isBoss || isBossCore) ? 18 : 13}px Ubuntu, sans-serif`;
           ctx.textAlign = 'center';
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = '#333333';
-          ctx.fillStyle = tank.isBoss ? '#ffe869' : tank.isRemotePlayer ? '#7dd3fc' : '#ffffff';
-          const ny = tank.y - labelOffsetR - (tank.isBoss ? 14 : 10);
+          ctx.fillStyle = (tank.isBoss || isBossCore) ? '#ffe869' : tank.isRemotePlayer ? '#7dd3fc' : '#ffffff';
+          const ny = tank.y - labelOffsetR - ((tank.isBoss || isBossCore) ? 14 : 10);
           const dispName = tank.isRemotePlayer ? `★ ${tank.name}` : tank.name;
           ctx.strokeText(dispName, tank.x, ny);
           ctx.fillText(dispName, tank.x, ny);
@@ -2717,10 +2855,20 @@ export class ArenaRenderer {
           }
         }
 
-        if (isSmolSquad) {
+        if (isSmolSquad && isBossCore) {
+          // Massive Boss HP bar + Escort Fleet segmented status bar beneath Giga Mothership!
+          const bossBarW = Math.max(118, tank.radius * 1.72);
+          this.drawHealthBar(ctx, tank.x, tank.y + tank.radius + 18, bossBarW, tank.hp / Math.max(1, tank.maxHp));
+          const anyEscortHurt = tank.smolUnits.some((u) => !u.alive || u.hp < u.maxHp * 0.995);
+          if (isMe || anyEscortHurt) {
+            const escortBarW = Math.max(82, Math.min(180, tank.smolUnits.length * 10.5));
+            this.drawSegmentedHealthBar(ctx, tank.x, tank.y + tank.radius + 30, escortBarW, tank.smolUnits);
+          }
+        } else if (isSmolSquad) {
           const anyDamagedOrDead = tank.smolUnits.some((u) => !u.alive || u.hp < u.maxHp * 0.995);
           if (isMe || anyDamagedOrDead) {
-            const barW = Math.max(58, Math.min(186, tank.smolUnits.length * (tank.smolUnits.length > 16 ? 7.6 : tank.smolUnits.length > 8 ? 10 : 18)));
+            const nUnits = tank.smolUnits.length;
+            const barW = Math.max(58, Math.min(216, nUnits * (nUnits > 24 ? 6.6 : nUnits > 16 ? 7.6 : nUnits > 8 ? 10 : 18)));
             this.drawSegmentedHealthBar(ctx, tank.x, tank.y + labelOffsetR + 12, barW, tank.smolUnits);
           }
         } else {
@@ -2829,7 +2977,7 @@ export class ArenaRenderer {
     ctx.fill();
 
     const segW = width / n;
-    const divW = n > 16 ? 0.8 : n > 10 ? 1.0 : 1.6;
+    const divW = n > 24 ? 0.6 : n > 16 ? 0.8 : n > 10 ? 1.0 : 1.6;
     const halfDiv = divW * 0.5;
     for (let i = 0; i < n; i++) {
       const u = units[i];

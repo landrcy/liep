@@ -1,13 +1,13 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=24';
-import { TANKS } from './tanks.js?v=24';
-import { GameEngine } from './engine.js?v=24';
-import { ArenaRenderer } from './renderer.js?v=24';
-import { GameUI } from './ui.js?v=24';
-import { AdminPanel } from './admin.js?v=24';
-import { sfx } from './audio.js?v=24';
-import { OnlineSession } from './net.js?v=24';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=25';
+import { TANKS } from './tanks.js?v=25';
+import { GameEngine } from './engine.js?v=25';
+import { ArenaRenderer } from './renderer.js?v=25';
+import { GameUI } from './ui.js?v=25';
+import { AdminPanel } from './admin.js?v=25';
+import { sfx } from './audio.js?v=25';
+import { OnlineSession } from './net.js?v=25';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');

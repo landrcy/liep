@@ -217,7 +217,7 @@ export const SPECIAL_STAT_DEFS = {
     key: 'moreMinions', label: 'More Minions', color: '#38bdf8',
     maxLevel: 5,
     cost: 4,
-    desc: 'Adds +1 autonomous mini-tank to your Smol squad (+2 on Swarm up to 16, or +3 on Micro Swarm up to 24 total! Costs 4 skill pts/pip, max +5 pips).',
+    desc: 'Adds +1 mini-tank to your Smol squad (+2 on Swarm/Giga Mothership up to 16, +3 on Micro up to 24, or +4 on Smol Legion up to 32! Costs 4 pts/pip, max +5).',
     debuff: null,
   },
 };

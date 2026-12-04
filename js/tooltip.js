@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=24';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=24';
-import { renderTankPreview } from './renderer.js?v=24';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=25';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=25';
+import { renderTankPreview } from './renderer.js?v=25';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -350,10 +350,14 @@ class LiepTooltip {
       const mult = def.smolCountMult || 1;
       const maxUnits = (baseCount + val) * mult;
       const aliveCount = (player.smolUnits || []).filter((u) => u.alive).length;
-      const sc = def.smolStatScale || (1 / 3);
-      const fracLabel = sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
-      const multNote = mult >= 3 ? ' · Micro ×3!' : mult > 1 ? ' · Swarm ×2!' : '';
-      liveDetail = `Mini-Tank Squad: ${aliveCount} / ${maxUnits} units (${fracLabel} HP, Dmg, Pen & KB${multNote})`;
+      if (def.smolBossCore) {
+        liveDetail = `Elite Boss Escort Fleet: ${aliveCount} / ${maxUnits} mixed elite Smol units (+2/pip · up to 16!)`;
+      } else {
+        const sc = def.smolStatScale || (1 / 3);
+        const fracLabel = sc <= 0.105 ? '1/10' : sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
+        const multNote = mult >= 4 ? ' · Legion ×4!' : mult >= 3 ? ' · Micro ×3!' : mult > 1 ? ' · Swarm ×2!' : '';
+        liveDetail = `Mini-Tank Squad: ${aliveCount} / ${maxUnits} units (${fracLabel} HP, Dmg, Pen & KB${multNote})`;
+      }
     } else if (spDef.key === 'splitterCount') {
       const tankDef = TANKS[player?.classId] || null;
       const baseSplit = tankDef?.barrels?.find((br) => br.splitBase)?.splitBase || 2;
@@ -403,7 +407,9 @@ class LiepTooltip {
     } = opts;
 
     const reqLv = def.unlockLevel || (typeof def.tier === 'number' ? (TIER_LEVELS[def.tier] || 1) : null);
-    const tierBadge = def.tier === 7
+    const tierBadge = def.convergeBoss
+      ? 'FINAL BOSS · LV 125'
+      : def.tier === 7
       ? 'FINAL · LV 125'
       : def.tier === 6
       ? 'TIER 6 · LV 90'
@@ -421,11 +427,13 @@ class LiepTooltip {
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
 
     const traits = [];
-    if (def.smol) {
+    if (def.smolBossCore) {
+      traits.push({ label: 'Humongous 3.15× Final Boss + 6–16 Mixed Elite Smol Escorts!', cls: 'is-gold' });
+    } else if (def.smol) {
       const baseUnitCount = (def.smolBaseCount || 3) * (def.smolCountMult || 1);
       const sc = def.smolStatScale || (1 / 3);
-      const fracLabel = sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
-      traits.push({ label: `${baseUnitCount}× Mini-Tanks (${fracLabel} Stats · Collects Drops · [V] Anchor)`, cls: 'is-cyan' });
+      const fracLabel = sc <= 0.105 ? '1/10' : sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
+      traits.push({ label: `${baseUnitCount}× Mini-Tanks (${fracLabel} Stats · Ventures Out · [V] Anchor)`, cls: 'is-cyan' });
     }
     if (def.scavenger) traits.push({ label: 'Vacuum & Rear Typed Shots', cls: 'is-cyan' });
     if (def.smasher || def.cap12) traits.push({ label: '12/12 Stat Cap', cls: 'is-gold' });

@@ -1,8 +1,8 @@
 // L-Key Interactive Admin Panel — Instant 184-Class Switcher, God/Overclock Powers, Entity Spawner & Live Physics
 
-import { TANKS, ALL_TANK_LIST } from './tanks.js?v=24';
-import { renderTankPreview } from './renderer.js?v=24';
-import { sfx } from './audio.js?v=24';
+import { TANKS, ALL_TANK_LIST } from './tanks.js?v=25';
+import { renderTankPreview } from './renderer.js?v=25';
+import { sfx } from './audio.js?v=25';
 
 export class AdminPanel {
   constructor(engine, ui) {

@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=24';
-import { getSpecialStatCost } from './config.js?v=24';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=25';
+import { getSpecialStatCost } from './config.js?v=25';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -227,6 +227,13 @@ const PATH_ARCHETYPES = [
         'smol_spike', 'smol_landmine', 'smol_vanguard',
         'smol_twin_swarm', 'smol_piranha_swarm', 'smol_micro_swarm',
       ],
+      [
+        'smol_triplet', 'smol_octo', 'smol_triple_twin', 'smol_ranger', 'smol_rail',
+        'smol_fortress', 'smol_storm', 'smol_annihilator', 'smol_streamliner',
+        'smol_fighter', 'smol_sawblade', 'smol_phantom', 'smol_viper_swarm', 'smol_saw_swarm', 'smol_nano_swarm',
+      ],
+      ['smol_barrage', 'smol_tempest', 'smol_cataclysm', 'smol_hyperion', 'smol_dreadnought', 'smol_legion'],
+      ['smol_final_boss'],
     ],
   },
   {
