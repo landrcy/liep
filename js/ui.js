@@ -2,15 +2,15 @@
 
 import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
-  SPECIAL_STAT_DEFS, SPECIAL_STAT_COST,
+  SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=19';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=19';
-import { renderTankPreview } from './renderer.js?v=19';
-import { sfx } from './audio.js?v=19';
-import { ClassTreeView } from './tree.js?v=19';
-import { tooltip } from './tooltip.js?v=19';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=19';
+} from './config.js?v=20';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=20';
+import { renderTankPreview } from './renderer.js?v=20';
+import { sfx } from './audio.js?v=20';
+import { ClassTreeView } from './tree.js?v=20';
+import { tooltip } from './tooltip.js?v=20';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=20';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -49,6 +49,7 @@ export class GameUI {
       roomCodeInput: document.getElementById('roomCodeInput'),
       roomGenBtn: document.getElementById('roomGenBtn'),
       roomCopyBtn: document.getElementById('roomCopyBtn'),
+      onlineHint: document.getElementById('onlineHint'),
       titleThemeBtn: document.getElementById('titleThemeBtn'),
       titleSoundBtn: document.getElementById('titleSoundBtn'),
       titleTreeBtn: document.getElementById('titleTreeBtn'),
@@ -75,6 +76,7 @@ export class GameUI {
       hudOnlineText: document.getElementById('hudOnlineText'),
       hudAutoFireBtn: document.getElementById('hudAutoFireBtn'),
       hudAutoSpinBtn: document.getElementById('hudAutoSpinBtn'),
+      hudAnchorBtn: document.getElementById('hudAnchorBtn'),
       hudTreeBtn: document.getElementById('hudTreeBtn'),
       hudThemeBtn: document.getElementById('hudThemeBtn'),
       hudAdminBtn: document.getElementById('hudAdminBtn'),
@@ -118,6 +120,12 @@ export class GameUI {
     net.onStatusChange = (st) => this.syncOnlineHud(st);
     net.onGuestDeath = (summary) => this.showDeath(summary);
     net.onToast = (text, style) => this.pushToast(text, style);
+    net.onModeSync = (modeId) => {
+      const m = GAME_MODES[modeId];
+      if (m && this.el.hudModePill) {
+        this.el.hudModePill.textContent = m.label.toUpperCase();
+      }
+    };
   }
 
   restorePrefs() {
@@ -164,6 +172,7 @@ export class GameUI {
     if (this.el.netOnlineBtn) this.el.netOnlineBtn.classList.toggle('is-active', this.onlineEnabled);
     if (this.el.netSoloBtn) this.el.netSoloBtn.classList.toggle('is-active', !this.onlineEnabled);
     if (this.el.roomControls) this.el.roomControls.hidden = !this.onlineEnabled;
+    if (this.el.onlineHint) this.el.onlineHint.hidden = !this.onlineEnabled;
   }
 
   syncOnlineHud(status) {
@@ -174,7 +183,14 @@ export class GameUI {
     }
     this.el.hudOnlineChip.hidden = false;
     const roleTag = status.role === 'host' ? 'HOST' : 'LIVE';
-    this.el.hudOnlineText.textContent = `${roleTag} · ${status.playerCount}P · ${status.roomLabel}`;
+    const netTag = status.rtcReady
+      ? 'WebRTC'
+      : status.rtcConnecting
+      ? 'Connecting...'
+      : 'LAN';
+    this.el.hudOnlineText.textContent = `${roleTag} · ${status.playerCount}P · ${status.roomLabel} · ${netTag}`;
+    this.el.hudOnlineChip.classList.toggle('is-connecting', !status.rtcReady && !!status.rtcConnecting);
+    this.el.hudOnlineChip.classList.toggle('is-lan', !status.rtcReady && !status.rtcConnecting);
     this.el.hudOnlineChip.title = `Online (${status.transport}) — ${status.playerCount} player(s) in ${status.roomLabel}. Click to copy invite link!`;
   }
 
@@ -305,18 +321,29 @@ export class GameUI {
       this.engine.autoSpin = !this.engine.autoSpin;
       this.syncQuickChips();
     });
+    this.el.hudAnchorBtn?.addEventListener('click', () => {
+      const p = this.engine.player;
+      if (!p || !p.alive || !TANKS[p.classId]?.smol) return;
+      if (this.net?.isGuest()) {
+        p.smolAnchorVisible = p.smolAnchorVisible === false;
+        this.net.sendAction('toggleAnchor');
+      } else {
+        this.engine.toggleSmolAnchor(p);
+      }
+      this.syncQuickChips();
+    });
     this.el.hudAdminBtn.addEventListener('click', () => {
       if (this.adminPanel) this.adminPanel.toggle();
     });
 
-    // Upgrade Ignore button (skip Lv 15 -> unlocks Lv 20 choice of Scavenger or Brawler/Melee!)
+    // Upgrade Ignore button (skip Lv 15 -> unlocks Lv 20 choice of Scavenger, Brawler/Melee, or Smol!)
     this.el.ignoreUpgradeBtn.addEventListener('click', () => {
       const p = this.engine.player;
       if (!p || !p.alive) return;
       if (this.net?.isGuest()) {
         this.net.sendAction('ignoreUpgrade');
         if (p.classId === 'tank' && p.ignoredTier < 2) {
-          this.pushToast('Lv 15 upgrades skipped — reach Lv 20 as Basic Tank to choose Scavenger or Brawler (Melee)!');
+          this.pushToast('Lv 15 upgrades skipped — reach Lv 20 as Basic Tank to choose Scavenger, Brawler (Melee), or Smol!');
         }
         return;
       }
@@ -330,7 +357,7 @@ export class GameUI {
       this.upgradeSig = '';
       this.updateUpgrades();
       if (p.classId === 'tank' && p.ignoredTier === 2) {
-        this.pushToast('Lv 15 upgrades skipped — reach Lv 20 as Basic Tank to choose Scavenger or Brawler (Melee)!');
+        this.pushToast('Lv 15 upgrades skipped — reach Lv 20 as Basic Tank to choose Scavenger, Brawler (Melee), or Smol!');
       }
     });
 
@@ -412,6 +439,14 @@ export class GameUI {
   syncQuickChips() {
     this.el.hudAutoFireBtn.classList.toggle('is-on', this.engine.autoFire);
     this.el.hudAutoSpinBtn.classList.toggle('is-on', this.engine.autoSpin);
+    if (this.el.hudAnchorBtn) {
+      const p = this.engine.player;
+      const isSmol = !!(p && p.alive && TANKS[p.classId]?.smol);
+      this.el.hudAnchorBtn.hidden = !isSmol;
+      if (isSmol) {
+        this.el.hudAnchorBtn.classList.toggle('is-on', p.smolAnchorVisible !== false);
+      }
+    }
     if (this.adminPanel) {
       this.el.hudAdminBtn.classList.toggle('is-on', this.adminPanel.isOpen);
     }
@@ -626,17 +661,19 @@ export class GameUI {
       }
     }
 
-    // Update Path-Specific Special Stat bar ([0], costs 2 skill points per pip!)
+    // Update Path-Specific Special Stat bar ([0], costs 2 or 4 skill points per pip depending on class!)
     const sr = this.specialRow;
     const spDef = p.specialKey ? SPECIAL_STAT_DEFS[p.specialKey] : null;
     if (!spDef) {
       sr.row.hidden = true;
       if (tooltip.activeAnchor === sr.row) tooltip.hide();
     } else {
+      const spCost = getSpecialStatCost(p.specialKey);
       sr.row.hidden = false;
       sr.row.style.setProperty('--sc', spDef.color);
       sr.lbl.textContent = `★ ${spDef.label}`;
-      sr.cost.textContent = isOc ? 'FREE' : `${SPECIAL_STAT_COST}pt`;
+      sr.cost.textContent = isOc ? 'FREE' : `${spCost}pt`;
+      sr.plus.setAttribute('aria-label', `Upgrade ${spDef.label} (costs ${spCost} skill points)`);
 
       if (sr.segCount !== spCap) {
         sr.segs.innerHTML = '';
@@ -657,7 +694,7 @@ export class GameUI {
         kids[i].classList.toggle('is-overclock', filled && i >= baseSpecialCap);
       }
 
-      const canAffordSpecial = isOc || p.skillPoints >= SPECIAL_STAT_COST;
+      const canAffordSpecial = isOc || p.skillPoints >= spCost;
       sr.plus.disabled = !canAffordSpecial || sVal >= spCap;
       if (tooltip.activeAnchor === sr.row) {
         tooltip.showSpecialStat(sr.row, spDef, p, this.engine);

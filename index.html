@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=19" />
+  <link rel="stylesheet" href="styles.css?v=20" />
 </head>
 <body>
   <!-- Fullscreen Vector Arena Canvas -->
@@ -20,7 +20,7 @@
     <div class="title-card">
       <div class="logo-wrap">
         <h1 class="game-logo">liep.io</h1>
-        <p class="logo-sub">7 TIERS · 28 LV 125 MAX CLASSES · 155 TANKS · ONLINE</p>
+        <p class="logo-sub">7 TIERS · 30 LV 125 MAX CLASSES · 184 TANKS · ONLINE</p>
       </div>
 
       <div class="mode-strip" id="modeStrip" role="radiogroup" aria-label="Game mode">
@@ -49,6 +49,7 @@
           <button type="button" id="roomCopyBtn" class="mini-pill room-btn" title="Copy direct join link">Copy Link</button>
         </div>
       </div>
+      <p class="online-hint" id="onlineHint">Leave empty for the Global Public Lobby, or share a Room Code (works across any mode via Nostr + MQTT WebRTC).</p>
 
       <div class="title-footer-bar">
         <button type="button" class="mini-pill" id="titleThemeBtn">Theme: Classic</button>
@@ -62,10 +63,11 @@
         <span><kbd>R-Click</kbd> Repel / Zoom</span>
         <span><kbd>E</kbd> Auto-Fire</span>
         <span><kbd>C</kbd> Auto-Spin</span>
-        <span><kbd>1–9</kbd> Stats (8/12)</span>
-        <span><kbd>0</kbd> Special (2pt)</span>
+        <span><kbd>V</kbd> Smol Anchor</span>
+        <span><kbd>1–9</kbd> Stats</span>
+        <span><kbd>0</kbd> Special</span>
         <span><kbd>Y</kbd> Class Tree</span>
-        <span><kbd>L</kbd> Admin Panel</span>
+        <span><kbd>L</kbd> Admin</span>
       </div>
     </div>
   </section>
@@ -122,6 +124,7 @@
       <div class="hud-quick-bar">
         <button type="button" id="hudAutoFireBtn" class="hud-chip" title="Toggle Auto-Fire (E)">Auto-Fire [E]</button>
         <button type="button" id="hudAutoSpinBtn" class="hud-chip" title="Toggle Auto-Spin (C)">Spin [C]</button>
+        <button type="button" id="hudAnchorBtn" class="hud-chip" hidden title="Toggle Smol transparent blue anchor ring (V)">Anchor [V]</button>
         <button type="button" id="hudTreeBtn" class="hud-chip" title="View Full Class Tree (Y)">Tree [Y]</button>
         <button type="button" id="hudThemeBtn" class="hud-chip" title="Toggle Classic / Dark Theme">Theme</button>
         <button type="button" id="hudAdminBtn" class="hud-chip hud-chip--admin" title="Toggle Admin Panel (L)">Admin [L]</button>
@@ -365,8 +368,8 @@
   <div id="liepTooltip" class="liep-tooltip" role="tooltip" hidden></div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v19</div>
+  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v20</div>
 
-  <script type="module" src="js/main.js?v=19"></script>
+  <script type="module" src="js/main.js?v=20"></script>
 </body>
 </html>

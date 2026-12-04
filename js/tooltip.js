@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, COLORS, darkenHex } from './config.js?v=19';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=19';
-import { renderTankPreview } from './renderer.js?v=19';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=20';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=20';
+import { renderTankPreview } from './renderer.js?v=20';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -270,8 +270,10 @@ class LiepTooltip {
     else if (statDef.key === 'bulletPen') liveBonus = `Bullet Pen HP: ${(10 + val * 7.5).toFixed(1)}`;
     else if (statDef.key === 'bulletSpd') liveBonus = `Bullet Base Spd: ${440 + val * 52}`;
     else if (statDef.key === 'vacuumRange') liveBonus = `Part Vacuum: ${108 + val * 22}px · Particle Pull: ${340 + val * 64}px`;
-    else if (statDef.key === 'eatSpeed') liveBonus = `Digest Rate: ${(0.275 + val * 0.14).toFixed(2)} space/s (max 3 eating)`;
-    else if (statDef.key === 'stomachSize') {
+    else if (statDef.key === 'eatSpeed') {
+      const slots = engine.getScavengerEatSlots ? engine.getScavengerEatSlots(player) : 3;
+      liveBonus = `Digest Rate: ${(0.275 + val * 0.14).toFixed(2)} space/s (max ${slots} eating)`;
+    } else if (statDef.key === 'stomachSize') {
       const used = (player.stomach || []).reduce((s, it) => s + it.size, 0);
       liveBonus = `Storage: ${used.toFixed(1)} / ${player.stomachCap || (12 + val * 8)} space (${(player.stomach || []).length} items)`;
     }
@@ -304,6 +306,7 @@ class LiepTooltip {
     const cap = engine.getSpecialCap(player);
     const def = TANKS[player.classId] || TANKS.tank;
     const isOc = engine.admin.overclock;
+    const spCost = getSpecialStatCost(spDef.key);
 
     let liveDetail = '';
     if (spDef.key === 'electricRange') {
@@ -339,15 +342,28 @@ class LiepTooltip {
       liveDetail = `Spread Tightness: -${Math.round((1 - Math.pow(0.76, val)) * 100)}% spread`;
     } else if (spDef.key === 'shellMass') {
       liveDetail = `Heavy Shell: +${(val * 8.5).toFixed(1)}% size · +${val * 11}% dmg · +${val * 18}% knockback`;
+    } else if (spDef.key === 'eatCount') {
+      const slots = engine.getScavengerEatSlots ? engine.getScavengerEatSlots(player) : (3 + val);
+      liveDetail = `Active Eating Slots: ${slots} items digesting simultaneously (+1/pip · max +${cap})`;
+    } else if (spDef.key === 'moreMinions') {
+      const baseCount = def.smolBaseCount || 3;
+      const aliveCount = (player.smolUnits || []).filter((u) => u.alive).length;
+      liveDetail = `Mini-Tank Squad: ${aliveCount} / ${baseCount + val} units (each at 1/3 HP, Dmg, Pen & KB)`;
     } else if (spDef.key === 'splitterCount') {
       const tankDef = TANKS[player?.classId] || null;
       const baseSplit = tankDef?.barrels?.find((br) => br.splitBase)?.splitBase || 2;
       const totalSplit = baseSplit + val;
-      const unit = tankDef?.barrels?.some((br) => br.proj === 'gateShell') ? 'linked nodes' : 'diagonal darts';
+      const unit = tankDef?.barrels?.some((br) => br.proj === 'gateShell' || br.proj === 'stasisGateShell')
+        ? 'linked gate nodes'
+        : tankDef?.barrels?.some((br) => br.proj === 'tripwireShell')
+        ? 'snapping tripwire stakes'
+        : tankDef?.barrels?.some((br) => br.proj === 'caltropShell' || br.proj === 'springMine' || br.proj === 'decoyMine')
+        ? 'snare caltrops / darts'
+        : 'diagonal darts';
       liveDetail = `Split Output: ${totalSplit} ${unit} per shot (+1/pip · max ${cap})`;
     }
 
-    const costTxt = isOc ? 'FREE (Overclock)' : `${SPECIAL_STAT_COST} skill pts / pip`;
+    const costTxt = isOc ? 'FREE (Overclock)' : `${spCost} skill pts / pip`;
     el.style.setProperty('--tt-accent', spDef.color);
     this.contentEl.innerHTML = `
       <div class="tt-head">
@@ -398,6 +414,7 @@ class LiepTooltip {
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
 
     const traits = [];
+    if (def.smol) traits.push({ label: `${def.smolBaseCount || 3}× Mini-Tanks (1/3 Stats · [V] Anchor)`, cls: 'is-cyan' });
     if (def.scavenger) traits.push({ label: 'Vacuum & Rear Typed Shots', cls: 'is-cyan' });
     if (def.smasher || def.cap12) traits.push({ label: '12/12 Stat Cap', cls: 'is-gold' });
     if (def.meleeDash) traits.push({ label: 'Click: Melee Dash', cls: 'is-orange' });
@@ -425,7 +442,7 @@ class LiepTooltip {
 
     let swapWarn = '';
     if (currentPlayer && currentPlayer.specialKey && currentPlayer.specialLevel > 0 && def.specialStat !== currentPlayer.specialKey) {
-      const refund = currentPlayer.specialLevel * SPECIAL_STAT_COST;
+      const refund = currentPlayer.specialLevel * getSpecialStatCost(currentPlayer.specialKey);
       swapWarn = `<div class="tt-swap-note">Swaps Special Stat → refunds +${refund} skill pts</div>`;
     }
 

@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=19';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=20';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -209,7 +209,14 @@ const PATH_ARCHETYPES = [
     mindsets: ['farmer', 'greedy'],
     preferLv20: true,
     build: ['vacuumRange', 'eatSpeed', 'stomachSize', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['scavenger']],
+    steps: [['scavenger'], ['gulper', 'recycler', 'siphon'], ['pelican', 'devourer', 'scrap_cannon', 'salvo_hopper', 'vortex_maw', 'swarm_feeder'], ['gorger', 'furnace', 'singularity_maw'], ['world_eater', 'abyssal_siphon', 'ouroboros']],
+  },
+  {
+    name: 'Smol Swarm',
+    mindsets: ['aggressive', 'farmer', 'greedy'],
+    preferLv20: true,
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
+    steps: [['smol']],
   },
   {
     name: 'Melee Colossus',
@@ -258,10 +265,10 @@ const PATH_ARCHETYPES = [
     steps: [['sniper'], ['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['rail_emperor', 'star_piercer']],
   },
   {
-    name: 'Stratagier Splitter',
+    name: 'Stratagier Trapmaster',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['stratagier'], ['grand_stratagier', 'electric_gate']],
+    steps: [['stratagier'], ['grand_stratagier', 'electric_gate', 'snare_layer'], ['ricochet', 'caltrop', 'volt_cage', 'tether_snare', 'tripwire', 'decoy_mine'], ['prism_maze', 'faraday_grid', 'ambush_architect'], ['labyrinthine', 'gridlock', 'grandmaster']],
   },
   {
     name: 'Sniper Javelin Boomerang & Mortar',
@@ -1078,8 +1085,11 @@ export function updateBotAI(tank, engine, dt) {
       if (p.ownerId === tank.id) return;
       if (tank.team && p.team && tank.team === p.team) return;
 
-      // Active Electric Gate lightning fence avoidance (steer cleanly away from the crackling beam!)
-      if (p.kind === 'gateNode' && p._partner && (p.gateState === 'zap' || p.gateState === 'flash')) {
+      // Active Electric Gate / Tripwire beam avoidance (steer cleanly away from the crackling/amber line!)
+      if (
+        (p.kind === 'gateNode' && p._partner && (p.gateState === 'zap' || p.gateState === 'flash')) ||
+        (p.kind === 'tripwireNode' && p._partner && p.gateState === 'armed')
+      ) {
         const b = p._partner;
         const segX = b.x - p.x;
         const segY = b.y - p.y;
@@ -1104,10 +1114,18 @@ export function updateBotAI(tank, engine, dt) {
       const d2 = dx * dx + dy * dy;
       if (d2 > dodgeR2 || d2 < 1) return;
 
-      // Static/slow hazards (traps, vortex orbs, gate nodes): strong direct radial avoidance!
-      if (p.kind === 'trap' || p.kind === 'vortexOrb' || p.kind === 'gateNode') {
+      // Static/slow hazards (traps, caltrops, armed spring mines, vortex orbs, gate/tripwire nodes)
+      // Note: bots intentionally do NOT dodge decoyMine because it's disguised as a bait polygon!
+      if (
+        p.kind === 'trap' ||
+        p.kind === 'caltropTrap' ||
+        p.kind === 'springMine' ||
+        p.kind === 'vortexOrb' ||
+        p.kind === 'gateNode' ||
+        p.kind === 'tripwireNode'
+      ) {
         const d = Math.sqrt(d2);
-        const safe = tank.radius + p.radius + (p.kind === 'vortexOrb' ? 145 : 75);
+        const safe = tank.radius + p.radius + (p.kind === 'vortexOrb' ? 145 : p.kind === 'springMine' ? 105 : 75);
         if (d < safe) {
           const urg = ((safe - d) / safe) * (p.kind === 'vortexOrb' ? 2.6 : 2.1);
           moveX += (dx / d) * urg;

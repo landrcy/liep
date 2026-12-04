@@ -93,9 +93,9 @@ export const STAT_DEFS = [
 ];
 
 export const SCAVENGER_STAT_DEFS = [
-  { key: 'vacuumRange', label: 'Vacuum Range', color: '#38bdf8', perPip: '+22px parts · +64px shards', desc: 'Extends compact front vacuum reach for shapes and wide long-range pull for shards & dropped cannons.' },
-  { key: 'eatSpeed',    label: 'Eat Speed',    color: '#4ade80', perPip: '+0.14 digest/s (max 3)',    desc: 'Speeds up digestion of up to 3 active parts at once (extra parts wait in storage) — finished parts fire typed rear bullets!' },
-  { key: 'stomachSize', label: 'Stomach Size', color: '#facc15', perPip: '+8 storage space',          desc: 'Expands stomach storage capacity so you can hold more queued shapes and swallow larger arena parts.' },
+  { key: 'vacuumRange', label: 'Vacuum Range', color: '#38bdf8', perPip: '+22px parts · +64px shards', desc: 'Extends compact front vacuum reach for shapes & enemy bullets, plus wide pull for shards & dropped cannons.' },
+  { key: 'eatSpeed',    label: 'Eat Speed',    color: '#4ade80', perPip: '+0.14 digest/s per slot',    desc: 'Speeds up digestion of active stomach items — upgrades with Eat Count [0] for more concurrent slots!' },
+  { key: 'stomachSize', label: 'Stomach Size', color: '#facc15', perPip: '+8 storage space',           desc: 'Expands stomach storage capacity so you can hold more queued parts and swallow high-pen enemy bullets.' },
 ];
 
 export const ALL_STAT_DEFS = [...STAT_DEFS, ...SCAVENGER_STAT_DEFS];
@@ -118,9 +118,12 @@ export function getVisibleStatDefs(tankDef) {
   return STAT_DEFS;
 }
 
-// Path-specific Special Stat upgrades (max 5 pips, costs 2 skill points per pip; auto-swaps & refunds on path change!)
+// Path-specific Special Stat upgrades (default max 5 pips, default 2 skill pts/pip; auto-swaps & refunds on path change!)
 export const SPECIAL_STAT_MAX = 5;
 export const SPECIAL_STAT_COST = 2;
+export function getSpecialStatCost(key) {
+  return SPECIAL_STAT_DEFS[key]?.cost ?? SPECIAL_STAT_COST;
+}
 export const SPECIAL_STAT_DEFS = {
   electricRange: {
     key: 'electricRange', label: 'Electric Range', color: '#67e8f9',
@@ -200,8 +203,22 @@ export const SPECIAL_STAT_DEFS = {
   splitterCount: {
     key: 'splitterCount', label: 'Splitter Count', color: '#38f2c2',
     maxLevel: 3,
-    desc: 'Adds +1 extra split projectile per pip (max 3) when Stratagier or Electric Gate shells split.',
+    desc: 'Adds +1 extra split dart, trap, gate pylon, or tripwire stake per pip (max 3) across the Stratagier tactical tree.',
     debuff: '−5% reload speed per pip',
+  },
+  eatCount: {
+    key: 'eatCount', label: 'Eat Count', color: '#4ade80',
+    maxLevel: 5,
+    cost: 2,
+    desc: 'Increases how many stomach items Scavenger can actively digest at the same time (+1 concurrent slot per pip, up to 5 pips!).',
+    debuff: null,
+  },
+  moreMinions: {
+    key: 'moreMinions', label: 'More Minions', color: '#38bdf8',
+    maxLevel: 5,
+    cost: 4,
+    desc: 'Adds +1 autonomous mini-tank to your Smol squad (costs 4 skill pts/pip, up to +5 → 8 mini-tanks!). Every mini-tank keeps 1/3 HP, dmg, pen & knockback.',
+    debuff: null,
   },
 };
 

@@ -1,13 +1,13 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=19';
-import { TANKS } from './tanks.js?v=19';
-import { GameEngine } from './engine.js?v=19';
-import { ArenaRenderer } from './renderer.js?v=19';
-import { GameUI } from './ui.js?v=19';
-import { AdminPanel } from './admin.js?v=19';
-import { sfx } from './audio.js?v=19';
-import { OnlineSession } from './net.js?v=19';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=20';
+import { TANKS } from './tanks.js?v=20';
+import { GameEngine } from './engine.js?v=20';
+import { ArenaRenderer } from './renderer.js?v=20';
+import { GameUI } from './ui.js?v=20';
+import { AdminPanel } from './admin.js?v=20';
+import { sfx } from './audio.js?v=20';
+import { OnlineSession } from './net.js?v=20';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -117,7 +117,25 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // 1–9 — Upgrade Regular Stat | 0 — Upgrade Path Special Stat (2 pts/pip) | Hold M + key to auto-max!
+  // V — Toggle Smol's transparent blue anchor circle visibility
+  if (e.code === 'KeyV' && !e.repeat) {
+    const def = TANKS[p.classId];
+    if (def?.smol) {
+      let nextVis;
+      if (net.isGuest()) {
+        p.smolAnchorVisible = p.smolAnchorVisible === false;
+        nextVis = p.smolAnchorVisible;
+        net.sendAction('toggleAnchor');
+      } else {
+        nextVis = engine.toggleSmolAnchor(p);
+      }
+      ui.syncQuickChips();
+      ui.pushToast(`Smol Anchor Circle: ${nextVis ? 'VISIBLE' : 'HIDDEN'}`);
+      return;
+    }
+  }
+
+  // 1–9 — Upgrade Regular Stat | 0 — Upgrade Path Special Stat (2pt / 4pt) | Hold M + key to auto-max!
   if (e.code.startsWith('Digit') && !e.repeat) {
     const digit = Number(e.code.slice(5));
     if (digit === 0) {

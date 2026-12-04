@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=19';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=19';
-import { renderTankPreview } from './renderer.js?v=19';
-import { tooltip } from './tooltip.js?v=19';
+import { SPECIAL_STAT_DEFS } from './config.js?v=20';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=20';
+import { renderTankPreview } from './renderer.js?v=20';
+import { tooltip } from './tooltip.js?v=20';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -17,6 +17,7 @@ export const BRANCH_TABS = [
   { id: 'artificer',   label: 'Artificer',   color: '#7b9dff' },
   { id: 'stratagier',  label: 'Stratagier',  color: '#38f2c2' },
   { id: 'scavenger',   label: 'Scavenger',   color: '#34d399' },
+  { id: 'smol',        label: 'Smol',        color: '#38bdf8' },
   { id: 'brawler',     label: 'Melee',       color: '#ffab6b' },
   { id: 'special',     label: 'Bosses & OP', color: '#f59e0b' },
 ];
@@ -29,6 +30,7 @@ const BRANCH_COLORS = {
   artificer: '#7b9dff',
   stratagier: '#38f2c2',
   scavenger: '#34d399',
+  smol: '#38bdf8',
   brawler: '#ffab6b',
   tank: '#00b2e1',
 };
@@ -39,8 +41,9 @@ const BRANCH_LABELS = {
   machine_gun: 'MACHINE GUN & DESTROYER',
   flank_guard: 'FLANK & TRI-ANGLE',
   artificer: 'ARTIFICER (LIEP)',
-  stratagier: 'STRATAGIER (LIEP)',
+  stratagier: 'STRATAGIER & TRAPS (LIEP)',
   scavenger: 'SCAVENGER (LV 20 SKIP)',
+  smol: 'SMOL SQUAD (LV 20 SKIP)',
   brawler: 'MELEE & SMASHER (LV 20)',
 };
 

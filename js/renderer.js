@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=19';
-import { TANKS } from './tanks.js?v=19';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=20';
+import { TANKS } from './tanks.js?v=20';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -588,6 +588,38 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.rect(len * 0.24, -hw * 0.42, len * 0.42, wid * 0.42);
     ctx.fill();
     ctx.stroke();
+  } else if (barrel.shape === 'snare') {
+    // Wide armored mine/decoy bay chute with amber hazard cap
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.88);
+    ctx.lineTo(len * 0.72, -hw * 1.18);
+    ctx.lineTo(len, -hw * 0.92);
+    ctx.lineTo(len, hw * 0.92);
+    ctx.lineTo(len * 0.72, hw * 1.18);
+    ctx.lineTo(0, hw * 0.88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = barrel.accent || '#f59e0b';
+    ctx.beginPath();
+    ctx.rect(len * 0.62, -hw * 0.56, len * 0.24, wid * 0.56);
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'tripwire') {
+    // Slender stake-launcher rail with glowing amber tip fork
+    ctx.beginPath();
+    ctx.rect(0, -hw * 0.72, len * 0.84, wid * 0.72);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = barrel.accent || '#fb923c';
+    ctx.beginPath();
+    ctx.moveTo(len * 0.82, -hw * 1.12);
+    ctx.lineTo(len * 1.04, -hw * 0.44);
+    ctx.lineTo(len * 1.04, hw * 0.44);
+    ctx.lineTo(len * 0.82, hw * 1.12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   } else if (barrel.shape === 'exhaust') {
     // Classic Diep-clean wider rear output barrel (fires digested bullets & ejects eaten parts!)
     ctx.beginPath();
@@ -1009,13 +1041,56 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
+  const col = colorOverride || def.bodyColor || COLORS.player;
+  if (def.smol) {
+    // Iconic Smol squad preview: translucent blue anchor circle + 3 cute orbiting mini-tanks!
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const anchorR = Math.min(w, h) * 0.28;
+    const unitR = Math.max(5.5, Math.min(w, h) * 0.13);
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 178, 225, 0.22)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+    ctx.lineWidth = Math.max(1.5, w * 0.025);
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, anchorR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const strokeCol = darkenHex(col, 0.30);
+    for (let i = 0; i < 3; i++) {
+      const a = angle + (i / 3) * Math.PI * 2;
+      const ux = cx + Math.cos(a) * (anchorR * 1.12);
+      const uy = cy + Math.sin(a) * (anchorR * 1.12);
+      ctx.save();
+      ctx.translate(ux, uy);
+      ctx.rotate(angle);
+      ctx.fillStyle = '#999999';
+      ctx.strokeStyle = '#555555';
+      ctx.lineWidth = Math.max(1.2, w * 0.02);
+      ctx.beginPath();
+      ctx.rect(0, -unitR * 0.38, unitR * 1.55, unitR * 0.76);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.strokeStyle = strokeCol;
+      ctx.beginPath();
+      ctx.arc(0, 0, unitR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+    return;
+  }
+
   // Fit radius nicely even for long Railguns, Orbiting Shields, Auto 12 Orbiting Hitbox Pods, or giant Bosses
   let maxReach = def.orbitTurretPods ? 2.85 : def.orbitShields ? 2.45 : 1.45;
   for (const br of def.barrels) {
     maxReach = Math.max(maxReach, br.length + Math.abs(br.offsetX || 0) + 0.15);
   }
   const r = Math.min(w, h) * 0.41 / Math.max(1.35, maxReach * 0.56);
-  const col = colorOverride || def.bodyColor || COLORS.player;
 
   if (def.orbitShields) {
     ctx.save();
@@ -1529,9 +1604,9 @@ export class ArenaRenderer {
       }
     }
 
-    // 6.5 Electric Gate Links (Fly tether -> Stop/Flash charge -> 2.0s Crackling Electric Gate Zap Beam!)
+    // 6.5 Electric Gate, Stasis Gate & Tripwire Links
     for (const a of engine.projectiles) {
-      if (a.kind !== 'gateNode' || a.life <= 0 || a.hp <= 0) continue;
+      if ((a.kind !== 'gateNode' && a.kind !== 'tripwireNode') || a.life <= 0 || a.hp <= 0) continue;
       const b = a._partner;
       if (!b || b.life <= 0 || b.hp <= 0) continue;
       if (b._partner === a && a.id > b.id) continue;
@@ -1548,8 +1623,36 @@ export class ArenaRenderer {
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
+      if (a.kind === 'tripwireNode') {
+        // Amber laser tripwire line (subtle dashed beam when armed, ready to SNAP!)
+        const isArmed = a.gateState === 'armed' && b.gateState === 'armed';
+        const pulse = 0.65 + 0.35 * Math.sin(nowSec * 8 + a.id);
+        ctx.globalAlpha = alphaLink * (isArmed ? 0.82 * pulse : 0.35);
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = isArmed ? 3.2 : 1.8;
+        ctx.setLineDash(isArmed ? [10, 6] : [5, 8]);
+        ctx.lineDashOffset = -nowSec * 32;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        if (isArmed) {
+          ctx.strokeStyle = '#fef3c7';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.restore();
+        continue;
+      }
+
+      const isStasis = !!(a.isStasis || b.isStasis);
+      const glowCol = isStasis ? '#c084fc' : '#38bdf8';
+      const darkCol = isStasis ? '#7e22ce' : '#0284c7';
+      const deepCol = isStasis ? '#581c87' : '#0369a1';
+      const liteCol = isStasis ? '#f3e8ff' : '#bae6fd';
+
       if (a.gateState === 'zap' && b.gateState === 'zap') {
-        // Active 2-second lethal crackling Electric Fence!
         const segs = Math.max(5, Math.min(12, Math.round(dist / 32)));
         const pts1 = [[a.x, a.y]];
         const pts2 = [[a.x, a.y]];
@@ -1566,19 +1669,17 @@ export class ArenaRenderer {
         pts1.push([b.x, b.y]);
         pts2.push([b.x, b.y]);
 
-        // Outer electric fence field glow
         ctx.globalAlpha = alphaLink * 0.28;
-        ctx.strokeStyle = '#38bdf8';
+        ctx.strokeStyle = glowCol;
         ctx.lineWidth = 22;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
 
-        // Twin electrified fence wires running parallel along the gate span
         const railOff = 7.5;
         ctx.globalAlpha = alphaLink * 0.72;
-        ctx.strokeStyle = '#0284c7';
+        ctx.strokeStyle = darkCol;
         ctx.lineWidth = 4.2;
         ctx.beginPath();
         ctx.moveTo(a.x + nx * railOff, a.y + ny * railOff);
@@ -1586,42 +1687,39 @@ export class ArenaRenderer {
         ctx.moveTo(a.x - nx * railOff, a.y - ny * railOff);
         ctx.lineTo(b.x - nx * railOff, b.y - ny * railOff);
         ctx.stroke();
-        ctx.strokeStyle = '#bae6fd';
+        ctx.strokeStyle = liteCol;
         ctx.lineWidth = 1.6;
         ctx.stroke();
 
-        // Main jagged electric fence bolt: crisp dark-cyan Diep outline -> bright electric cyan -> white-hot core
         ctx.globalAlpha = alphaLink * 0.96;
         ctx.beginPath();
         for (let i = 0; i < pts1.length; i++) {
           if (i === 0) ctx.moveTo(pts1[i][0], pts1[i][1]);
           else ctx.lineTo(pts1[i][0], pts1[i][1]);
         }
-        ctx.strokeStyle = '#0369a1';
+        ctx.strokeStyle = deepCol;
         ctx.lineWidth = 10.0;
         ctx.stroke();
-        ctx.strokeStyle = '#38bdf8';
+        ctx.strokeStyle = glowCol;
         ctx.lineWidth = 5.6;
         ctx.stroke();
-        ctx.strokeStyle = '#f0f9ff';
+        ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2.2;
         ctx.stroke();
 
-        // Secondary crackle arc strand
         ctx.globalAlpha = alphaLink * 0.72;
         ctx.beginPath();
         for (let i = 0; i < pts2.length; i++) {
           if (i === 0) ctx.moveTo(pts2[i][0], pts2[i][1]);
           else ctx.lineTo(pts2[i][0], pts2[i][1]);
         }
-        ctx.strokeStyle = '#bae6fd';
+        ctx.strokeStyle = liteCol;
         ctx.lineWidth = 2.0;
         ctx.stroke();
       } else if (a.gateState === 'flash' || b.gateState === 'flash') {
-        // Stopped & flashing warning tether right before zapping!
         const blink = 0.5 + 0.5 * Math.sin(nowSec * 42 + a.id);
         ctx.globalAlpha = alphaLink * (0.45 + blink * 0.5);
-        ctx.strokeStyle = '#0284c7';
+        ctx.strokeStyle = darkCol;
         ctx.lineWidth = 6.5;
         ctx.setLineDash([12, 8]);
         ctx.lineDashOffset = -nowSec * 90;
@@ -1629,14 +1727,13 @@ export class ArenaRenderer {
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
-        ctx.strokeStyle = blink > 0.5 ? '#ffffff' : '#7dd3fc';
+        ctx.strokeStyle = blink > 0.5 ? '#ffffff' : glowCol;
         ctx.lineWidth = 3.0;
         ctx.stroke();
         ctx.setLineDash([]);
       } else {
-        // Flying linked preview tether
         ctx.globalAlpha = alphaLink * 0.42;
-        ctx.strokeStyle = '#38bdf8';
+        ctx.strokeStyle = glowCol;
         ctx.lineWidth = 2.4;
         ctx.setLineDash([7, 7]);
         ctx.lineDashOffset = -nowSec * 45;
@@ -2060,6 +2157,122 @@ export class ArenaRenderer {
         ctx.arc(p.radius * 0.14, 0, p.radius * 0.30, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      } else if (p.kind === 'caltropTrap') {
+        // Spiky slowing caltrop star trap
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        drawStarPoly(ctx, 0, 0, p.radius * 1.28, p.radius * 0.56, 4, 0);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = p.accent || '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'tripwireNode') {
+        // Amber tripwire stake pylon
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        drawRegularPoly(ctx, 0, 0, p.radius * 1.10, 4, Math.PI * 0.25);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = p.gateState === 'armed' ? '#fb923c' : '#fef3c7';
+        ctx.strokeStyle = '#9a3412';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.44, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'springMine') {
+        // Armed proximity Spring Mine with subtle radar pulse ring
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (p.mineArmed) {
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 7 + p.id);
+          ctx.save();
+          ctx.globalAlpha = (p.alpha ?? 1) * (0.14 + pulse * 0.14);
+          ctx.strokeStyle = p.accent || '#f59e0b';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, 112, nowSec * 0.6, nowSec * 0.6 + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+        ctx.rotate(p.angle);
+        ctx.fillStyle = darkenHex(pCol, 0.12);
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.5;
+        drawRegularPoly(ctx, 0, 0, p.radius * 1.15, 6, 0);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = p.mineArmed && Math.sin(nowSec * 14 + p.id) > 0 ? '#fef3c7' : (p.accent || '#f59e0b');
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.44, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'decoyMine') {
+        // Bait Mine disguised as a tempting golden Square or blue Pentagon!
+        const isPent = p.decoyShape === 'pentagon';
+        const dCol = isPent ? COLORS.pentagon : COLORS.square;
+        const dStroke = darkenHex(dCol, 0.28);
+        const dR = isPent ? 24 : 16;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        // Subtle dashed owner-only trap indicator so YOU know which shapes are your traps!
+        if (engine.player && p.ownerId === engine.player.id) {
+          ctx.save();
+          ctx.globalAlpha = 0.48;
+          ctx.strokeStyle = '#38f2c2';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, dR + 7, nowSec, nowSec + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+        ctx.fillStyle = dCol;
+        ctx.strokeStyle = dStroke;
+        ctx.lineWidth = 2.8;
+        drawRegularPoly(ctx, 0, 0, dR, isPent ? 5 : 4, p.angle);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'caltropShell' || p.kind === 'ricochetShell' || p.kind === 'tripwireShell' || p.kind === 'stasisGateShell') {
+        // Primed tactical splitter shell with accent core ring!
+        const timeLeft = Math.max(0, (p.splitDelay || 1.9) - (p.age || 0));
+        const pulse = timeLeft < 0.42 && Math.sin(nowSec * 36) > 0;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pulse ? lightenHex(pCol, 0.26) : pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.6;
+        if (p.kind === 'caltropShell') {
+          drawStarPoly(ctx, 0, 0, p.radius * 1.18, p.radius * 0.72, 4, 0);
+        } else if (p.kind === 'stasisGateShell') {
+          drawRegularPoly(ctx, 0, 0, p.radius * 1.08, 6, 0);
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = p.accent || '#38f2c2';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       } else {
         // Classic crisp Diep bullet
         ctx.fillStyle = pCol;
@@ -2210,114 +2423,218 @@ export class ArenaRenderer {
         ctx.restore();
       }
 
-      if (visAlpha >= 0.03) {
-        drawTankVector(ctx, {
-          def,
-          x: tank.x,
-          y: tank.y,
-          radius: tank.radius,
-          angle: tank.angle,
-          spinAngle: tank.spinAngle,
-          color: bodyColor,
-          barrelColor: tank.barrelColor || theme.barrel,
-          strokeColor: theme.stroke,
-          recoilArr: tank.barrelRecoil,
-          turretAngles: tank.turretAngles,
-          alpha: visAlpha,
-          hitFlash: tank.hitFlash,
-          lineWidth: tank.radius > 42 ? 4 : 3,
-        });
-      }
+      const isSmolSquad = !!(def.smol && Array.isArray(tank.smolUnits) && tank.smolUnits.length > 0);
+      if (isSmolSquad) {
+        const units = tank.smolUnits;
+        const anchorR = Math.max(46, tank.radius * 2.15);
+        // Toggleable transparent blue anchor circle (moved by WASD, NO hitbox — toggle visibility with [V]!)
+        if (tank.smolAnchorVisible !== false) {
+          ctx.save();
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.0 + tank.id);
+          ctx.globalAlpha = visAlpha * (isMe ? 1 : 0.42);
+          ctx.fillStyle = isMe
+            ? `rgba(56, 189, 248, ${(0.11 + pulse * 0.05).toFixed(3)})`
+            : 'rgba(56, 189, 248, 0.06)';
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, anchorR, 0, Math.PI * 2);
+          ctx.fill();
 
-      // Mimic Fake Collectible XP Cannon ("Food Mode"): appears right above cloaked Mimic while standing still, vanishes when moving!
-      if (def.mimicCannon && (tank.mimicAlpha || 0) > 0.03) {
-        const mAlpha = tank.mimicAlpha;
-        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.8 + tank.id);
-        const sweep = Math.sin(nowSec * 2.1 + tank.id * 1.7);
-        const len = Math.max(32, tank.radius * 1.42);
-        const wid = Math.max(16, tank.radius * 0.66);
-        const hl = len * 0.5;
-        const hw = wid * 0.5;
-        const rawMetal = theme.barrel;
-        const baseMetal = lightenHex(rawMetal, 0.08 + pulse * 0.12);
-        const darkMetal = darkenHex(rawMetal, 0.22);
-        const haloCol = lightenHex(rawMetal, 0.62);
+          ctx.strokeStyle = isMe
+            ? `rgba(56, 189, 248, ${(0.56 + pulse * 0.22).toFixed(3)})`
+            : 'rgba(56, 189, 248, 0.34)';
+          ctx.lineWidth = isMe ? 2.4 : 1.8;
+          ctx.setLineDash([9, 6]);
+          ctx.lineDashOffset = -nowSec * 14;
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, anchorR, 0, Math.PI * 2);
+          ctx.stroke();
 
-        ctx.save();
-        ctx.translate(tank.x, tank.y - tank.radius * 0.22);
-        ctx.rotate(tank.mimicSpin || 0);
-        ctx.lineJoin = 'round';
+          if (isMe) {
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(125, 211, 252, 0.78)';
+            ctx.beginPath();
+            ctx.arc(tank.x, tank.y, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
 
-        // Exact match to real broken-off XP cannon pickups (neutral silver shimmer, ZERO red!)
-        ctx.globalAlpha = mAlpha * (0.28 + pulse * 0.24);
-        ctx.strokeStyle = haloCol;
-        ctx.lineWidth = 4.6 + pulse * 2.4;
-        ctx.beginPath();
-        ctx.rect(-hl, -hw, len, wid);
-        ctx.stroke();
+        // Draw each alive mini-tank with its own independent body, barrel, recoil, and hit-flash!
+        if (visAlpha >= 0.03) {
+          const miniDef = {
+            body: 'circle',
+            barrels: [{ length: 1.82, width: 0.78, angle: 0, offsetX: 0, offsetY: 0, shape: 'normal' }],
+          };
+          for (let ui = 0; ui < units.length; ui++) {
+            const u = units[ui];
+            if (!u.alive) continue;
+            const ur = u.radius || Math.max(10, tank.radius * 0.54);
+            drawTankVector(ctx, {
+              def: miniDef,
+              x: u.x,
+              y: u.y,
+              radius: ur,
+              angle: u.angle || 0,
+              spinAngle: tank.spinAngle,
+              color: bodyColor,
+              barrelColor: tank.barrelColor || theme.barrel,
+              strokeColor: theme.stroke,
+              recoilArr: [u.recoil || 0],
+              turretAngles: null,
+              alpha: visAlpha,
+              hitFlash: u.hitFlash || 0,
+              lineWidth: 2.6,
+            });
+            if (tank.invuln > 0) {
+              ctx.save();
+              const pulse = 0.45 + 0.35 * Math.sin(nowSec * 14);
+              ctx.strokeStyle = `rgba(255, 255, 255, ${pulse.toFixed(2)})`;
+              ctx.lineWidth = 2.2;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.arc(u.x, u.y, ur + 5, nowSec * 2.0, nowSec * 2.0 + Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+            if ((tank.slowTimer || 0) > 0) {
+              ctx.save();
+              ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
+              ctx.lineWidth = 2.4;
+              ctx.setLineDash([4, 4]);
+              ctx.beginPath();
+              ctx.arc(u.x, u.y, ur + 4.5, -nowSec * 3.0, -nowSec * 3.0 + Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+            // Mini individual HP sliver if this specific minion is hurt
+            if (u.hp < u.maxHp * 0.995) {
+              this.drawHealthBar(ctx, u.x, u.y + ur + 6, Math.max(22, ur * 1.9), u.hp / Math.max(0.01, u.maxHp));
+            }
+          }
+        }
+      } else {
+        if (visAlpha >= 0.03) {
+          drawTankVector(ctx, {
+            def,
+            x: tank.x,
+            y: tank.y,
+            radius: tank.radius,
+            angle: tank.angle,
+            spinAngle: tank.spinAngle,
+            color: bodyColor,
+            barrelColor: tank.barrelColor || theme.barrel,
+            strokeColor: theme.stroke,
+            recoilArr: tank.barrelRecoil,
+            turretAngles: tank.turretAngles,
+            alpha: visAlpha,
+            hitFlash: tank.hitFlash,
+            lineWidth: tank.radius > 42 ? 4 : 3,
+          });
+        }
 
-        ctx.globalAlpha = mAlpha;
-        ctx.fillStyle = baseMetal;
-        ctx.beginPath();
-        ctx.rect(-hl, -hw, len, wid);
-        ctx.fill();
+        // Mimic Fake Collectible XP Cannon ("Food Mode"): appears right above cloaked Mimic while standing still, vanishes when moving!
+        if (def.mimicCannon && (tank.mimicAlpha || 0) > 0.03) {
+          const mAlpha = tank.mimicAlpha;
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.8 + tank.id);
+          const sweep = Math.sin(nowSec * 2.1 + tank.id * 1.7);
+          const len = Math.max(32, tank.radius * 1.42);
+          const wid = Math.max(16, tank.radius * 0.66);
+          const hl = len * 0.5;
+          const hw = wid * 0.5;
+          const rawMetal = theme.barrel;
+          const baseMetal = lightenHex(rawMetal, 0.08 + pulse * 0.12);
+          const darkMetal = darkenHex(rawMetal, 0.22);
+          const haloCol = lightenHex(rawMetal, 0.62);
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(-hl, -hw, len, wid);
-        ctx.clip();
-        ctx.fillStyle = darkMetal;
-        ctx.globalAlpha = mAlpha * 0.52;
-        ctx.fillRect(-hl, -hw * 1.15, Math.max(5, len * 0.20), wid * 2.3);
-        ctx.rotate(-0.45);
-        const bandX = sweep * len * 0.62;
-        const bandW = Math.max(6, wid * 0.58);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-        ctx.globalAlpha = mAlpha * (0.50 + pulse * 0.42);
-        ctx.fillRect(bandX - bandW * 0.5, -len, bandW, len * 2);
-        ctx.restore();
+          ctx.save();
+          ctx.translate(tank.x, tank.y - tank.radius * 0.22);
+          ctx.rotate(tank.mimicSpin || 0);
+          ctx.lineJoin = 'round';
 
-        ctx.globalAlpha = mAlpha;
-        ctx.strokeStyle = theme.stroke;
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.rect(-hl, -hw, len, wid);
-        ctx.stroke();
+          // Exact match to real broken-off XP cannon pickups (neutral silver shimmer, ZERO red!)
+          ctx.globalAlpha = mAlpha * (0.28 + pulse * 0.24);
+          ctx.strokeStyle = haloCol;
+          ctx.lineWidth = 4.6 + pulse * 2.4;
+          ctx.beginPath();
+          ctx.rect(-hl, -hw, len, wid);
+          ctx.stroke();
 
-        ctx.globalAlpha = mAlpha * 0.62;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-hl, -hw * 0.42);
-        ctx.lineTo(-hl + Math.min(8, len * 0.18), 0);
-        ctx.lineTo(-hl, hw * 0.42);
-        ctx.stroke();
-        ctx.restore();
-      }
+          ctx.globalAlpha = mAlpha;
+          ctx.fillStyle = baseMetal;
+          ctx.beginPath();
+          ctx.rect(-hl, -hw, len, wid);
+          ctx.fill();
 
-      // Crisp pulsing spawn invulnerability halo (keeps tank body solid!)
-      if (tank.invuln > 0) {
-        ctx.save();
-        const pulse = 0.45 + 0.35 * Math.sin(nowSec * 14);
-        ctx.strokeStyle = `rgba(255, 255, 255, ${pulse.toFixed(2)})`;
-        ctx.lineWidth = 3;
-        ctx.setLineDash([7, 5]);
-        ctx.beginPath();
-        ctx.arc(tank.x, tank.y, tank.radius + 7, nowSec * 1.8, nowSec * 1.8 + Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(-hl, -hw, len, wid);
+          ctx.clip();
+          ctx.fillStyle = darkMetal;
+          ctx.globalAlpha = mAlpha * 0.52;
+          ctx.fillRect(-hl, -hw * 1.15, Math.max(5, len * 0.20), wid * 2.3);
+          ctx.rotate(-0.45);
+          const bandX = sweep * len * 0.62;
+          const bandW = Math.max(6, wid * 0.58);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+          ctx.globalAlpha = mAlpha * (0.50 + pulse * 0.42);
+          ctx.fillRect(bandX - bandW * 0.5, -len, bandW, len * 2);
+          ctx.restore();
+
+          ctx.globalAlpha = mAlpha;
+          ctx.strokeStyle = theme.stroke;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.rect(-hl, -hw, len, wid);
+          ctx.stroke();
+
+          ctx.globalAlpha = mAlpha * 0.62;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-hl, -hw * 0.42);
+          ctx.lineTo(-hl + Math.min(8, len * 0.18), 0);
+          ctx.lineTo(-hl, hw * 0.42);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Crisp pulsing spawn invulnerability halo (keeps tank body solid!)
+        if (tank.invuln > 0) {
+          ctx.save();
+          const pulse = 0.45 + 0.35 * Math.sin(nowSec * 14);
+          ctx.strokeStyle = `rgba(255, 255, 255, ${pulse.toFixed(2)})`;
+          ctx.lineWidth = 3;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, tank.radius + 7, nowSec * 1.8, nowSec * 1.8 + Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Purple snare/slow ring when caught in Stratagier traps, tripwires, or stasis gates!
+        if ((tank.slowTimer || 0) > 0 && visAlpha >= 0.08) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
+          ctx.lineWidth = 3.0;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.arc(tank.x, tank.y, tank.radius + 6, -nowSec * 2.8, -nowSec * 2.8 + Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
 
       // Name, Boss Tag, Online Human Badge, Optional Admin Bot AI Tag, Health Bar & Scavenger Colored Stomach Bar
       if (visAlpha > 0.14) {
         ctx.save();
         ctx.globalAlpha = visAlpha;
+        const labelOffsetR = isSmolSquad ? Math.max(46, tank.radius * 2.15) : tank.radius;
         if (!isMe || tank.isBoss) {
           ctx.font = `700 ${tank.isBoss ? 18 : 13}px Ubuntu, sans-serif`;
           ctx.textAlign = 'center';
           ctx.lineWidth = 3.5;
           ctx.strokeStyle = '#333333';
           ctx.fillStyle = tank.isBoss ? '#ffe869' : tank.isRemotePlayer ? '#7dd3fc' : '#ffffff';
-          const ny = tank.y - tank.radius - (tank.isBoss ? 14 : 10);
+          const ny = tank.y - labelOffsetR - (tank.isBoss ? 14 : 10);
           const dispName = tank.isRemotePlayer ? `★ ${tank.name}` : tank.name;
           ctx.strokeText(dispName, tank.x, ny);
           ctx.fillText(dispName, tank.x, ny);
@@ -2332,36 +2649,46 @@ export class ArenaRenderer {
             ctx.fillText(tag, tank.x, ny - 15);
           }
         }
-        const showHp = tank.hp < tank.maxHp || tank.isBoss;
-        if (showHp) {
-          this.drawHealthBar(ctx, tank.x, tank.y + tank.radius + 11, Math.max(38, tank.radius * 1.9), tank.hp / tank.maxHp);
-        }
-        // Clean Multi-Colored Stomach Storage Bar below Scavenger (first 3 items actively digesting, extras queued!)
-        if (def.scavenger && tank.stomach && tank.stomach.length > 0) {
-          const bw = Math.max(46, tank.radius * 2.15);
-          const bh = 6.5;
-          const bx = tank.x - bw * 0.5;
-          const by = tank.y + tank.radius + (showHp ? 21 : 11);
-          const cap = Math.max(1, tank.stomachCap || 12);
 
-          ctx.fillStyle = '#333842';
-          ctx.beginPath();
-          ctx.roundRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 4);
-          ctx.fill();
+        if (isSmolSquad) {
+          const anyDamagedOrDead = tank.smolUnits.some((u) => !u.alive || u.hp < u.maxHp * 0.995);
+          if (isMe || anyDamagedOrDead) {
+            const barW = Math.max(58, Math.min(120, tank.smolUnits.length * 18));
+            this.drawSegmentedHealthBar(ctx, tank.x, tank.y + labelOffsetR + 12, barW, tank.smolUnits);
+          }
+        } else {
+          const showHp = tank.hp < tank.maxHp || tank.isBoss;
+          if (showHp) {
+            this.drawHealthBar(ctx, tank.x, tank.y + tank.radius + 11, Math.max(38, tank.radius * 1.9), tank.hp / tank.maxHp);
+          }
+          // Clean Multi-Colored Stomach Storage Bar below Scavenger (first eatSlots items actively digesting, extras queued!)
+          if (def.scavenger && tank.stomach && tank.stomach.length > 0) {
+            const bw = Math.max(46, tank.radius * 2.15);
+            const bh = 6.5;
+            const bx = tank.x - bw * 0.5;
+            const by = tank.y + tank.radius + (showHp ? 21 : 11);
+            const cap = Math.max(1, tank.stomachCap || 12);
+            const eatSlots = tank.eatSlots || (3 + (def.scavCfg?.extraEatSlots || 0) + (tank.specialKey === 'eatCount' ? (tank.specialLevel || 0) : 0));
 
-          let curX = bx;
-          for (let i = 0; i < tank.stomach.length; i++) {
-            const it = tank.stomach[i];
-            const segW = Math.min(bx + bw - curX, (it.size / cap) * bw);
-            if (segW <= 0.4) continue;
-            // Queued items beyond the active 3 render slightly darker so you can tell which 3 are digesting right now!
-            ctx.fillStyle = i < 3 ? (it.color || '#ffe869') : darkenHex(it.color || '#ffe869', 0.28);
-            ctx.fillRect(curX, by, segW, bh);
-            if (i > 0) {
-              ctx.fillStyle = i === 3 ? '#ffffff' : 'rgba(0,0,0,0.45)';
-              ctx.fillRect(curX, by, i === 3 ? 1.6 : 1.2, bh);
+            ctx.fillStyle = '#333842';
+            ctx.beginPath();
+            ctx.roundRect(bx - 1.5, by - 1.5, bw + 3, bh + 3, 4);
+            ctx.fill();
+
+            let curX = bx;
+            for (let i = 0; i < tank.stomach.length; i++) {
+              const it = tank.stomach[i];
+              const segW = Math.min(bx + bw - curX, (it.size / cap) * bw);
+              if (segW <= 0.4) continue;
+              // Queued items beyond active eatSlots render darker; white bar marks the active-digestion boundary!
+              ctx.fillStyle = i < eatSlots ? (it.color || '#ffe869') : darkenHex(it.color || '#ffe869', 0.28);
+              ctx.fillRect(curX, by, segW, bh);
+              if (i > 0) {
+                ctx.fillStyle = i === eatSlots ? '#ffffff' : 'rgba(0,0,0,0.45)';
+                ctx.fillRect(curX, by, i === eatSlots ? 1.6 : 1.2, bh);
+              }
+              curX += segW;
             }
-            curX += segW;
           }
         }
         ctx.restore();
@@ -2421,6 +2748,42 @@ export class ArenaRenderer {
       ctx.beginPath();
       ctx.roundRect(x, y, width * r, h, 3);
       ctx.fill();
+    }
+  }
+
+  // Visually split segmented HP bar for Smol squads (alive segments glow green; dead regenerating slots charge sky-blue!)
+  drawSegmentedHealthBar(ctx, cx, y, width, units) {
+    const n = Math.max(1, units.length);
+    const h = 7;
+    const x = cx - width * 0.5;
+    ctx.fillStyle = COLORS.hpBg;
+    ctx.beginPath();
+    ctx.roundRect(x - 1.5, y - 1.5, width + 3, h + 3, 4);
+    ctx.fill();
+
+    const segW = width / n;
+    for (let i = 0; i < n; i++) {
+      const u = units[i];
+      const sx = x + i * segW;
+      const innerW = Math.max(1, segW - 1.6);
+      const maxH = Math.max(0.01, u.maxHp || 1);
+      if (u.alive) {
+        const frac = Math.max(0, Math.min(1, (u.hp || 0) / maxH));
+        if (frac > 0) {
+          ctx.fillStyle = COLORS.hpGreen;
+          ctx.fillRect(sx + 0.8, y, innerW * frac, h);
+        }
+      } else {
+        const regenFrac = Math.max(0, Math.min(1, (u.regenCharge || 0) / maxH));
+        if (regenFrac > 0) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(sx + 0.8, y, innerW * regenFrac, h);
+        }
+      }
+      if (i > 0) {
+        ctx.fillStyle = '#1e222a';
+        ctx.fillRect(sx - 0.8, y - 0.5, 1.6, h + 1);
+      }
     }
   }
 
