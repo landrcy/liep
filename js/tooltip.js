@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=26';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=26';
-import { renderTankPreview } from './renderer.js?v=26';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=27';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=27';
+import { renderTankPreview } from './renderer.js?v=27';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -351,12 +351,22 @@ class LiepTooltip {
       const maxUnits = (baseCount + val) * mult;
       const aliveCount = (player.smolUnits || []).filter((u) => u.alive).length;
       if (def.smolBossCore) {
-        liveDetail = `Elite Boss Escort Fleet: ${aliveCount} / ${maxUnits} mixed elite Smol units (+2/pip · up to 16!)`;
+        const capTxt = def.smolLittleGuysOnly ? '+4/pip · up to 36!' : '+2/pip · up to 16!';
+        liveDetail = `Elite Little Smol Fleet: ${aliveCount} / ${maxUnits} mixed elite Smol units (${capTxt})`;
       } else {
         const sc = def.smolStatScale || (1 / 3);
         const fracLabel = sc <= 0.105 ? '1/10' : sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
         const multNote = mult >= 4 ? ' · Legion ×4!' : mult >= 3 ? ' · Micro ×3!' : mult > 1 ? ' · Swarm ×2!' : '';
         liveDetail = `Mini-Tank Squad: ${aliveCount} / ${maxUnits} units (${fracLabel} HP, Dmg, Pen & KB${multNote})`;
+      }
+    } else if (spDef.key === 'shotgunChoke') {
+      const tankDef = TANKS[player?.classId] || null;
+      const sg = tankDef?.shotgun;
+      if (sg) {
+        const reloadHelp = 1 + (player.stats?.reload || 0) * 0.045;
+        const fullSec = ((sg.chargeTime || 7.0) / (reloadHelp * (1 + val * 0.10))).toFixed(2);
+        const maxPel = (sg.maxPellets || 20) + val * 2;
+        liveDetail = `Full Ring: ${fullSec}s · Max Blast: ${maxPel} pellets (±25% size, ±10% stats)`;
       }
     } else if (spDef.key === 'bloatReservoir') {
       const def = TANKS[player?.classId] || null;
@@ -417,10 +427,14 @@ class LiepTooltip {
     } = opts;
 
     const reqLv = def.unlockLevel || (typeof def.tier === 'number' ? (TIER_LEVELS[def.tier] || 1) : null);
-    const tierBadge = def.convergeBoss
-      ? 'FINAL BOSS · LV 125'
+    const tierBadge = (def.megaship || def.tier === 10)
+      ? 'FINAL MEGASHIP · LV 200'
+      : def.tier === 9
+      ? 'TITAN · LV 175'
+      : def.tier === 8
+      ? 'SOVEREIGN · LV 150'
       : def.tier === 7
-      ? 'FINAL · LV 125'
+      ? 'MYTHIC · LV 125'
       : def.tier === 6
       ? 'TIER 6 · LV 90'
       : def.tier === 5
@@ -428,22 +442,38 @@ class LiepTooltip {
       : def.unlockLevel === 25
       ? 'SKIP → LV 25'
       : def.unlockLevel === 20
-      ? 'SKIP LV 15 · LV 20'
+      ? (def.shotgun ? 'TWIN → LV 20' : 'SKIP LV 15 · LV 20')
       : typeof def.tier === 'number'
       ? `TIER ${def.tier} · LV ${reqLv}`
       : (def.branch || 'SPECIAL').toUpperCase();
 
-    const tierCls = def.tier === 7 ? 'is-mythic' : (def.tier === 5 || def.tier === 6) ? 'is-apex' : '';
+    const tierCls = (typeof def.tier === 'number' && def.tier >= 7) ? 'is-mythic' : (def.tier === 5 || def.tier === 6) ? 'is-apex' : '';
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
 
     const traits = [];
-    if (def.smolBossCore) {
-      traits.push({ label: 'Humongous 3.15× Final Boss + 6–16 Mixed Elite Smol Escorts!', cls: 'is-gold' });
+    if (def.smolBossCore && def.smolLittleGuysOnly) {
+      traits.push({ label: 'Little Guys ONLY · 16–36 Elite Smol Fleet + Repairing Mothership!', cls: 'is-gold' });
+    } else if (def.smolBossCore) {
+      traits.push({ label: 'Humongous 3.15× Mothership + Mixed Elite Smol Escorts!', cls: 'is-gold' });
     } else if (def.smol) {
       const baseUnitCount = (def.smolBaseCount || 3) * (def.smolCountMult || 1);
       const sc = def.smolStatScale || (1 / 3);
       const fracLabel = sc <= 0.105 ? '1/10' : sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
       traits.push({ label: `${baseUnitCount}× Mini-Tanks (${fracLabel} Stats · Ventures Out · [V] Anchor)`, cls: 'is-cyan' });
+    }
+    if (def.megaship && !def.smolBossCore) {
+      traits.push({ label: 'Lv 200 Final Megaship (Merges Full Path!)', cls: 'is-gold' });
+    }
+    if (def.shotgun) {
+      const sg = def.shotgun;
+      const gimmick = sg.pelletKind === 'bouncePellet'
+        ? (sg.splitOnBounce ? 'Bounce + Split Pellets' : 'Ricochet Pellets')
+        : sg.pelletKind === 'shrapnelPellet'
+        ? 'Hover-Mine Shrapnel'
+        : sg.pelletKind === 'curvePellet'
+        ? 'Cursor-Pincer Arcs'
+        : '±25% Size · ±10% Stats';
+      traits.push({ label: `Circular ${sg.chargeTime || 7}s Charge · Up to ${sg.maxPellets || 20} Pellets (${gimmick})`, cls: 'is-orange' });
     }
     if (def.bloated) {
       traits.push({ label: 'Pressure Bar · Cluster Spurts (Slow Empty)', cls: 'is-cyan' });
@@ -469,8 +499,8 @@ class LiepTooltip {
     const nextNames = (def.upgrades || []).map((cid) => TANKS[cid]?.name).filter(Boolean);
     const nextLine = nextNames.length
       ? `Evolves into: <strong>${esc(nextNames.join(', '))}</strong>`
-      : def.tier === 7
-      ? '<span class="tt-final-tag">★ MAX LEVEL 125 FINAL EVOLUTION</span>'
+      : def.tier === 10
+      ? '<span class="tt-final-tag">★ MAX LEVEL 200 FINAL MEGASHIP</span>'
       : '';
 
     let swapWarn = '';
@@ -479,7 +509,7 @@ class LiepTooltip {
       swapWarn = `<div class="tt-swap-note">Swaps Special Stat → refunds +${refund} skill pts</div>`;
     }
 
-    el.style.setProperty('--tt-accent', def.tier === 7 ? '#b366ff' : accent);
+    el.style.setProperty('--tt-accent', (typeof def.tier === 'number' && def.tier >= 7) ? '#b366ff' : accent);
     this.contentEl.innerHTML = `
       <div class="tt-tank-top">
         ${showPreview ? '<canvas class="tt-preview" width="84" height="84"></canvas>' : ''}

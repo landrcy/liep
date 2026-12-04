@@ -7,8 +7,8 @@
 // resilient hello retries, deterministic earliest-joiner Host election, automatic Host migration,
 // 20Hz viewport-culled snapshots, Guest input streaming, and reliable stat/upgrade/respawn/Smol RPCs.
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=26';
-import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=26';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=27';
+import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=27';
 
 // Permanent app namespace — NEVER tie to patch numbers so cached & fresh tabs always meet in the same lobby!
 const APP_ID = 'landrcy.github.io/liep';
@@ -711,10 +711,13 @@ export class OnlineSession {
       const avail = getAvailableUpgrades(tk.classId, tk.level, tk.ignoredTier);
       const firstDef = avail.length ? TANKS[avail[0]] : null;
       const curDef = TANKS[tk.classId];
+      const tierLv = typeof firstDef?.tier === 'number' ? TIER_LEVELS[firstDef.tier] : null;
       const nextTier = typeof firstDef?.tier === 'number'
-        ? firstDef.tier
+        ? ((firstDef.unlockLevel && tierLv && firstDef.unlockLevel < tierLv && tk.level < tierLv) ? (firstDef.tier - 0.5) : firstDef.tier)
         : (typeof curDef?.tier === 'number' ? curDef.tier + 1 : 99);
-      tk.ignoredTier = Math.max(nextTier, tk.ignoredTier + 1);
+      tk.ignoredTier = tk.classId === 'tank'
+        ? Math.max(nextTier, tk.ignoredTier + 1)
+        : Math.max(nextTier, tk.ignoredTier);
     } else if (act.kind === 'toggleAnchor') {
       this.engine.toggleSmolAnchor(tk);
     } else if (act.kind === 'sandboxLevel' && this.engine.mode.id === 'sandbox') {

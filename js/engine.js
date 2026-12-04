@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=26';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=26';
-import { initBotBrain, updateBotAI } from './ai.js?v=26';
-import { sfx } from './audio.js?v=26';
+} from './config.js?v=27';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=27';
+import { initBotBrain, updateBotAI } from './ai.js?v=27';
+import { sfx } from './audio.js?v=27';
 
 let NEXT_ID = 1;
 
@@ -57,6 +57,11 @@ function wrapAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
   return a;
+}
+
+function tankLvScale(level) {
+  const lv = Math.max(1, level || 1);
+  return 1 + Math.min(lv - 1, 124) * 0.011 + Math.max(0, lv - 125) * 0.004;
 }
 
 export class GameEngine {
@@ -524,6 +529,8 @@ export class GameEngine {
       bloatCharge: 0,
       bloatRefillDelay: 0,
       bloatSpurtPhase: 0,
+      shotgunCharge: 0,
+      shotgunCooldown: 0,
       hp: 95,
       maxHp: 95,
       bodyDmg: 14,
@@ -582,6 +589,13 @@ export class GameEngine {
       tank.bloatCharge = 0;
       tank.bloatRefillDelay = 0;
       tank.bloatSpurtPhase = 0;
+    }
+    if (def.shotgun) {
+      tank.shotgunCharge = prevDef?.shotgun ? clamp(tank.shotgunCharge || 0, 0, 1) : 0;
+      tank.shotgunCooldown = 0;
+    } else {
+      tank.shotgunCharge = 0;
+      tank.shotgunCooldown = 0;
     }
 
     // Swap class-specific Special Stat & refund exact cost per pip if path changed!
@@ -708,17 +722,19 @@ export class GameEngine {
   syncSmolUnits(tank, unitMaxHp, refillHp = false) {
     const def = TANKS[tank.classId] || TANKS.smol;
     const isBossCore = !!def.smolBossCore;
-    const bossRoles = ['smol_spark', 'smol_destroyer', 'smol_trapper', 'smol_spike', 'smol_assassin', 'smol_triplet'];
+    const bossRoles = def.smolLittleGuysOnly
+      ? ['smol_triplet', 'smol_rail', 'smol_storm', 'smol_annihilator', 'smol_fortress', 'smol_sawblade', 'smol_fighter', 'smol_streamliner']
+      : ['smol_spark', 'smol_destroyer', 'smol_trapper', 'smol_spike', 'smol_assassin', 'smol_triplet'];
     const statScale = def.smolStatScale || (1 / 3);
     const countMult = def.smolCountMult || 1;
-    const lvScale = 1 + ((tank.level || 1) - 1) * 0.011;
+    const lvScale = tankLvScale(tank.level);
     if (!Number.isFinite(unitMaxHp) || unitMaxHp <= 0) {
       const baseFullHp = (95 + (tank.level - 1) * 3.2 + (tank.stats?.maxHp || 0) * 48) * (isBossCore ? 1 : (def.hpMult || 1));
       unitMaxHp = baseFullHp * statScale;
     }
     const targetCount = ((def.smolBaseCount || 3) + this.getSpecialLevel(tank, 'moreMinions')) * countMult;
     const unitR = isBossCore
-      ? Math.max(10.5, 22 * lvScale * 0.56)
+      ? Math.max(10.5, 22 * Math.min(lvScale, 2.36) * (def.smolLittleGuysOnly ? 0.44 : 0.56))
       : Math.max(5.2, tank.radius * 0.56 * (def.smolSizeMult || 1));
     const initBase = 0.56 * Math.pow(0.915, tank.stats?.reload || 0);
     if (!Array.isArray(tank.smolUnits)) tank.smolUnits = [];
@@ -826,7 +842,7 @@ export class GameEngine {
     const sizeMod = isMe ? this.admin.sizeMult : 1.0;
 
     const oldMax = tank.maxHp || 95;
-    const lvScale = 1 + (tank.level - 1) * 0.011;
+    const lvScale = tankLvScale(tank.level);
     const spThrust = this.getSpecialLevel(tank, 'thrusterBoost');
     const spDash = this.getSpecialLevel(tank, 'dashPower');
     const specialHpMult = Math.pow(0.96, spThrust) * Math.pow(0.965, spDash);
@@ -1251,20 +1267,32 @@ export class GameEngine {
       tank.skillPoints += Math.max(0, newPts - oldPts);
       this.recalcTankStats(tank, false);
       if (tank === this.player) {
-        if (prevLv < 125 && newLv >= 125) {
-          this.pushToast('LEVEL 125 MYTHIC FINAL TIER UNLOCKED!', 'is-apex');
+        if (prevLv < 200 && newLv >= 200) {
+          this.pushToast('LEVEL 200 FINAL MEGASHIP UNLOCKED!', 'is-apex');
+          sfx.playLevelUp(true);
+        } else if (prevLv < 175 && newLv >= 175) {
+          this.pushToast('LEVEL 175 TITAN EVOLUTION TIER UNLOCKED!', 'is-apex');
+          sfx.playLevelUp(true);
+        } else if (prevLv < 150 && newLv >= 150) {
+          this.pushToast('LEVEL 150 SOVEREIGN EVOLUTION TIER UNLOCKED!', 'is-apex');
+          sfx.playLevelUp(true);
+        } else if (prevLv < 125 && newLv >= 125) {
+          this.pushToast('LEVEL 125 MYTHIC TIER UNLOCKED!', 'is-apex');
           sfx.playLevelUp(true);
         } else if (prevLv < 90 && newLv >= 90) {
           this.pushToast('Level 90 — Ascended Evolution Tier Reached!', 'is-apex');
           sfx.playLevelUp(true);
         } else if (prevLv < SKILL_CAP_LEVEL && newLv >= SKILL_CAP_LEVEL) {
-          this.pushToast(`Level ${SKILL_CAP_LEVEL} — Max Skill Pips Reached! Climb to Lv 125 for Final Tier!`);
+          this.pushToast(`Level ${SKILL_CAP_LEVEL} — Max Skill Pips Reached! Climb to Lv 125–200 Final Megaship!`);
           sfx.playLevelUp(false);
         } else if (prevLv < 60 && newLv >= 60) {
           this.pushToast('LEVEL 60 APEX EVOLUTION UNLOCKED!', 'is-apex');
           sfx.playLevelUp(true);
         } else if (prevLv < 25 && newLv >= 25 && tank.classId === 'tank') {
           this.pushToast('Level 25 — Smol Squad Path Unlocked!');
+          sfx.playLevelUp(false);
+        } else if (prevLv < 20 && newLv >= 20 && tank.classId === 'twin') {
+          this.pushToast('Level 20 — Shotgun Evolution Unlocked off Twin!');
           sfx.playLevelUp(false);
         } else if (prevLv < 50 && newLv >= 50 && TANKS[tank.classId]?.smol && TANKS[tank.classId]?.tier === 3) {
           this.pushToast('Level 50 — Smol Tier 4 Evolutions Available!');
@@ -1365,7 +1393,7 @@ export class GameEngine {
     }
 
     if (tank === this.player) {
-      sfx.playLevelUp(def.tier === 5 || def.tier === 6 || def.tier === 7 || def.tier === 'special');
+      sfx.playLevelUp((typeof def.tier === 'number' && def.tier >= 5) || def.tier === 'special');
       if (this.onHudDirty) this.onHudDirty();
     }
   }
@@ -1731,6 +1759,324 @@ export class GameEngine {
         proj.y += proj.vy * subDt;
       }
       this.projectiles.push(proj);
+    }
+  }
+
+  fireShotgunBlast(tank, def, rawCharge = 1.0) {
+    const cfg = def?.shotgun;
+    if (!cfg || !tank || !tank.alive) return;
+    const isMe = tank === this.player;
+    const charge = clamp(rawCharge, 0, 1);
+    const spChoke = this.getSpecialLevel(tank, 'shotgunChoke');
+
+    // Pick primary shotgun muzzle (or first firing barrel) & animate recoil on all companion shotgun muzzles
+    let primaryIdx = def.barrels.findIndex((br) => !br.decorative && br.shape === 'shotgun');
+    if (primaryIdx < 0) primaryIdx = def.barrels.findIndex((br) => !br.decorative);
+    if (primaryIdx < 0) primaryIdx = 0;
+    const br = def.barrels[primaryIdx] || { length: 1.92, width: 1.38, dmg: 0.90, pen: 0.92, spd: 1.12, size: 0.78, recoil: 2.3 };
+
+    const recoilKick = 0.65 + charge * 0.85;
+    for (let i = 0; i < def.barrels.length; i++) {
+      if (i === primaryIdx || def.barrels[i].shape === 'shotgun' || def.barrels[i].shape === 'trapper') {
+        tank.barrelRecoil[i] = Math.max(tank.barrelRecoil[i] || 0, recoilKick);
+      }
+    }
+
+    // Firing breaks stealth!
+    if (def.stealth && !(isMe && this.admin.invisible)) {
+      tank.stealthAlpha = 1;
+    }
+
+    const baseAngle = tank.angle + (br.angle || 0);
+    const cosA = Math.cos(baseAngle);
+    const sinA = Math.sin(baseAngle);
+    const perpX = -sinA;
+    const perpY = cosA;
+    const muzzleDist = tank.radius * Math.max(1.25, br.length || 1.92);
+    const mx = tank.x + cosA * muzzleDist;
+    const my = tank.y + sinA * muzzleDist;
+
+    // Single punchy shotgun recoil kick (+6% kick per Quick Charge pip!)
+    const kickForce = (br.recoil || 2.3) * (0.35 + 0.95 * charge) * (1 + spChoke * 0.06) * 58;
+    tank.vx -= cosA * kickForce;
+    tank.vy -= sinA * kickForce;
+
+    // Pellet count scales linearly with hold charge: e.g. 2 → 20 on base Shotgun (+2 max per Quick Charge pip)
+    const minP = cfg.minPellets ?? 2;
+    const maxP = (cfg.maxPellets ?? 20) + spChoke * 2;
+    const count = Math.max(minP, Math.min(maxP, minP + Math.round((maxP - minP) * charge)));
+
+    const powerScale = 0.82 + 0.30 * charge;
+    const baseDmg = (8 + tank.stats.bulletDmg * 4.2) * (br.dmg ?? 0.90) * powerScale;
+    const basePen = (10 + tank.stats.bulletPen * 7.5) * (br.pen ?? 0.92) * powerScale;
+    const baseSpd = (440 + tank.stats.bulletSpd * 52) * (br.spd ?? 1.12) * (isMe ? this.admin.bulletSpdMult : 1);
+    const pelletSizeScale = cfg.pelletSizeMult != null ? cfg.pelletSizeMult : (br.size ?? 0.78);
+    const baseSize = Math.max(5.5, tank.radius * 0.41 * pelletSizeScale * (isMe ? this.admin.bulletSizeMult : 1));
+    const baseKb = clamp(pelletSizeScale, 0.55, 2.0) * (1 + (tank.stats.knockback || 0) * 0.42);
+
+    const pelletKind = cfg.pelletKind || 'bullet';
+    const halfCone = ((cfg.coneDeg || 22) * Math.PI) / 180;
+    const lifeByKind = {
+      bouncePellet: 2.75,
+      shrapnelPellet: 3.15,
+      curvePellet: cfg.shrapnelStop ? 3.20 : 2.55,
+      bullet: 1.95,
+    };
+    const baseLife = lifeByKind[pelletKind] || 2.0;
+    const accent = cfg.ringColor || br.accent || '#fbbf24';
+
+    const aimDx = (tank.input?.aimX ?? (tank.x + cosA * 380)) - tank.x;
+    const aimDy = (tank.input?.aimY ?? (tank.y + sinA * 380)) - tank.y;
+    const aimDist = clamp(Math.hypot(aimDx, aimDy), 160, 620);
+    const curveTargetX = tank.x + cosA * aimDist;
+    const curveTargetY = tank.y + sinA * aimDist;
+
+    if (isMe) {
+      sfx.playShot(charge >= 0.55 ? 'heavy' : 'bullet', 0.08 + charge * 0.06);
+    }
+    this.spawnRingFx(mx, my, tank.radius * 0.25, tank.radius * (0.85 + charge * 0.75), accent);
+
+    for (let k = 0; k < count; k++) {
+      // Exact ±25% randomized pellet size & ±10% independently randomized stats!
+      const sizeRand = 0.75 + Math.random() * 0.50;
+      const dmgRand = 0.90 + Math.random() * 0.20;
+      const penRand = 0.90 + Math.random() * 0.20;
+      const spdRand = 0.90 + Math.random() * 0.20;
+      const kbRand = 0.90 + Math.random() * 0.20;
+
+      let shotAngle;
+      let curveSide = 0;
+      if (pelletKind === 'curvePellet') {
+        curveSide = k % 2 === 0 ? 1 : -1;
+        const frac = 0.24 + (count > 1 ? ((k >> 1) / Math.max(1, Math.ceil(count / 2) - 1)) * 0.62 : 0.45) + (Math.random() - 0.5) * 0.20;
+        shotAngle = baseAngle + curveSide * clamp(frac, 0.14, 1.05) * halfCone;
+      } else {
+        // Stratified random spread across cone so full 20-pellet clouds feel rich & organic
+        const slot = count > 1 ? ((k + 0.5) / count) * 2 - 1 : 0;
+        const jitter = (Math.random() - 0.5) * (count > 4 ? 0.52 : 0.95);
+        shotAngle = baseAngle + clamp(slot * 0.78 + jitter, -1.08, 1.08) * halfCone;
+      }
+
+      const shotSpd = baseSpd * spdRand;
+      const shotSize = Math.max(4.5, baseSize * sizeRand);
+      const staggerBack = Math.random() * tank.radius * 0.34;
+      const lat = (Math.random() - 0.5) * tank.radius * Math.min(0.62, (br.width || 1.38) * 0.36);
+      const sx = mx - cosA * staggerBack + perpX * lat;
+      const sy = my - sinA * staggerBack + perpY * lat;
+      const projLife = baseLife * (0.90 + Math.random() * 0.20);
+
+      this.projectiles.push({
+        id: NEXT_ID++,
+        kind: pelletKind,
+        ownerId: tank.id,
+        ownerName: tank.name,
+        ownerClass: tank.classId,
+        team: tank.team,
+        color: tank.color,
+        accent,
+        x: sx,
+        y: sy,
+        vx: Math.cos(shotAngle) * shotSpd,
+        vy: Math.sin(shotAngle) * shotSpd,
+        angle: shotAngle,
+        radius: shotSize,
+        hp: basePen * penRand,
+        maxHp: basePen * penRand,
+        dmg: baseDmg * dmgRand,
+        kbPower: baseKb * kbRand * 0.68,
+        life: projLife,
+        maxLife: projLife,
+        alpha: 1,
+        bouncesLeft: pelletKind === 'bouncePellet' ? (cfg.bounces || 2) : 0,
+        splitOnBounce: !!cfg.splitOnBounce,
+        hasSplitOnBounce: false,
+        shrapnelStop: pelletKind === 'shrapnelPellet' || !!cfg.shrapnelStop,
+        shrapnelArmed: false,
+        snareSlow: !!cfg.snareSlow,
+        curveTargetX,
+        curveTargetY,
+        curveSide,
+        curvePullTarget: !!cfg.pullTarget,
+        cruiseSpd: shotSpd,
+        hitCooldowns: pelletKind === 'bouncePellet' ? new Map() : null,
+        age: 0,
+      });
+    }
+
+    // Bonus Gimmick: Breacher / Rail-Slug / Airburst Core past 58% charge!
+    if (cfg.slugCore && charge >= 0.58) {
+      const isRail = !!cfg.railSlugCore;
+      const slugSpd = baseSpd * (isRail ? 2.05 : 1.38);
+      const slugSize = Math.max(11, baseSize * (1.72 + charge * 0.42));
+      const slugDmg = baseDmg * (2.5 + charge * 1.4);
+      const slugPen = basePen * (3.5 + charge * 1.9);
+      this.projectiles.push({
+        id: NEXT_ID++,
+        kind: isRail ? 'railSlug' : 'bullet',
+        ownerId: tank.id,
+        ownerName: tank.name,
+        ownerClass: tank.classId,
+        team: tank.team,
+        color: tank.color,
+        accent: isRail ? '#38bdf8' : accent,
+        x: mx,
+        y: my,
+        vx: cosA * slugSpd,
+        vy: sinA * slugSpd,
+        angle: baseAngle,
+        radius: slugSize,
+        hp: slugPen,
+        maxHp: slugPen,
+        dmg: slugDmg,
+        kbPower: baseKb * 1.75,
+        life: isRail ? 1.55 : 2.15,
+        maxLife: isRail ? 1.55 : 2.15,
+        alpha: 1,
+        airburstSlug: !!cfg.airburstSlug,
+        airburstAt: 0.62,
+        airburstKind: cfg.pelletKind === 'shrapnelPellet' ? 'shrapnelPellet' : (cfg.pelletKind === 'bouncePellet' ? 'bouncePellet' : 'bullet'),
+        airburstSnare: !!cfg.snareSlow,
+        airburstAccent: accent,
+        hitCooldowns: isRail ? new Map() : null,
+        age: 0,
+      });
+    }
+
+    // Bonus Gimmick: 360° Full-Charge Kinetic Blast Shockwave (clears nearby enemy bullets & knocks back rivals!)
+    if (cfg.blastShockwave && charge >= 0.72) {
+      const waveR = tank.radius * (3.6 + charge * 1.6);
+      this.spawnRingFx(tank.x, tank.y, tank.radius * 0.9, waveR, accent);
+      this.forEachNear('tanks', tank.x, tank.y, waveR + 80, (t) => {
+        if (!t.alive || t.id === tank.id) return;
+        if (tank.team && t.team && tank.team === t.team) return;
+        const dx = t.x - tank.x;
+        const dy = t.y - tank.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 0.1 && d <= waveR + t.radius) {
+          const push = (1 - d / (waveR + t.radius)) * 420;
+          t.vx += (dx / d) * push;
+          t.vy += (dy / d) * push;
+          this.damageTank(t, baseDmg * 1.15, tank, tank.name);
+        }
+      });
+      this.forEachNear('projs', tank.x, tank.y, waveR + 36, (ep) => {
+        if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === tank.id) return;
+        if (tank.team && ep.team && tank.team === ep.team) return;
+        if (ALL_DRONE_KINDS.has(ep.kind) || ep.kind === 'vortexOrb') return;
+        const dx = ep.x - tank.x;
+        const dy = ep.y - tank.y;
+        const d = Math.hypot(dx, dy);
+        if (d <= waveR + ep.radius) {
+          ep.hp -= baseDmg * 1.85;
+          if (ep.hp > 0 && d > 0.1) {
+            const spd = Math.max(260, Math.hypot(ep.vx, ep.vy));
+            ep.vx = (dx / d) * spd;
+            ep.vy = (dy / d) * spd;
+          }
+        }
+      });
+    }
+  }
+
+  bounceShotgunPellet(p, nx, ny) {
+    const dot = p.vx * nx + p.vy * ny;
+    if (dot < 0) {
+      p.vx -= 2 * dot * nx;
+      p.vy -= 2 * dot * ny;
+    } else {
+      const spd = Math.max(240, Math.hypot(p.vx, p.vy));
+      p.vx = nx * spd;
+      p.vy = ny * spd;
+    }
+    p.bouncesLeft = Math.max(0, (p.bouncesLeft || 0) - 1);
+    p.dmg *= 1.15;
+    p.angle = Math.atan2(p.vy, p.vx);
+    this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || '#38f2c2');
+
+    // Pinball / Kaleidoscope / Ricochet Prime: split into 2 crisp diagonal bank-shot mini-pellets on first bounce!
+    if (p.splitOnBounce && !p.hasSplitOnBounce) {
+      p.hasSplitOnBounce = true;
+      const spd = Math.max(280, Math.hypot(p.vx, p.vy));
+      const baseA = p.angle;
+      for (const sgn of [-1, 1]) {
+        const a = baseA + sgn * 0.42;
+        this.projectiles.push({
+          id: NEXT_ID++,
+          kind: 'bouncePellet',
+          ownerId: p.ownerId,
+          ownerName: p.ownerName,
+          ownerClass: p.ownerClass,
+          team: p.team,
+          color: p.color,
+          accent: p.accent || '#38f2c2',
+          x: p.x + Math.cos(a) * (p.radius * 0.8),
+          y: p.y + Math.sin(a) * (p.radius * 0.8),
+          vx: Math.cos(a) * spd * 1.04,
+          vy: Math.sin(a) * spd * 1.04,
+          angle: a,
+          radius: Math.max(4.5, p.radius * 0.74),
+          hp: p.maxHp * 0.62,
+          maxHp: p.maxHp * 0.62,
+          dmg: p.dmg * 0.62,
+          kbPower: (p.kbPower || 0.7) * 0.72,
+          life: Math.max(0.85, p.life * 0.8),
+          maxLife: Math.max(0.85, p.life * 0.8),
+          alpha: 1,
+          bouncesLeft: Math.max(0, p.bouncesLeft),
+          splitOnBounce: false,
+          hasSplitOnBounce: true,
+          hitCooldowns: new Map(),
+          age: 0,
+        });
+      }
+    }
+  }
+
+  detonateAirburstSlug(p) {
+    if (!p || p._airburstDone) return;
+    p._airburstDone = true;
+    const accent = p.airburstAccent || p.accent || '#f97316';
+    this.spawnRingFx(p.x, p.y, p.radius * 0.6, p.radius * 3.4, accent);
+    const baseA = Math.hypot(p.vx, p.vy) > 20 ? Math.atan2(p.vy, p.vx) : p.angle;
+    const baseSpd = clamp(Math.hypot(p.vx, p.vy) * 0.92, 340, 760);
+    const baseR = Math.max(5.5, p.radius * 0.46);
+    const subKind = p.airburstKind || 'bullet';
+    for (let i = 0; i < 8; i++) {
+      const slot = ((i + 0.5) / 8) * 2 - 1;
+      const a = baseA + (slot * 0.46 + (Math.random() - 0.5) * 0.14);
+      const sizeRand = 0.75 + Math.random() * 0.50;
+      const dmgRand = 0.90 + Math.random() * 0.20;
+      const penRand = 0.90 + Math.random() * 0.20;
+      const spdRand = 0.90 + Math.random() * 0.20;
+      this.projectiles.push({
+        id: NEXT_ID++,
+        kind: subKind,
+        ownerId: p.ownerId,
+        ownerName: p.ownerName,
+        ownerClass: p.ownerClass,
+        team: p.team,
+        color: p.color,
+        accent,
+        x: p.x,
+        y: p.y,
+        vx: Math.cos(a) * baseSpd * spdRand,
+        vy: Math.sin(a) * baseSpd * spdRand,
+        angle: a,
+        radius: Math.max(4.5, baseR * sizeRand),
+        hp: p.maxHp * 0.34 * penRand,
+        maxHp: p.maxHp * 0.34 * penRand,
+        dmg: p.dmg * 0.34 * dmgRand,
+        kbPower: (p.kbPower || 1) * 0.55,
+        life: subKind === 'shrapnelPellet' ? 2.5 : 1.75,
+        maxLife: subKind === 'shrapnelPellet' ? 2.5 : 1.75,
+        alpha: 1,
+        bouncesLeft: subKind === 'bouncePellet' ? 2 : 0,
+        shrapnelStop: subKind === 'shrapnelPellet',
+        shrapnelArmed: false,
+        snareSlow: !!p.airburstSnare,
+        hitCooldowns: subKind === 'bouncePellet' ? new Map() : null,
+        age: 0,
+      });
     }
   }
 
@@ -4213,6 +4559,12 @@ export class GameEngine {
       }
     }
 
+    // Giga Megaship (smolLittleGuysOnly): every alive little Smol guy actively helps repair & sustain the big Mothership!
+    if (isBossCore && def.smolLittleGuysOnly && aliveCount > 0 && tank.hp > 0 && tank.hp < tank.maxHp) {
+      const repairPerSec = Math.min(tank.maxHp * 0.065, aliveCount * tank.maxHp * 0.0022);
+      tank.hp = Math.min(tank.maxHp, tank.hp + repairPerSec * dt);
+    }
+
     // Keep tank.hp synced to total segmented HP (pure Smol squads only — Giga Mothership owns its giant Boss HP bar!)
     if (!isBossCore) {
       let sumHp = 0;
@@ -4602,12 +4954,43 @@ export class GameEngine {
         if (!def.smolBossCore) continue;
       }
 
+      // Shotgun Circular Charge Ring: fills smoothly around the tank while holding click (7s base to full),
+      // auto-blasts at 100% OR fires proportionally on click release (up to 20+ randomized pellets)!
+      const sgCfg = def.shotgun || null;
+      if (sgCfg) {
+        if (!tank.barrelRecoil || tank.barrelRecoil.length !== def.barrels.length) {
+          tank.barrelRecoil = def.barrels.map(() => 0);
+        }
+        tank.shotgunCooldown = Math.max(0, (tank.shotgunCooldown || 0) - dt);
+        const spChoke = this.getSpecialLevel(tank, 'shotgunChoke');
+        const reloadHelp = 1 + (tank.stats.reload || 0) * 0.045;
+        const adminBoost = isMe ? ((this.admin.infReload ? 3.5 : 1) * (this.admin.reloadMult || 1)) : 1;
+        const sgRate = (1 / (sgCfg.chargeTime || 7.0)) * reloadHelp * (1 + spChoke * 0.10) * adminBoost;
+
+        if (wantsFire) {
+          if (tank.shotgunCooldown <= 0) {
+            tank.shotgunCharge = Math.min(1, (tank.shotgunCharge || 0) + dt * sgRate);
+            if (tank.shotgunCharge >= 1) {
+              this.fireShotgunBlast(tank, def, 1.0);
+              tank.shotgunCharge = 0;
+              tank.shotgunCooldown = 0.24;
+            }
+          }
+        } else if ((tank.shotgunCharge || 0) > 0.001) {
+          this.fireShotgunBlast(tank, def, tank.shotgunCharge);
+          tank.shotgunCharge = 0;
+          tank.shotgunCooldown = 0.20;
+        }
+      }
+
+      const skipMainBarrels = (def.smol && def.smolLittleGuysOnly) || (sgCfg && !sgCfg.dualFire);
+
       // Bloated Pressure Bar: fills while NOT shooting, drains while shooting in rapid cluster spurts that slow down as ammo runs out, firing slowly when empty!
       let bloatPeriodMult = 1;
       let bloatShotCharge = 0;
       const bCfg = def.bloated || null;
       const spBloat = bCfg ? this.getSpecialLevel(tank, 'bloatReservoir') : 0;
-      if (bCfg) {
+      if (bCfg && !skipMainBarrels) {
         const reloadHelp = 1 + (tank.stats.reload || 0) * 0.055;
         const infBoost = (isMe && this.admin.infReload) ? 3.2 : 1;
         const chargeRate = (1 / (bCfg.chargeTime || 2.30)) * reloadHelp * (1 + spBloat * 0.14) * infBoost;
@@ -4647,7 +5030,7 @@ export class GameEngine {
       }
 
       // Keep multi-barrel phase spacing (e.g. Streamliner 0.0 / 0.2 / 0.4 / 0.6 / 0.8) rock-solid even when Reload changes!
-      if (!bCfg && tank.lastBarrelPeriod > 0 && Math.abs(basePeriod - tank.lastBarrelPeriod) > 0.0005) {
+      if (!bCfg && !skipMainBarrels && tank.lastBarrelPeriod > 0 && Math.abs(basePeriod - tank.lastBarrelPeriod) > 0.0005) {
         const scale = basePeriod / tank.lastBarrelPeriod;
         for (let i = 0; i < def.barrels.length; i++) {
           if (tank.barrelTimers[i] > 0) tank.barrelTimers[i] *= scale;
@@ -4666,7 +5049,7 @@ export class GameEngine {
       tank.wasFiring = wantsFire;
 
       // Bloated fresh click with stored pressure: unleash the opening cluster spurt right away & apply honest tap-fire drain floor!
-      if (bCfg && startedFiring && bloatShotCharge >= 0.12) {
+      if (bCfg && !skipMainBarrels && startedFiring && bloatShotCharge >= 0.12) {
         tank.bloatCharge = Math.max(0, tank.bloatCharge - 0.035 / (1 + spBloat * 0.16));
         for (let i = 0; i < def.barrels.length; i++) {
           const br0 = def.barrels[i];
@@ -4678,7 +5061,7 @@ export class GameEngine {
 
       // If starting to fire while some staggered barrels are still cooling down, anchor ready barrels to the same modulo phase
       let startPhase = 0;
-      if (startedFiring && !bCfg) {
+      if (startedFiring && !bCfg && !skipMainBarrels) {
         for (let i = 0; i < def.barrels.length; i++) {
           const br0 = def.barrels[i];
           if (br0.decorative || ALL_DRONE_KINDS.has(br0.proj)) continue;
@@ -4693,7 +5076,7 @@ export class GameEngine {
       for (let i = 0; i < def.barrels.length; i++) {
         const br = def.barrels[i];
         tank.barrelRecoil[i] = Math.max(0, (tank.barrelRecoil[i] || 0) - dt * 6.5);
-        if (br.decorative) continue;
+        if (skipMainBarrels || br.decorative) continue;
         const period = Math.max(0.045, basePeriod * bloatPeriodMult * br.reload);
         const autoSpawnDrone = ALL_DRONE_KINDS.has(br.proj);
         if (startedFiring && !autoSpawnDrone && !bCfg && tank.barrelTimers[i] <= 0) {
@@ -5331,10 +5714,74 @@ export class GameEngine {
           p.vy += (tvy - p.vy) * lerp;
           if (Math.hypot(p.vx, p.vy) > 12) p.angle = Math.atan2(p.vy, p.vx);
         }
+      } else if (p.kind === 'shrapnelPellet') {
+        if (p.age >= 0.38) {
+          if (!p.shrapnelArmed) {
+            p.shrapnelArmed = true;
+            this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.55, p.accent || '#4ade80');
+          }
+          const brake = Math.pow(0.84, dt * 60);
+          p.vx *= brake;
+          p.vy *= brake;
+          p.angle += 2.2 * dt;
+        } else {
+          p.vx *= bulletDrag;
+          p.vy *= bulletDrag;
+        }
+      } else if (p.kind === 'curvePellet') {
+        if (p.shrapnelStop && p.age >= 0.68) {
+          if (!p.shrapnelArmed) {
+            p.shrapnelArmed = true;
+            this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.55, p.accent || '#c084fc');
+          }
+          const brake = Math.pow(0.84, dt * 60);
+          p.vx *= brake;
+          p.vy *= brake;
+          p.angle += 2.4 * dt;
+        } else {
+          // Bow outward initially, then curve sharply inward onto recorded cursor target!
+          if (p.age > 0.08 && p.age < 0.78 && Number.isFinite(p.curveTargetX)) {
+            const tx = p.curveTargetX - p.x;
+            const ty = p.curveTargetY - p.y;
+            const td = Math.hypot(tx, ty);
+            if (td > 26) {
+              const spd = Math.max(180, Math.hypot(p.vx, p.vy));
+              const desiredA = Math.atan2(ty, tx);
+              const curA = Math.atan2(p.vy, p.vx);
+              const diff = wrapAngle(desiredA - curA);
+              const turnGain = 3.2 + Math.min(1, (p.age - 0.08) / 0.42) * 5.2;
+              const nextA = curA + clamp(diff, -turnGain * dt, turnGain * dt);
+              p.vx = Math.cos(nextA) * spd;
+              p.vy = Math.sin(nextA) * spd;
+              p.angle = nextA;
+            }
+          }
+          p.vx *= bulletDrag;
+          p.vy *= bulletDrag;
+          if (p.curvePullTarget) {
+            const pullR = p.radius + 95;
+            this.forEachNear('tanks', p.x, p.y, pullR + 40, (t) => {
+              if (!t.alive || t.id === p.ownerId) return;
+              if (p.team && t.team && p.team === t.team) return;
+              const rx = p.x - t.x;
+              const ry = p.y - t.y;
+              const rd = Math.hypot(rx, ry);
+              if (rd > 12 && rd < pullR + t.radius) {
+                t.vx += (rx / rd) * 145 * dt;
+                t.vy += (ry / rd) * 145 * dt;
+              }
+            });
+          }
+        }
       } else {
         // Classic subtle bullet drag
         p.vx *= bulletDrag;
         p.vy *= bulletDrag;
+      }
+
+      // Howitzer / Ricochet Prime / Rift Flak / Megaship Airburst Slug mid-flight detonation!
+      if (p.airburstSlug && !p._airburstDone && p.age >= (p.airburstAt || 0.62)) {
+        this.detonateAirburstSlug(p);
       }
 
       p.x += p.vx * dt;
@@ -5370,21 +5817,27 @@ export class GameEngine {
       // Arena bounds & Maze wall handling (+ Ricochet bouncing!)
       const staysInBounds = p.kind === 'trap' || p.kind === 'caltropTrap' || p.kind === 'springMine' || p.kind === 'decoyMine'
         || p.kind === 'gateNode' || p.kind === 'tripwireNode' || p.kind === 'scavHoming'
+        || p.shrapnelArmed
         || (ALL_DRONE_KINDS.has(p.kind) && p.kind !== 'swarm');
       if (p.x < p.radius || p.x > this.arenaW - p.radius || p.y < p.radius || p.y > this.arenaH - p.radius) {
         if ((p.bouncesLeft || 0) > 0) {
-          if (p.x < p.radius || p.x > this.arenaW - p.radius) {
-            p.vx *= -1;
-            p.x = clamp(p.x, p.radius, this.arenaW - p.radius);
+          let nx = 0;
+          let ny = 0;
+          if (p.x < p.radius) { nx = 1; p.x = p.radius; }
+          else if (p.x > this.arenaW - p.radius) { nx = -1; p.x = this.arenaW - p.radius; }
+          if (p.y < p.radius) { ny = 1; p.y = p.radius; }
+          else if (p.y > this.arenaH - p.radius) { ny = -1; p.y = this.arenaH - p.radius; }
+          if (p.kind === 'bouncePellet') {
+            const nl = Math.hypot(nx, ny) || 1;
+            this.bounceShotgunPellet(p, nx / nl, ny / nl);
+          } else {
+            if (nx !== 0) p.vx *= -1;
+            if (ny !== 0) p.vy *= -1;
+            p.bouncesLeft--;
+            p.angle = Math.atan2(p.vy, p.vx);
+            this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || '#34d399');
+            maybeDropBounceCaltrop();
           }
-          if (p.y < p.radius || p.y > this.arenaH - p.radius) {
-            p.vy *= -1;
-            p.y = clamp(p.y, p.radius, this.arenaH - p.radius);
-          }
-          p.bouncesLeft--;
-          p.angle = Math.atan2(p.vy, p.vx);
-          this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || '#34d399');
-          maybeDropBounceCaltrop();
         } else if (staysInBounds) {
           p.x = clamp(p.x, p.radius, this.arenaW - p.radius);
           p.y = clamp(p.y, p.radius, this.arenaH - p.radius);
@@ -5398,19 +5851,27 @@ export class GameEngine {
             if (p.kind === 'boomerang' || (p.bouncesLeft || 0) > 0) {
               const cx = clamp(p.x, w.x, w.x + w.w);
               const cy = clamp(p.y, w.y, w.y + w.h);
-              if (Math.abs(p.x - cx) > Math.abs(p.y - cy)) p.vx *= -1;
-              else p.vy *= -1;
+              const horiz = Math.abs(p.x - cx) > Math.abs(p.y - cy);
               this.resolveCircleWallSingle(p, w);
-              if ((p.bouncesLeft || 0) > 0) {
-                p.bouncesLeft--;
-                p.angle = Math.atan2(p.vy, p.vx);
-                this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || '#34d399');
-                maybeDropBounceCaltrop();
+              if (p.kind === 'bouncePellet' && (p.bouncesLeft || 0) > 0) {
+                const nx = horiz ? (p.x >= cx ? 1 : -1) : 0;
+                const ny = horiz ? 0 : (p.y >= cy ? 1 : -1);
+                this.bounceShotgunPellet(p, nx, ny);
+              } else {
+                if (horiz) p.vx *= -1;
+                else p.vy *= -1;
+                if ((p.bouncesLeft || 0) > 0) {
+                  p.bouncesLeft--;
+                  p.angle = Math.atan2(p.vy, p.vx);
+                  this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || '#34d399');
+                  maybeDropBounceCaltrop();
+                }
               }
             } else if (staysInBounds) {
               this.resolveCircleWallSingle(p, w);
             } else {
               if (p.kind === 'clusterBomb') this.detonateCluster(p);
+              if (p.airburstSlug && !p._airburstDone) this.detonateAirburstSlug(p);
               p.hp = 0;
               p.life = 0;
             }
@@ -5595,6 +6056,11 @@ export class GameEngine {
               p.hp = 0;
             } else if (p.kind === 'clusterBomb' && p.hp <= 0) {
               this.detonateCluster(p);
+            } else if (p.airburstSlug && !p._airburstDone && p.hp <= 0) {
+              this.detonateAirburstSlug(p);
+            } else if (p.kind === 'bouncePellet' && p.hp > 0 && (p.bouncesLeft || 0) > 0) {
+              this.bounceShotgunPellet(p, -dx / d, -dy / d);
+              if (p.hitCooldowns) p.hitCooldowns.set(poly.id, 0.16);
             }
           }
           }
@@ -5676,6 +6142,8 @@ export class GameEngine {
               }
               if (p.kind === 'caltropTrap') {
                 this.applyTankSlow(t, 0.52, 1.15);
+              } else if (p.snareSlow) {
+                this.applyTankSlow(t, 0.56, 1.05);
               }
               if (p.kind !== 'vortexOrb') {
                 const railDrain = 0.42 * Math.pow(0.88, p.railBonus || 0);
@@ -5705,6 +6173,10 @@ export class GameEngine {
                 p.hp = 0;
               } else if (p.kind === 'clusterBomb' && p.hp <= 0) {
                 this.detonateCluster(p);
+              } else if (p.airburstSlug && !p._airburstDone && p.hp <= 0) {
+                this.detonateAirburstSlug(p);
+              } else if (p.kind === 'bouncePellet' && p.hp > 0 && (p.bouncesLeft || 0) > 0) {
+                this.bounceShotgunPellet(p, -dx / d, -dy / d);
               } else if (p.kind === 'springMine') {
                 this.detonateSpringMine(p);
               } else if (p.kind === 'decoyMine') {
@@ -6221,6 +6693,7 @@ export class GameEngine {
         smc: t.stomachCap || 12,
         ec: TANKS[t.classId]?.scavenger ? this.getScavengerEatSlots(t) : 0,
         bl: TANKS[t.classId]?.bloated ? r2(t.bloatCharge || 0) : 0,
+        sg: TANKS[t.classId]?.shotgun ? r2(t.shotgunCharge || 0) : 0,
         sl: t.slowTimer > 0 ? 1 : 0,
         sav: t.smolAnchorVisible !== false ? 1 : 0,
         su: t.smolUnits && t.smolUnits.length
@@ -6248,7 +6721,7 @@ export class GameEngine {
         p.id, p.kind, p.ownerId, p.team, p.color, p.accent,
         r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r1(p.radius), r2(p.angle), r2(p.alpha ?? 1),
         p.gateState || null, p.partnerId || 0, r2(p.flashProgress || 0), r2(p.age || 0), r2(p.splitDelay || 2),
-        p.isStasis ? 1 : 0, p.decoyShape || null, p.mineArmed ? 1 : 0,
+        p.isStasis ? 1 : 0, p.decoyShape || null, (p.mineArmed || p.shrapnelArmed) ? 1 : 0,
       ]);
     }
 
@@ -6281,7 +6754,7 @@ export class GameEngine {
         level: me.level, xp: Math.round(me.xp), score: Math.round(me.score), kills: me.kills,
         skillPoints: me.skillPoints, spentPoints: me.spentPoints, ignoredTier: me.ignoredTier,
         specialKey: me.specialKey, specialLevel: me.specialLevel,
-        stats: { ...me.stats }, stomachCap: me.stomachCap, bloatCharge: r2(me.bloatCharge || 0),
+        stats: { ...me.stats }, stomachCap: me.stomachCap, bloatCharge: r2(me.bloatCharge || 0), shotgunCharge: r2(me.shotgunCharge || 0),
       } : null,
       tanks: tanksOut,
       polys: polysOut,
@@ -6373,6 +6846,7 @@ export class GameEngine {
       tk.stomachCap = st.smc || 12;
       tk.eatSlots = st.ec || 3;
       tk.bloatCharge = st.bl || 0;
+      tk.shotgunCharge = st.sg || 0;
       tk.slowTimer = st.sl ? 0.5 : 0;
       if (!isMe || tk.smolAnchorVisible === undefined) tk.smolAnchorVisible = st.sav !== 0;
       tk.smolUnits = st.su
@@ -6393,6 +6867,7 @@ export class GameEngine {
         tk.stats = snap.me.stats;
         tk.stomachCap = snap.me.stomachCap;
         tk.bloatCharge = snap.me.bloatCharge ?? tk.bloatCharge ?? 0;
+        tk.shotgunCharge = snap.me.shotgunCharge ?? tk.shotgunCharge ?? 0;
         myTank = tk;
       }
       nextTanks.push(tk);
@@ -6463,6 +6938,7 @@ export class GameEngine {
       p.isStasis = !!a[18];
       p.decoyShape = a[19] || null;
       p.mineArmed = !!a[20];
+      p.shrapnelArmed = !!a[20];
       p.hp = 10;
       p.life = 10;
       projById.set(p.id, p);

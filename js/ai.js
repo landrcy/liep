@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=26';
-import { getSpecialStatCost } from './config.js?v=26';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=27';
+import { getSpecialStatCost } from './config.js?v=27';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -161,43 +161,106 @@ export const BOT_MINDSETS = {
   dumb:       { id: 'dumb',       label: 'Dumb' },
 };
 
-// Distinct Multi-Tier Upgrade Paths covering Classic Diep + Melee + Abovemancer/Ascendmancer/Allmancer + Artificer + Javelin + Stratagier + Scavenger + Smol -> 46 Final Mythic (Lv 125)!
+// Distinct Multi-Tier Upgrade Paths covering Classic Diep + Shotgun + Bloated + Melee + Allmancer + Artificer + Stratagier + Scavenger + Smol -> 9 Level 200 Final Megaships!
 const PATH_ARCHETYPES = [
   {
     name: 'Bullet Storm',
     mindsets: ['farmer', 'aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
-    steps: [['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'], ['hyper_triplet', 'salvo_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank', 'storm_octo'], ['colossus_twin', 'starburst', 'prism_archon'], ['omni_cannon', 'sovereign_barrage', 'bullet_nova', 'supernova_ring', 'chroma_core', 'hyper_prism']],
+    steps: [
+      ['twin'], ['triple_shot', 'quad_tank'], ['triplet', 'penta_shot', 'spread_shot', 'octo_tank'],
+      ['hyper_triplet', 'salvo_triplet', 'deca_shot', 'prism_fan', 'dodeca_tank', 'storm_octo'],
+      ['colossus_twin', 'starburst', 'prism_archon'],
+      ['omni_cannon', 'sovereign_barrage', 'bullet_nova', 'supernova_ring', 'chroma_core', 'hyper_prism'],
+      ['twin_t8_salvo', 'twin_t8_nova', 'twin_t8_prism'],
+      ['twin_t9_tempest', 'twin_t9_prismatic'],
+      ['megaship_twin'],
+    ],
+  },
+  {
+    name: 'Shotgun Blast',
+    mindsets: ['aggressive', 'greedy', 'farmer'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
+    steps: [
+      ['twin'],
+      ['shotgun'],
+      ['ricochet_buck', 'slug_breacher', 'scatter_trap', 'vortex_blast'],
+      ['pinball_cannon', 'rail_scatter', 'minefield_blast', 'singularity_buck'],
+      ['prism_scatter', 'siege_flak', 'eclipse_buck'],
+      ['supernova_buck', 'void_blunderbuss'],
+      ['twin_t8_flak'],
+      ['twin_t9_scatter'],
+      ['megaship_twin'],
+    ],
   },
   {
     name: 'Sniper Assassin',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'knockback', 'maxHp', 'regen'],
-    steps: [['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'], ['rail_ranger', 'phantom', 'apex_predator', 'vulcan_sprayer'], ['longshot_rail', 'nightshade', 'tempest_rotary'], ['star_piercer', 'deadeye', 'wraith', 'eclipse_sniper', 'hurricane']],
+    steps: [
+      ['sniper'], ['assassin', 'hunter'], ['ranger', 'stalker', 'predator', 'streamliner'],
+      ['rail_ranger', 'phantom', 'apex_predator', 'vulcan_sprayer'],
+      ['longshot_rail', 'nightshade', 'tempest_rotary'],
+      ['star_piercer', 'deadeye', 'wraith', 'eclipse_sniper', 'hurricane'],
+      ['sniper_t8_rail', 'sniper_t8_specter', 'mg_t8_gatling'],
+      ['sniper_t9_horizon', 'mg_t9_firestorm'],
+      ['megaship_sniper', 'megaship_mg'],
+    ],
   },
   {
     name: 'Drone Master',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'moveSpd', 'reload', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['overlord', 'manager', 'factory', 'battleship'], ['emperor', 'specter_manager', 'foundry', 'dreadnought'], ['sovereign_drone', 'cyber_foundry', 'admiral'], ['overmind', 'automaton', 'carrier', 'armada_prime']],
+    steps: [
+      ['sniper'], ['overseer'], ['overlord', 'manager', 'factory', 'battleship'],
+      ['emperor', 'specter_manager', 'foundry', 'dreadnought'],
+      ['sovereign_drone', 'cyber_foundry', 'admiral'],
+      ['overmind', 'automaton', 'carrier', 'armada_prime'],
+      ['sniper_t8_mancer', 'sniper_t8_factory', 'twin_t8_carrier'],
+      ['sniper_t9_hive', 'twin_t9_prismatic'],
+      ['megaship_sniper', 'megaship_twin'],
+    ],
   },
   {
     name: 'Allmancer Legion',
     mindsets: ['aggressive', 'greedy', 'farmer'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['overseer'], ['necromancer'], ['abovemancer', 'lich_lord'], ['ascendmancer', 'trimancer', 'sovereign_drone'], ['allmancer', 'trifecta_prime', 'pharaoh', 'overmind']],
+    steps: [
+      ['sniper'], ['overseer'], ['necromancer'], ['abovemancer', 'lich_lord'],
+      ['ascendmancer', 'trimancer', 'sovereign_drone'],
+      ['allmancer', 'trifecta_prime', 'pharaoh', 'overmind'],
+      ['sniper_t8_mancer'],
+      ['sniper_t9_hive'],
+      ['megaship_sniper'],
+    ],
   },
   {
     name: 'Trapper Fortress',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'regen', 'moveSpd', 'bulletSpd'],
-    steps: [['sniper'], ['trapper'], ['auto_trapper', 'mega_trapper', 'gunner_trapper', 'overtrapper'], ['fortress', 'aegis', 'sentinel_trapper'], ['warden_bastion'], ['bastion_prime', 'citadel', 'aegis_monolith']],
+    steps: [
+      ['sniper'], ['trapper'], ['auto_trapper', 'mega_trapper', 'gunner_trapper', 'overtrapper'],
+      ['fortress', 'aegis', 'sentinel_trapper'], ['warden_bastion'],
+      ['bastion_prime', 'citadel', 'aegis_monolith'],
+      ['sniper_t8_bastion'],
+      ['sniper_t9_citadel'],
+      ['megaship_sniper'],
+    ],
   },
   {
     name: 'Heavy Destroyer',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'knockback', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['machine_gun'], ['destroyer', 'gunner'], ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'], ['obliterator', 'supernova', 'hellfire_rocketeer', 'minigun', 'vulcan_sprayer'], ['titan_annihilator', 'cataclysm_cruiser', 'tempest_rotary'], ['world_breaker', 'armageddon', 'meteor_king', 'gatling_titan', 'hurricane']],
+    steps: [
+      ['machine_gun'], ['destroyer', 'gunner'],
+      ['hybrid', 'annihilator', 'skimmer', 'rocketeer', 'sprayer'],
+      ['obliterator', 'supernova', 'hellfire_rocketeer', 'minigun', 'vulcan_sprayer'],
+      ['titan_annihilator', 'cataclysm_cruiser', 'tempest_rotary'],
+      ['world_breaker', 'armageddon', 'meteor_king', 'gatling_titan', 'hurricane'],
+      ['mg_t8_breaker', 'mg_t8_gatling'],
+      ['mg_t9_artillery', 'mg_t9_firestorm'],
+      ['megaship_mg'],
+    ],
   },
   {
     name: 'Bloated Surge',
@@ -210,20 +273,36 @@ const PATH_ARCHETYPES = [
       ['monsoon', 'hydro_cannon', 'abscess', 'eruption', 'deluge'],
       ['tsunami', 'leviathan_sac', 'tempest_bloat', 'caldera'],
       ['neptunus', 'maelstrom_surge', 'cataclysm_burst'],
+      ['mg_t8_deluge', 'mg_t8_nova_sac'],
+      ['mg_t9_leviathan'],
+      ['megaship_mg'],
     ],
   },
   {
     name: 'Jet Fighter',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'bodyDmg', 'bulletSpd'],
-    steps: [['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner'], ['starfighter'], ['skybreaker', 'comet', 'nova_jet']],
+    steps: [
+      ['flank_guard'], ['tri_angle'], ['fighter', 'booster'], ['valkyrie', 'afterburner'],
+      ['starfighter'], ['skybreaker', 'comet', 'nova_jet'],
+      ['flank_t8_starjet'], ['flank_t9_valkyrie'], ['megaship_flank'],
+    ],
   },
   {
     name: 'Scavenger Vacuum',
     mindsets: ['farmer', 'greedy'],
     preferLv20: true,
     build: ['vacuumRange', 'eatSpeed', 'stomachSize', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['scavenger'], ['gulper', 'recycler', 'siphon'], ['pelican', 'devourer', 'scrap_cannon', 'salvo_hopper', 'vortex_maw', 'swarm_feeder'], ['gorger', 'furnace', 'singularity_maw'], ['world_eater', 'abyssal_siphon'], ['ouroboros', 'void_gulper']],
+    steps: [
+      ['scavenger'], ['gulper', 'recycler', 'siphon'],
+      ['pelican', 'devourer', 'scrap_cannon', 'salvo_hopper', 'vortex_maw', 'swarm_feeder'],
+      ['gorger', 'furnace', 'singularity_maw'],
+      ['world_eater', 'abyssal_siphon'],
+      ['ouroboros', 'void_gulper'],
+      ['scav_t8_furnace', 'scav_t8_vortex', 'scav_t8_leviathan'],
+      ['scav_t9_behemoth', 'scav_t9_singularity'],
+      ['megaship_scavenger'],
+    ],
   },
   {
     name: 'Smol Swarm',
@@ -246,6 +325,9 @@ const PATH_ARCHETYPES = [
         'smol_fighter', 'smol_sawblade', 'smol_phantom', 'smol_viper_swarm', 'smol_saw_swarm', 'smol_nano_swarm',
       ],
       ['smol_barrage', 'smol_tempest', 'smol_cataclysm', 'smol_hyperion', 'smol_dreadnought', 'smol_legion'],
+      ['smol_omni_squad', 'smol_rail_storm', 'smol_nova_squad', 'smol_valkyrie_wing', 'smol_saw_titan', 'smol_ultra_swarm'],
+      ['smol_t8_gunfleet', 'smol_t8_arcfleet', 'smol_t8_ironwing', 'smol_t8_hivecloud'],
+      ['smol_t9_vanguard', 'smol_t9_armada'],
       ['smol_final_boss'],
     ],
   },
@@ -255,7 +337,11 @@ const PATH_ARCHETYPES = [
     preferSmasher: true,
     preferLv20: true,
     build: ['bodyDmg', 'maxHp', 'moveSpd', 'regen'],
-    steps: [['brawler'], ['smasher', 'vanguard'], ['colossus', 'mace_knight', 'auto_smasher'], ['juggernaut', 'titan'], ['ironclad_colossus'], ['leviathan', 'behemoth', 'colossus_prime']],
+    steps: [
+      ['brawler'], ['smasher', 'vanguard'], ['colossus', 'mace_knight', 'auto_smasher'],
+      ['juggernaut', 'titan'], ['ironclad_colossus'], ['leviathan', 'behemoth', 'colossus_prime'],
+      ['melee_t8_flail', 'melee_t8_ram'], ['melee_t9_dreadnought'], ['megaship_melee'],
+    ],
   },
   {
     name: 'Melee Assassin',
@@ -263,49 +349,90 @@ const PATH_ARCHETYPES = [
     preferSmasher: true,
     preferLv20: true,
     build: ['moveSpd', 'bodyDmg', 'maxHp', 'regen'],
-    steps: [['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'], ['sawblade', 'reaper', 'mimic', 'dread_ram'], ['phantom_saw', 'ironclad_colossus'], ['shredder', 'doppelganger', 'colossus_prime']],
+    steps: [
+      ['brawler'], ['charger', 'smasher'], ['battering_ram', 'berserker', 'spike', 'landmine'],
+      ['sawblade', 'reaper', 'mimic', 'dread_ram'], ['phantom_saw', 'ironclad_colossus'],
+      ['shredder', 'doppelganger', 'colossus_prime'],
+      ['melee_t8_reaper', 'melee_t8_ram'], ['melee_t9_wraith'], ['megaship_melee'],
+    ],
   },
   {
     name: 'Auto Turret Cruiser',
     mindsets: ['farmer', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'maxHp', 'moveSpd', 'knockback', 'regen'],
-    steps: [['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'], ['auto_8', 'quad_twin', 'dodeca_tank', 'storm_octo'], ['auto_10', 'colossus_twin', 'starburst'], ['auto_12', 'orbital_nexus', 'bullet_nova', 'supernova_ring', 'sovereign_barrage']],
+    steps: [
+      ['flank_guard'], ['auto_3', 'twin_flank'], ['auto_5', 'triple_twin', 'octo_tank'],
+      ['auto_8', 'quad_twin', 'dodeca_tank', 'storm_octo'], ['auto_10', 'colossus_twin', 'starburst'],
+      ['auto_12', 'orbital_nexus', 'bullet_nova', 'supernova_ring', 'sovereign_barrage'],
+      ['flank_t8_orbital', 'flank_t8_broadside', 'twin_t8_nova'],
+      ['flank_t9_constellation', 'twin_t9_tempest'],
+      ['megaship_flank', 'megaship_twin'],
+    ],
   },
   {
     name: 'Artificer Arc Tesla',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'knockback', 'maxHp', 'regen'],
-    steps: [['artificer'], ['arc_coil'], ['tesla', 'stormbringer'], ['tempest', 'prism_weaver'], ['storm_archon', 'prism_archon'], ['zeus', 'arc_monarch', 'chroma_core']],
+    steps: [
+      ['artificer'], ['arc_coil'], ['tesla', 'stormbringer'], ['tempest', 'prism_weaver'],
+      ['storm_archon', 'prism_archon'], ['zeus', 'arc_monarch', 'chroma_core'],
+      ['art_t8_thunder'], ['art_t9_plasma_storm'], ['megaship_artificer'],
+    ],
   },
   {
     name: 'Artificer Prism Beam',
     mindsets: ['farmer', 'aggressive'],
     build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['artificer'], ['prism'], ['helios', 'refractor'], ['hyperion', 'prism_weaver'], ['aurora_spire'], ['solaris', 'hyper_prism']],
+    steps: [
+      ['artificer'], ['prism'], ['helios', 'refractor'], ['hyperion', 'prism_weaver'],
+      ['aurora_spire'], ['solaris', 'hyper_prism'],
+      ['art_t8_solar'], ['art_t9_plasma_storm'], ['megaship_artificer'],
+    ],
   },
   {
     name: 'Artificer Gravity Well',
     mindsets: ['greedy', 'farmer', 'aggressive'],
     build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'moveSpd', 'bulletSpd', 'regen'],
-    steps: [['artificer'], ['graviton'], ['singularity', 'pulsar'], ['event_horizon', 'gravity_pulsar'], ['void_nexus'], ['black_hole', 'singularity_prime']],
+    steps: [
+      ['artificer'], ['graviton'], ['singularity', 'pulsar'], ['event_horizon', 'gravity_pulsar'],
+      ['void_nexus'], ['black_hole', 'singularity_prime'],
+      ['art_t8_void'], ['art_t9_cosmic_well'], ['megaship_artificer'],
+    ],
   },
   {
     name: 'Sniper Javelin Railgun',
     mindsets: ['aggressive', 'greedy'],
     build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'knockback', 'reload', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'], ['rail_emperor', 'star_piercer']],
+    steps: [
+      ['sniper'], ['javelin'], ['railgun'], ['railcannon', 'gauss'], ['ion_lance'],
+      ['rail_emperor', 'star_piercer'],
+      ['sniper_t8_rail'], ['sniper_t9_horizon'], ['megaship_sniper'],
+    ],
   },
   {
     name: 'Stratagier Trapmaster',
     mindsets: ['aggressive', 'farmer', 'greedy'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['stratagier'], ['grand_stratagier', 'electric_gate', 'snare_layer'], ['ricochet', 'caltrop', 'volt_cage', 'tether_snare', 'tripwire', 'decoy_mine'], ['prism_maze', 'faraday_grid', 'ambush_architect'], ['labyrinthine', 'gridlock'], ['grandmaster', 'volt_architect']],
+    steps: [
+      ['stratagier'], ['grand_stratagier', 'electric_gate', 'snare_layer'],
+      ['ricochet', 'caltrop', 'volt_cage', 'tether_snare', 'tripwire', 'decoy_mine'],
+      ['prism_maze', 'faraday_grid', 'ambush_architect'], ['labyrinthine', 'gridlock'],
+      ['grandmaster', 'volt_architect'],
+      ['strat_t8_labyrinth', 'strat_t8_prism_gate', 'strat_t8_ambush'],
+      ['strat_t9_matrix', 'strat_t9_trapsmith'],
+      ['megaship_stratagier'],
+    ],
   },
   {
     name: 'Sniper Javelin Boomerang & Mortar',
     mindsets: ['farmer', 'aggressive', 'greedy', 'dumb'],
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'knockback', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['sniper'], ['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'], ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon', 'meteor_king']],
+    steps: [
+      ['sniper'], ['javelin'], ['boomerang', 'mortar'], ['chakram', 'cyclone', 'cluster', 'barrage'],
+      ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon', 'meteor_king'],
+      ['flank_t8_broadside', 'mg_t8_breaker'], ['flank_t9_valkyrie', 'mg_t9_artillery'],
+      ['megaship_flank', 'megaship_mg'],
+    ],
   },
 ];
 
@@ -650,6 +777,10 @@ export function updateBotAI(tank, engine, dt) {
     if (def.bloated && ai.bloatUnleashing && (tank.bloatCharge || 0) <= 0.03) {
       ai.bloatUnleashing = false;
       tank.input.fire = false;
+    }
+    if (def.shotgun && !def.shotgun.dualFire && ai.sgReleaseAt > 0 && (tank.shotgunCharge || 0) >= ai.sgReleaseAt) {
+      tank.input.fire = false;
+      ai.sgReleaseAt = 0;
     }
     return;
   }
@@ -1477,6 +1608,7 @@ export function updateBotAI(tank, engine, dt) {
   }
 
   // 5B. Smart Spatial Polygon & Crasher Avoidance (stops bots from mindlessly running into shapes & dying!)
+  let urgentBlocker = null;
   if (!tank.isBoss && !def.scavenger) {
     const canConvertKind = (poly) => {
       if (!def.necroConvert || lowHp) return false;
@@ -1490,7 +1622,6 @@ export function updateBotAI(tank, engine, dt) {
     const panicBoost = ai.damagePanicTimer > 0 ? 1.55 : 1.0;
     let avoidX = 0;
     let avoidY = 0;
-    let urgentBlocker = null;
     let urgentBlockerDist = Infinity;
 
     engine.forEachNear('polys', tank.x, tank.y, tank.radius + 190, (poly) => {
@@ -1597,6 +1728,43 @@ export function updateBotAI(tank, engine, dt) {
       } else {
         fire = false;
       }
+    }
+  }
+
+  // 8. Smart Shotgun Circular-Charge & Release Fire Control: hold click to charge pellets, release straight into targets!
+  if (def.shotgun && !def.shotgun.dualFire) {
+    const sg = tank.shotgunCharge || 0;
+    const enemyDist = bestEnemy ? Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) : Infinity;
+    const polyHp = bestPoly ? (bestPoly.hp || 0) : 0;
+    const desiredAim = Math.atan2(aimY - tank.y, aimX - tank.x);
+    let aimErr = desiredAim - (tank.angle || 0);
+    while (aimErr > Math.PI) aimErr -= Math.PI * 2;
+    while (aimErr < -Math.PI) aimErr += Math.PI * 2;
+    const aligned = Math.abs(aimErr) < 0.38;
+
+    let targetCharge = 0.65;
+    if (urgentBlocker || tank.hp < tank.maxHp * 0.45) {
+      targetCharge = 0.22;
+    } else if (bestEnemy) {
+      if (enemyDist < 230) targetCharge = 0.32;
+      else if (sk.id === 'god' || sk.id === 'expert') targetCharge = def.shotgun.slugCore ? 0.68 : 0.78;
+      else if (sk.id === 'high') targetCharge = def.shotgun.slugCore ? 0.62 : 0.68;
+      else targetCharge = 0.46;
+    } else if (bestPoly) {
+      targetCharge = polyHp >= 140 ? 0.65 : 0.28;
+    }
+
+    if (fire) {
+      ai.sgReleaseAt = targetCharge;
+      if (sg >= targetCharge && aligned) {
+        // Release click to fire the charged shotgun blast!
+        fire = false;
+        ai.sgReleaseAt = 0;
+      }
+    } else if (sg > 0.05) {
+      // Already charged while target left — release to clear ring
+      fire = false;
+      ai.sgReleaseAt = 0;
     }
   }
 

@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=26';
-import { TANKS } from './tanks.js?v=26';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=27';
+import { TANKS } from './tanks.js?v=27';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -667,6 +667,37 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
     ctx.rect(neckX - Math.max(2, (len - visStart) * 0.08), -hw * 0.88, Math.max(3, (len - visStart) * 0.13), wid * 0.88);
     ctx.fill();
     ctx.stroke();
+  } else if (barrel.shape === 'shotgun') {
+    // Classic Diep-clean flared shotgun choke barrel: stepped breech -> reinforced collar band -> wide flared scatter muzzle!
+    const chokeX = len * 0.62;
+    const flareStart = len * 0.72;
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.74);
+    ctx.lineTo(chokeX, -hw * 0.74);
+    ctx.lineTo(flareStart, -hw * 0.86);
+    ctx.lineTo(len, -hw * 1.14);
+    ctx.lineTo(len, hw * 1.14);
+    ctx.lineTo(flareStart, hw * 0.86);
+    ctx.lineTo(chokeX, hw * 0.74);
+    ctx.lineTo(0, hw * 0.74);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Crisp colored choke band + dark steel muzzle reinforcement collar
+    const bandW = Math.max(3.2, len * 0.12);
+    ctx.fillStyle = barrel.accent || '#fbbf24';
+    ctx.beginPath();
+    ctx.rect(chokeX - bandW * 0.5, -hw * 0.84, bandW, hw * 1.68);
+    ctx.fill();
+    ctx.stroke();
+
+    const lipW = Math.max(2.6, len * 0.085);
+    ctx.fillStyle = darkenHex(barrelColor, 0.22);
+    ctx.beginPath();
+    ctx.rect(len - lipW, -hw * 1.12, lipW, hw * 2.24);
+    ctx.fill();
+    ctx.stroke();
   } else {
     // Classic Diep.io crisp rectangle barrel
     ctx.beginPath();
@@ -1040,8 +1071,165 @@ export function drawTankVector(ctx, opts) {
     // Humongous 16-tooth counter-rotating boss sawblade armor crown!
     ctx.save();
     ctx.fillStyle = strokeColor;
-    drawStarPoly(ctx, 0, 0, 16, radius * 1.15, radius * 0.96, -spinAngle * 0.45);
+    drawStarPoly(ctx, 0, 0, radius * 1.15, radius * 0.96, 16, -spinAngle * 0.45);
     ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'phantom_reaper_hull') {
+    // Mirage Saw (T8 Stealth Buzzsaw): 10-tooth shadow crown + sweeping twin metallic side scythes!
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.32, radius * 1.00, 10, spinAngle * 1.15);
+    ctx.fill();
+    ctx.rotate(angle);
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(radius * 1.36, sgn * radius * 0.28);
+      ctx.quadraticCurveTo(radius * 0.45, sgn * radius * 1.38, -radius * 0.95, sgn * radius * 0.82);
+      ctx.quadraticCurveTo(radius * 0.15, sgn * radius * 0.92, radius * 1.36, sgn * radius * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (def.body === 'world_ram_hull') {
+    // World Ram (T8 Armored Siege Juggernaut): triple-prong fortress battering wedge + heavy 10-sided rear armor!
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, -radius * 0.14, 0, radius * 1.34, 10, spinAngle * 0.22);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(radius * 2.02, 0);
+    ctx.lineTo(radius * 1.18, -radius * 0.62);
+    ctx.lineTo(radius * 1.48, -radius * 1.08);
+    ctx.lineTo(-radius * 0.45, -radius * 1.24);
+    ctx.lineTo(-radius * 0.45, radius * 1.24);
+    ctx.lineTo(radius * 1.48, radius * 1.08);
+    ctx.lineTo(radius * 1.18, radius * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.8);
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.84, 0);
+    ctx.lineTo(radius * 0.82, -radius * 0.44);
+    ctx.lineTo(radius * 0.82, radius * 0.44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'specter_saw_hull') {
+    // Specter Sawblade (T9 Ambush Shredder): counter-rotating 16-tooth outer saw + 8-point inner notched blade ring!
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.38, radius * 1.04, 16, spinAngle * 1.45);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    drawStarPoly(ctx, 0, 0, radius * 1.24, radius * 0.94, 8, -spinAngle * 1.1);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_twin') {
+    // Prism Barrage Megaship: 12-sided armored dreadnought collar
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.14, 12, spinAngle * 0.25);
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'megaship_sniper') {
+    // Omnisight Megaship: 10-point sleek rangefinder crown
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.18, radius * 0.98, 10, -spinAngle * 0.22);
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'megaship_mg') {
+    // Cataclysm Megaship: 12-lobe pressurized blast-crown (expands subtly with bloatCharge!)
+    ctx.save();
+    const bc = Math.max(0, Math.min(1, bloatCharge || 0));
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * (1.17 + bc * 0.04), radius * 1.00, 12, spinAngle * 0.30);
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'megaship_flank') {
+    // Star Carrier Megaship: 12-point rotating starfighter halo
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.19, radius * 0.96, 12, spinAngle * 0.45);
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'megaship_artificer') {
+    // Celestial Megaship: counter-rotating 12-point arcane star + inner octagon crystal frame
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.22, radius * 0.98, 12, spinAngle * 0.36);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);
+    drawRegularPoly(ctx, 0, 0, radius * 1.10, 8, -spinAngle * 0.28);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_stratagier') {
+    // Architect Megaship: fortified 8-sided tactical bastion collar with 4 diagonal buttresses
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawRegularPoly(ctx, 0, 0, radius * 1.16, 8, angle + Math.PI / 8);
+    ctx.fill();
+    ctx.rotate(angle);
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);
+    for (let k = 0; k < 4; k++) {
+      ctx.save();
+      ctx.rotate(k * Math.PI * 0.5 + Math.PI * 0.25);
+      ctx.beginPath();
+      ctx.rect(radius * 0.82, -radius * 0.22, radius * 0.38, radius * 0.44);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  } else if (def.body === 'megaship_scavenger') {
+    // Devourer Megaship: 14-tooth armored crusher-jaw dreadnought crown
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.18, radius * 0.98, 14, -spinAngle * 0.38);
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'megaship_melee') {
+    // Titan Ram Megaship: colossal 16-tooth counter-rotating buzzsaw + massive forward twin-horned siege prow!
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.24, radius * 0.99, 16, spinAngle * 1.25);
+    ctx.fill();
+    ctx.rotate(angle);
+    ctx.fillStyle = strokeColor;
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.72, 0);
+    ctx.lineTo(radius * 0.88, -radius * 1.08);
+    ctx.lineTo(radius * 0.25, -radius * 1.08);
+    ctx.lineTo(radius * 0.25, radius * 1.08);
+    ctx.lineTo(radius * 0.88, radius * 1.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(2, lineWidth * 0.78);
+    ctx.beginPath();
+    ctx.moveTo(radius * 1.56, 0);
+    ctx.lineTo(radius * 0.76, -radius * 0.46);
+    ctx.lineTo(radius * 0.76, radius * 0.46);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
   } else if (def.body === 'bloated_sac') {
     // Plump 10-lobe pressurized bladder cushion ring behind the body
@@ -1075,7 +1263,7 @@ export function drawTankVector(ctx, opts) {
     ctx.save();
     const bc = Math.max(0, Math.min(1, bloatCharge || 0));
     ctx.fillStyle = strokeColor;
-    drawStarPoly(ctx, 0, 0, 12, radius * (1.19 + bc * 0.04), radius * 1.01, spinAngle * 0.35);
+    drawStarPoly(ctx, 0, 0, radius * (1.19 + bc * 0.04), radius * 1.01, 12, spinAngle * 0.35);
     ctx.fill();
     ctx.restore();
   }
@@ -1138,6 +1326,160 @@ export function drawTankVector(ctx, opts) {
     ctx.fillStyle = '#ffffff';
     ctx.fill();
     ctx.restore();
+  } else if (def.body === 'megaship_twin') {
+    drawRegularPoly(ctx, 0, 0, radius * 1.04, 8, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.56, 8, -spinAngle * 0.3);
+    ctx.fillStyle = darkenHex(fillCol, 0.16);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#38f2c2';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_sniper') {
+    drawRegularPoly(ctx, 0, 0, radius * 1.06, 6, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.54, 0, Math.PI * 2);
+    ctx.fillStyle = darkenHex(fillCol, 0.16);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.76);
+    ctx.fill();
+    ctx.stroke();
+    // Diep precision reticle hub
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = Math.max(1.6, lineWidth * 0.55);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.28, 0, Math.PI * 2);
+    ctx.moveTo(-radius * 0.42, 0); ctx.lineTo(radius * 0.42, 0);
+    ctx.moveTo(0, -radius * 0.42); ctx.lineTo(0, radius * 0.42);
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_mg') {
+    const bc = Math.max(0, Math.min(1, bloatCharge || 0));
+    const acc = def.bloated?.color || '#38bdf8';
+    drawRegularPoly(ctx, 0, 0, radius * 1.04, 10, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.56, 0, Math.PI * 2);
+    ctx.fillStyle = darkenHex(fillCol, 0.18);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * (0.20 + bc * 0.22), 0, Math.PI * 2);
+    ctx.fillStyle = bc >= 0.92 ? lightenHex(acc, 0.35) : acc;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_flank') {
+    drawRegularPoly(ctx, 0, 0, radius * 1.04, 10, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.58, 5, spinAngle * 0.4);
+    ctx.fillStyle = darkenHex(fillCol, 0.16);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.76);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = '#fb923c';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_artificer') {
+    drawRegularPoly(ctx, 0, 0, radius * 1.04, 12, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.56, 0, Math.PI * 2);
+    ctx.fillStyle = '#c084fc';
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.75);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.36, 0, Math.PI * 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.18, 0, Math.PI * 2);
+    ctx.fillStyle = '#67e8f9';
+    ctx.fill();
+    ctx.restore();
+  } else if (def.body === 'megaship_stratagier') {
+    drawRegularPoly(ctx, 0, 0, radius * 1.05, 8, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.rotate(angle + Math.PI / 4);
+    const s = radius * 0.88;
+    ctx.fillStyle = darkenHex(fillCol, 0.16);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.76);
+    ctx.beginPath();
+    ctx.rect(-s * 0.5, -s * 0.5, s, s);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = '#38f2c2';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_scavenger') {
+    drawRegularPoly(ctx, 0, 0, radius * 1.04, 10, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.58, 6, -spinAngle * 0.4);
+    ctx.fillStyle = darkenHex(fillCol, 0.18);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.25, 0, Math.PI * 2);
+    ctx.fillStyle = '#4ade80';
+    ctx.strokeStyle = '#facc15';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_melee') {
+    drawRegularPoly(ctx, 0, 0, radius * 1.03, 12, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.58, 8, spinAngle * 0.5);
+    ctx.fillStyle = darkenHex(fillCol, 0.18);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.26, 0, Math.PI * 2);
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   } else if (def.body === 'neptunus_hull') {
     // Regal 12-faceted crystalline oceanic hull + charge-reactive glowing Trident Core!
     const bc = Math.max(0, Math.min(1, bloatCharge || 0));
@@ -1182,11 +1524,18 @@ export function drawTankVector(ctx, opts) {
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    if (def.body === 'mimic_hex' || def.body === 'phantom_mimic') {
+    if (def.body === 'mimic_hex' || def.body === 'phantom_mimic' || def.body === 'phantom_reaper_hull' || def.body === 'specter_saw_hull') {
       ctx.beginPath();
-      ctx.arc(0, 0, radius * (def.body === 'phantom_mimic' ? 0.44 : 0.40), 0, Math.PI * 2);
-      ctx.fillStyle = barrelColor;
+      ctx.arc(0, 0, radius * (def.body === 'specter_saw_hull' ? 0.48 : 0.42), 0, Math.PI * 2);
+      ctx.fillStyle = def.body === 'specter_saw_hull' ? '#a78bfa' : barrelColor;
       ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);
+      ctx.fill();
+      ctx.stroke();
+    } else if (def.body === 'world_ram_hull') {
+      drawRegularPoly(ctx, 0, 0, radius * 0.56, 6, angle);
+      ctx.fillStyle = darkenHex(fillCol, 0.20);
+      ctx.strokeStyle = bodyStroke;
       ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);
       ctx.fill();
       ctx.stroke();
@@ -1280,13 +1629,15 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
 
   const col = colorOverride || def.bodyColor || COLORS.player;
   if (def.smolBossCore) {
-    // Iconic Giga Mothership Final Boss preview: massive central Fortress Boss + 6 orbiting mixed elite Smol escorts!
+    // Iconic Giga Megaship preview: massive central Mothership + 8 orbiting mixed elite little Smol guys!
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const bossR = Math.min(w, h) * 0.215;
-    const orbitR = Math.min(w, h) * 0.40;
-    const escortR = Math.max(3.6, Math.min(w, h) * 0.058);
-    const roles = ['smol_spark', 'smol_destroyer', 'smol_trapper', 'smol_spike', 'smol_assassin', 'smol_triplet'];
+    const bossR = Math.min(w, h) * 0.21;
+    const orbitR = Math.min(w, h) * 0.405;
+    const escortR = Math.max(3.2, Math.min(w, h) * 0.050);
+    const roles = def.smolLittleGuysOnly
+      ? ['smol_triplet', 'smol_rail', 'smol_storm', 'smol_annihilator', 'smol_fortress', 'smol_sawblade', 'smol_fighter', 'smol_streamliner']
+      : ['smol_spark', 'smol_destroyer', 'smol_trapper', 'smol_spike', 'smol_assassin', 'smol_triplet'];
     const strokeCol = '#555555';
 
     ctx.save();
@@ -1317,7 +1668,7 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
       lineWidth: Math.max(1.4, w * 0.017),
     });
 
-    // Draw 6 mixed elite Smol escorts orbiting around it
+    // Draw mixed elite little Smol guys orbiting around it
     for (let i = 0; i < roles.length; i++) {
       const rDef = TANKS[roles[i]] || def;
       const miniDef = {
@@ -1397,12 +1748,31 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     return;
   }
 
-  // Fit radius nicely even for long Railguns, Orbiting Shields, Auto 12 Orbiting Hitbox Pods, or giant Bosses
-  let maxReach = def.orbitTurretPods ? 2.85 : def.orbitShields ? 2.45 : 1.45;
+  // Fit radius nicely even for long Railguns, Orbiting Shields, Auto 12 Orbiting Hitbox Pods, or giant Megaships
+  let maxReach = def.orbitTurretPods ? 2.85 : def.orbitShields ? 2.45 : def.megaship ? 1.95 : 1.45;
   for (const br of def.barrels) {
     maxReach = Math.max(maxReach, br.length + Math.abs(br.offsetX || 0) + 0.15);
   }
   const r = Math.min(w, h) * 0.41 / Math.max(1.35, maxReach * 0.56);
+
+  // Subtle circular Shotgun charge ring icon cue on Shotgun class previews!
+  if (def.shotgun) {
+    const ringR = Math.min(w, h) * 0.43;
+    const acc = def.shotgun.ringColor || '#fbbf24';
+    ctx.save();
+    ctx.strokeStyle = 'rgba(45, 51, 63, 0.34)';
+    ctx.lineWidth = Math.max(2.0, w * 0.032);
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.5, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = acc;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.5, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * 0.72);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   if (def.orbitShields) {
     ctx.save();
@@ -2585,6 +2955,78 @@ export class ArenaRenderer {
         ctx.arc(0, 0, p.radius * 0.42, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
+      } else if (p.kind === 'bouncePellet') {
+        // Diep Ricochet Pellet: crisp circular bullet + bright metallic bounce ring inside!
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = p.accent || '#38f2c2';
+        ctx.lineWidth = Math.max(1.5, p.radius * 0.20);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(2, p.radius * 0.52), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (p.kind === 'shrapnelPellet') {
+        if (p.shrapnelArmed) {
+          // Armed hovering spiky Diep mini-caltrop mine!
+          ctx.fillStyle = pCol;
+          ctx.strokeStyle = pStroke;
+          ctx.lineWidth = 2.2;
+          drawStarPoly(ctx, p.x, p.y, p.radius * 1.24, p.radius * 0.62, 6, p.angle);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = p.accent || '#4ade80';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(2, p.radius * 0.34), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = pCol;
+          ctx.strokeStyle = pStroke;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = p.accent || '#4ade80';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(2, p.radius * 0.36), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (p.kind === 'curvePellet') {
+        if (p.shrapnelArmed) {
+          ctx.fillStyle = pCol;
+          ctx.strokeStyle = pStroke;
+          ctx.lineWidth = 2.2;
+          drawStarPoly(ctx, p.x, p.y, p.radius * 1.22, p.radius * 0.64, 6, p.angle);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = p.accent || '#c084fc';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(2, p.radius * 0.34), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Sleek Diep Pincer-Arc orb with directional chevron accent!
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.angle);
+          ctx.fillStyle = pCol;
+          ctx.strokeStyle = pStroke;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = p.accent || '#c084fc';
+          ctx.beginPath();
+          ctx.moveTo(p.radius * 0.62, 0);
+          ctx.lineTo(-p.radius * 0.36, -p.radius * 0.44);
+          ctx.lineTo(-p.radius * 0.14, 0);
+          ctx.lineTo(-p.radius * 0.36, p.radius * 0.44);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
       } else {
         // Classic crisp Diep bullet
         ctx.fillStyle = pCol;
@@ -2778,7 +3220,7 @@ export class ArenaRenderer {
           ctx.restore();
         }
 
-        // For Giga Mothership (Tier 7 Final Boss), draw the MASSIVE, HUMONGOUS central Boss Mothership hull!
+        // For Giga Megaship (Tier 10 Final Boss), draw the MASSIVE, HUMONGOUS central Boss Mothership hull!
         if (isBossCore && visAlpha >= 0.03) {
           drawTankVector(ctx, {
             def,
@@ -2796,6 +3238,33 @@ export class ArenaRenderer {
             hitFlash: tank.hitFlash,
             lineWidth: 4.8,
           });
+        }
+
+        // For Giga Megaship (smolLittleGuysOnly), draw crisp green repair tethers from close alive little Smol guys into the Mothership core whenever healing!
+        if (isBossCore && def.smolLittleGuysOnly && tank.hp > 0 && tank.hp < tank.maxHp * 0.995 && visAlpha >= 0.05) {
+          ctx.save();
+          ctx.globalAlpha = visAlpha * 0.62;
+          ctx.strokeStyle = '#4ade80';
+          ctx.lineWidth = 2.6;
+          ctx.setLineDash([8, 6]);
+          ctx.lineDashOffset = nowSec * 48;
+          let drawn = 0;
+          for (let ui = 0; ui < units.length && drawn < 12; ui++) {
+            const u = units[ui];
+            if (!u.alive) continue;
+            const dx = tank.x - u.x;
+            const dy = tank.y - u.y;
+            const d = Math.hypot(dx, dy);
+            if (d < 1 || d > tank.radius + 360) continue;
+            const endX = tank.x - (dx / d) * (tank.radius * 0.26);
+            const endY = tank.y - (dy / d) * (tank.radius * 0.26);
+            ctx.beginPath();
+            ctx.moveTo(u.x, u.y);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+            drawn++;
+          }
+          ctx.restore();
         }
 
         // Draw each alive mini-tank with its actual class barrels / custom Smasher body (or rotating elite bossRole on Giga Mothership!)
@@ -2879,6 +3348,24 @@ export class ArenaRenderer {
             hitFlash: tank.hitFlash,
             lineWidth: visualRadius > 42 ? 4 : 3,
           });
+        }
+
+        // Shotgun Circular Charge Ring around the tank: fills smoothly 0° → 360° while holding click!
+        if (def.shotgun && visAlpha >= 0.08) {
+          const sgRatio = Math.max(0, Math.min(1, tank.shotgunCharge || 0));
+          if (isMe || sgRatio > 0.01) {
+            this.drawShotgunRing(
+              ctx,
+              tank.x,
+              tank.y,
+              visualRadius,
+              sgRatio,
+              def.shotgun.ringColor || '#fbbf24',
+              nowSec,
+              !!def.shotgun.slugCore,
+              visAlpha,
+            );
+          }
         }
 
         // Full-pressure pulsing halo ring when Bloated bar reaches 100%!
@@ -3169,6 +3656,66 @@ export class ArenaRenderer {
       ctx.roundRect(x - 1.5, y - 1.5, width + 3, h + 3, 4);
       ctx.stroke();
     }
+  }
+
+  // Circular Shotgun Charge Bar around the tank: fills smoothly clockwise 0° -> 360° while holding click!
+  drawShotgunRing(ctx, cx, cy, tankRadius, ratio, accent = '#fbbf24', nowSec = 0, hasSlugCore = false, alpha = 1) {
+    const r = Math.max(0, Math.min(1, ratio));
+    const ringR = tankRadius + Math.max(10, tankRadius * 0.25);
+    const trackW = tankRadius > 100 ? 9.5 : tankRadius > 60 ? 7.2 : 5.6;
+    const startA = -Math.PI * 0.5;
+    const nearFull = r >= 0.85;
+    const pulse = nearFull ? (0.5 + 0.5 * Math.sin(nowSec * 14)) : 0;
+
+    ctx.save();
+    ctx.globalAlpha = alpha * (r > 0.005 ? 0.92 : 0.48);
+
+    // Dark recessed circular track around tank
+    ctx.strokeStyle = 'rgba(38, 43, 54, 0.62)';
+    ctx.lineWidth = trackW + 2.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner subtle empty channel
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = trackW * 0.72;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Active clockwise charge arc!
+    if (r > 0.005) {
+      ctx.strokeStyle = nearFull ? lightenHex(accent, 0.22 + pulse * 0.24) : accent;
+      ctx.lineWidth = trackW + (nearFull ? pulse * 1.2 : 0);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy, ringR, startA, startA + Math.PI * 2 * r);
+      ctx.stroke();
+    }
+
+    // Crisp quarter-circle tick notches (25%, 50%, 75%, 100%)
+    ctx.strokeStyle = 'rgba(20, 24, 32, 0.65)';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'butt';
+    for (let k = 0; k < 4; k++) {
+      const a = startA + k * Math.PI * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (ringR - trackW * 0.52), cy + Math.sin(a) * (ringR - trackW * 0.52));
+      ctx.lineTo(cx + Math.cos(a) * (ringR + trackW * 0.52), cy + Math.sin(a) * (ringR + trackW * 0.52));
+      ctx.stroke();
+    }
+
+    // Optional Breacher / Rail / Howitzer Slug lock-in marker at 58% charge!
+    if (hasSlugCore) {
+      const sa = startA + Math.PI * 2 * 0.58;
+      ctx.fillStyle = r >= 0.58 ? '#ffffff' : 'rgba(255, 255, 255, 0.60)';
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(sa) * ringR, cy + Math.sin(sa) * ringR, r >= 0.58 ? 3.2 : 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   // Visually split segmented HP bar for Smol squads (alive segments glow green; dead regenerating slots charge sky-blue!)

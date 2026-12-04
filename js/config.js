@@ -217,7 +217,7 @@ export const SPECIAL_STAT_DEFS = {
     key: 'moreMinions', label: 'More Minions', color: '#38bdf8',
     maxLevel: 5,
     cost: 4,
-    desc: 'Adds +1 mini-tank to your Smol squad (+2 on Swarm/Giga Mothership up to 16, +3 on Micro up to 24, or +4 on Smol Legion up to 32! Costs 4 pts/pip, max +5).',
+    desc: 'Adds +1 mini-tank to your Smol squad (+2 on Swarm up to 16, +3 on Micro up to 24, or +4 on Smol Legion / Giga Megaship up to 36! Costs 4 pts/pip, max +5).',
     debuff: null,
   },
   bloatReservoir: {
@@ -226,6 +226,13 @@ export const SPECIAL_STAT_DEFS = {
     cost: 2,
     desc: 'Expands Bloat pressure capacity (longer burst drain), speeds up charge refill while idle, and packs extra bullets into full-pressure cluster spurts!',
     debuff: '−4% empty-bar fire rate & −2% movement speed per pip',
+  },
+  shotgunChoke: {
+    key: 'shotgunChoke', label: 'Quick Charge', color: '#fbbf24',
+    maxLevel: 5,
+    cost: 2,
+    desc: 'Speeds up Shotgun circular ring charge (+10%/pip) and packs +2 extra randomized pellets into full-charge shotgun blasts!',
+    debuff: '+6% shotgun recoil kick per pip',
   },
 };
 
@@ -308,13 +315,13 @@ export const POLYGON_DEFS = {
   cube3d:         { sides: 4, radius: 58, hp: 2500, bodyDmg: 22, xp: 4200,  color: '#b89624', spin: 0.42, dim: 3, mesh: 'cube',      label: '3D Square' },
   tetra3d:        { sides: 3, radius: 64, hp: 3400, bodyDmg: 24, xp: 6400,  color: '#a83236', spin: 0.48, dim: 3, mesh: 'pyramid',   label: '3D Triangle' },
   octa3d:         { sides: 8, radius: 80, hp: 5800, bodyDmg: 28, xp: 12500, color: '#3f4ca8', spin: 0.28, dim: 3, mesh: 'octaprism', label: '3D Octagon' },
-  // Ultra-rare 4D Hypercube spawning in the center!
-  tesseract4d:    { sides: 4, radius: 86, hp: 9500, bodyDmg: 32, xp: 34000, color: '#582aa3', spin: 0.36, dim: 4, mesh: 'tesseract', label: '4D Tesseract' },
+  // Ultra-rare 4D Hypercube spawning in the center (DOUBLED XP reward!)
+  tesseract4d:    { sides: 4, radius: 86, hp: 9500, bodyDmg: 32, xp: 68000, color: '#582aa3', spin: 0.36, dim: 4, mesh: 'tesseract', label: '4D Tesseract' },
 };
 
-// Level 1 -> 125 XP progression (T2 Lv15, T3 Lv30, T4 Lv45, T5 Apex Lv60, T6 Lv90, FINAL Lv125!)
+// Level 1 -> 200 XP progression (T2 Lv15, T3 Lv30, T4 Lv45, T5 Apex Lv60, T6 Lv90, T7 Mythic Lv125, T8 Sovereign Lv150, T9 Titan Lv175, FINAL MEGASHIP Lv200!)
 // Skill Point pips stop strictly at Level 80 (SKILL_CAP_LEVEL = 80)!
-export const MAX_LEVEL = 125;
+export const MAX_LEVEL = 200;
 export const SKILL_CAP_LEVEL = 80;
 export const LEVEL_XP = (() => {
   const arr = [0, 0]; // index = level (1-based)
@@ -331,9 +338,12 @@ export const LEVEL_XP = (() => {
       step = Math.round(1580 + (lvl - 45) * 86 + Math.pow(lvl - 45, 1.50) * 4.8);
     } else if (lvl <= 80) {
       step = Math.round(2850 + (lvl - 60) * 115 + Math.pow(lvl - 60, 1.40) * 5.2);
-    } else {
-      // Lv 81 -> 125 prestige climb to Final Mythic Tier (no extra skill pips after Lv 80!)
+    } else if (lvl <= 125) {
+      // Lv 81 -> 125 climb to Mythic Tier (no extra skill pips after Lv 80!)
       step = Math.round(4800 + (lvl - 80) * 140 + Math.pow(lvl - 80, 1.32) * 4.5);
+    } else {
+      // Lv 126 -> 200 epic climb through Sovereign (150), Titan (175), and Final Megaship (200)!
+      step = Math.round(11800 + (lvl - 125) * 220 + Math.pow(lvl - 125, 1.24) * 3.6);
     }
     total += step;
     arr.push(total);

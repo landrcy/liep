@@ -1,8 +1,8 @@
 // L-Key Interactive Admin Panel — Instant 184-Class Switcher, God/Overclock Powers, Entity Spawner & Live Physics
 
-import { TANKS, ALL_TANK_LIST } from './tanks.js?v=26';
-import { renderTankPreview } from './renderer.js?v=26';
-import { sfx } from './audio.js?v=26';
+import { TANKS, ALL_TANK_LIST } from './tanks.js?v=27';
+import { renderTankPreview } from './renderer.js?v=27';
+import { sfx } from './audio.js?v=27';
 
 export class AdminPanel {
   constructor(engine, ui) {
@@ -191,7 +191,7 @@ export class AdminPanel {
   }
 
   runAction(act) {
-    const needPlayer = ['lvl15', 'lvl30', 'lvl45', 'lvl60', 'lvl90', 'lvl125', 'addXp', 'maxStats8', 'maxStats15', 'resetStats', 'heal', 'tpCenter', 'tpCursor'];
+    const needPlayer = ['lvl15', 'lvl30', 'lvl45', 'lvl60', 'lvl90', 'lvl125', 'lvl150', 'lvl175', 'lvl200', 'addXp', 'maxStats8', 'maxStats15', 'resetStats', 'heal', 'tpCenter', 'tpCursor'];
     if (needPlayer.includes(act)) {
       this.ui.ensurePlayingForAdmin();
     }
@@ -222,7 +222,22 @@ export class AdminPanel {
         break;
       case 'lvl125':
         this.engine.setPlayerLevel(125);
-        this.ui.pushToast('ADMIN: Level 125 FINAL MYTHIC Tier Unlocked!', 'is-apex');
+        this.ui.pushToast('ADMIN: Level 125 Mythic Tier Unlocked!', 'is-apex');
+        this.syncFromEngine();
+        break;
+      case 'lvl150':
+        this.engine.setPlayerLevel(150);
+        this.ui.pushToast('ADMIN: Level 150 Sovereign Tier Unlocked!', 'is-apex');
+        this.syncFromEngine();
+        break;
+      case 'lvl175':
+        this.engine.setPlayerLevel(175);
+        this.ui.pushToast('ADMIN: Level 175 Titan Tier Unlocked!', 'is-apex');
+        this.syncFromEngine();
+        break;
+      case 'lvl200':
+        this.engine.setPlayerLevel(200);
+        this.ui.pushToast('ADMIN: Level 200 FINAL MEGASHIP Tier Unlocked!', 'is-apex');
         this.syncFromEngine();
         break;
       case 'addXp':
@@ -336,8 +351,14 @@ export class AdminPanel {
       tierEl.className = 'adm-tank-tier';
       tierEl.textContent = def.tier === 'special'
         ? (def.isBoss ? 'BOSS' : 'OP')
+        : def.tier === 10
+        ? 'MEGASHIP 200'
+        : def.tier === 9
+        ? 'T9 TITAN 175'
+        : def.tier === 8
+        ? 'T8 SOV 150'
         : def.tier === 7
-        ? 'FINAL 125'
+        ? 'T7 MYTHIC 125'
         : def.tier === 6
         ? 'T6 LV 90'
         : def.tier === 5

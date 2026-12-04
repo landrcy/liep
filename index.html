@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>liep.io</title>
-  <meta name="description" content="liep.io — Online vector tank arena inspired by Diep.io with 155 unique playable classes (28 Level 125 Final Mythic evolutions), real-time online rooms, Scavenger &amp; Stratagier paths, balanced PvP &amp; melee combat, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
+  <meta name="description" content="liep.io — Online vector tank arena inspired by Diep.io with 358 unique playable classes across 10 tiers up to Level 200 Final Megaships, Shotgun, Bloated, Smol, Scavenger &amp; Stratagier paths, real-time online rooms, 3D/4D shapes, 5 modes, and an interactive L-key Admin Panel." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='30' y='21' width='28' height='22' rx='2' fill='%23999999' stroke='%23555555' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='28' cy='32' r='18' fill='%2300b2e1' stroke='%23555555' stroke-width='4'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=26" />
+  <link rel="stylesheet" href="styles.css?v=27" />
 </head>
 <body>
   <!-- Fullscreen Vector Arena Canvas -->
@@ -173,10 +173,10 @@
       <header class="tree-header">
         <div class="tree-head-left">
           <h2 id="treeModalTitle" class="tree-title">liep.io Upgrade Tree</h2>
-          <p class="tree-sub">Tiers 1 → 7 (Lv 1–125 Final) · Hover any tank to trace its path &amp; Special Stat · Drag to pan, scroll to zoom</p>
+          <p class="tree-sub">Tiers 1 → 10 (Lv 1–200 Final Megaship) · Hover any tank to trace its path &amp; Special Stat · Drag to pan, scroll to zoom</p>
         </div>
         <div class="tree-filters">
-          <input type="search" id="treeSearch" class="panel-input tree-search" placeholder="Find tank (Abovemancer, Ascendmancer, Allmancer, Comet...)" />
+          <input type="search" id="treeSearch" class="panel-input tree-search" placeholder="Find tank (Shotgun, Giga Megaship, Prism Barrage, Devourer...)" />
           <div class="tree-btn-group" role="group" aria-label="Tree layout">
             <button type="button" id="treeLayoutLinear" class="tree-tool-btn is-active" title="Bottom-to-top branching tree (Tank at bottom)">Tree</button>
             <button type="button" id="treeLayoutRadial" class="tree-tool-btn" title="360° Diep radial wheel">Radial</button>
@@ -222,19 +222,22 @@
       <button type="button" class="admin-tab" data-atab="physics">Physics</button>
     </nav>
 
-    <!-- TAB 1: CLASS SWITCHER (ALL 149 TANKS + BOSSES + ADMIN OP) -->
+    <!-- TAB 1: CLASS SWITCHER (ALL 358 PLAYABLE TANKS + BOSSES + ADMIN OP) -->
     <div class="admin-pane is-active" id="adminPane-classes">
       <div class="admin-search-row">
-        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Behemoth, Pharaoh, Trifecta, Citadel...)" />
+        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search tank (Shotgun, Giga Megaship, Cataclysm, Devourer...)" />
         <select id="adminTierFilter" class="panel-select" aria-label="Filter by tier">
           <option value="all">All Tiers</option>
           <option value="1">Tier 1 (Lv 1)</option>
           <option value="2">Tier 2 (Lv 15)</option>
-          <option value="3">Tier 3 (Lv 30)</option>
+          <option value="3">Tier 3 (Lv 20–30)</option>
           <option value="4">Tier 4 (Lv 45)</option>
           <option value="5">Tier 5 Apex (Lv 60)</option>
           <option value="6">Tier 6 (Lv 90)</option>
-          <option value="7">Final Mythic (Lv 125)</option>
+          <option value="7">Tier 7 Mythic (Lv 125)</option>
+          <option value="8">Tier 8 Sovereign (Lv 150)</option>
+          <option value="9">Tier 9 Titan (Lv 175)</option>
+          <option value="10">Final Megaship (Lv 200)</option>
           <option value="special">Boss &amp; Admin OP</option>
         </select>
       </div>
@@ -254,10 +257,10 @@
         <label class="toggle-chip"><input type="checkbox" id="admShowBotAi" /><span>Bot AI Tags</span></label>
       </div>
 
-      <div class="admin-section-label">Level &amp; Progression (Pips cap at Lv 80 · Final at Lv 125)</div>
+      <div class="admin-section-label">Level &amp; Progression (Pips cap at Lv 80 · Final Megaship at Lv 200)</div>
       <div class="admin-slider-row">
         <label for="admLevelSlider">Level: <strong id="admLevelVal">1</strong></label>
-        <input type="range" id="admLevelSlider" min="1" max="125" value="1" />
+        <input type="range" id="admLevelSlider" min="1" max="200" value="1" />
       </div>
       <div class="admin-btn-grid">
         <button type="button" class="adm-btn" data-adm-act="lvl15">Lv 15</button>
@@ -265,7 +268,10 @@
         <button type="button" class="adm-btn" data-adm-act="lvl45">Lv 45</button>
         <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl60">Lv 60 Apex</button>
         <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl90">Lv 90</button>
-        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="lvl125">Lv 125 Final</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl125">Lv 125</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl150">Lv 150</button>
+        <button type="button" class="adm-btn adm-btn--accent" data-adm-act="lvl175">Lv 175</button>
+        <button type="button" class="adm-btn adm-btn--gold" data-adm-act="lvl200">Lv 200 Megaship</button>
         <button type="button" class="adm-btn" data-adm-act="addXp">+50k XP</button>
         <button type="button" class="adm-btn" data-adm-act="maxStats8">Max Stats (8/12)</button>
         <button type="button" class="adm-btn adm-btn--gold" data-adm-act="maxStats15">Overclock (15)</button>
@@ -370,8 +376,8 @@
   <div id="liepTooltip" class="liep-tooltip" role="tooltip" hidden></div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v26</div>
+  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v27</div>
 
-  <script type="module" src="js/main.js?v=26"></script>
+  <script type="module" src="js/main.js?v=27"></script>
 </body>
 </html>

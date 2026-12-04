@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=26';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=26';
-import { renderTankPreview } from './renderer.js?v=26';
-import { sfx } from './audio.js?v=26';
-import { ClassTreeView } from './tree.js?v=26';
-import { tooltip } from './tooltip.js?v=26';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=26';
+} from './config.js?v=27';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=27';
+import { renderTankPreview } from './renderer.js?v=27';
+import { sfx } from './audio.js?v=27';
+import { ClassTreeView } from './tree.js?v=27';
+import { tooltip } from './tooltip.js?v=27';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=27';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -355,10 +355,13 @@ export class GameUI {
       const avail = getAvailableUpgrades(p.classId, p.level, p.ignoredTier);
       const firstDef = avail.length ? TANKS[avail[0]] : null;
       const curDef = TANKS[p.classId];
+      const tierLv = typeof firstDef?.tier === 'number' ? TIER_LEVELS[firstDef.tier] : null;
       const nextTier = typeof firstDef?.tier === 'number'
-        ? firstDef.tier
+        ? ((firstDef.unlockLevel && tierLv && firstDef.unlockLevel < tierLv && p.level < tierLv) ? (firstDef.tier - 0.5) : firstDef.tier)
         : (typeof curDef?.tier === 'number' ? curDef.tier + 1 : 99);
-      p.ignoredTier = Math.max(nextTier, p.ignoredTier + 1);
+      p.ignoredTier = p.classId === 'tank'
+        ? Math.max(nextTier, p.ignoredTier + 1)
+        : Math.max(nextTier, p.ignoredTier);
       this.upgradeSig = '';
       this.updateUpgrades();
       if (p.classId === 'tank' && p.ignoredTier === 2) {
@@ -784,17 +787,26 @@ export class GameUI {
     const tierNum = firstDef?.tier;
     const isLv25Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 25);
     const isLv20Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 20);
+    const isShotgunOnly = avail.length === 1 && !!TANKS[avail[0]]?.shotgun && TANKS[avail[0]]?.unlockLevel === 20;
     const isLv35Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 35 && TANKS[cid]?.smol);
     const isLv50Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 50 && TANKS[cid]?.smol);
-    const isFinalBoss = avail.length === 1 && !!TANKS[avail[0]]?.convergeBoss;
-    this.el.upgradeTitle.textContent = isFinalBoss
-      ? 'Final Boss (Lv 125)'
+    const isFinalMegaship = avail.length === 1 && (!!TANKS[avail[0]]?.megaship || !!TANKS[avail[0]]?.convergeBoss);
+    this.el.upgradeTitle.textContent = isFinalMegaship
+      ? 'Final Megaship (Lv 200)'
+      : tierNum === 10
+      ? 'Final Megaship (Lv 200)'
+      : tierNum === 9
+      ? 'Titan Tier (Lv 175)'
+      : tierNum === 8
+      ? 'Sovereign Tier (Lv 150)'
       : tierNum === 7
-      ? 'Final Mythic (Lv 125)'
+      ? 'Mythic Tier (Lv 125)'
       : tierNum === 6
       ? 'Ascended (Lv 90)'
       : tierNum === 5
       ? 'Apex Evolution (Lv 60)'
+      : isShotgunOnly
+      ? 'Shotgun (Lv 20)'
       : isLv50Smol
       ? 'Smol Tier 4 (Lv 50)'
       : isLv35Smol
@@ -830,15 +842,25 @@ export class GameUI {
 
       btn.append(cv, nameEl);
 
-      if (def.convergeBoss) {
+      if (def.megaship || def.convergeBoss || def.tier === 10) {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag upg-tier-tag--mythic';
-        tag.textContent = 'FINAL BOSS';
+        tag.textContent = 'MEGASHIP';
+        btn.appendChild(tag);
+      } else if (def.tier === 9) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag upg-tier-tag--mythic';
+        tag.textContent = 'T9 TITAN';
+        btn.appendChild(tag);
+      } else if (def.tier === 8) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag upg-tier-tag--mythic';
+        tag.textContent = 'T8';
         btn.appendChild(tag);
       } else if (def.tier === 7) {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag upg-tier-tag--mythic';
-        tag.textContent = 'FINAL';
+        tag.textContent = 'MYTHIC';
         btn.appendChild(tag);
       } else if (def.tier === 6) {
         const tag = document.createElement('span');
@@ -922,6 +944,26 @@ export class GameUI {
     if (!wrap) return;
     const p = this.engine.player;
     const def = p && p.alive ? TANKS[p.classId] : null;
+    if (def?.shotgun) {
+      if (wrap.hidden) wrap.hidden = false;
+      const sg = def.shotgun;
+      const ratio = Math.max(0, Math.min(1, p.shotgunCharge || 0));
+      const pct = Math.round(ratio * 100);
+      const spChoke = p.specialKey === 'shotgunChoke' ? (p.specialLevel || 0) : 0;
+      const minP = sg.minPellets ?? 2;
+      const maxP = (sg.maxPellets ?? 20) + spChoke * 2;
+      const estPellets = minP + Math.round((maxP - minP) * ratio);
+      const col = sg.ringColor || '#fbbf24';
+      this.el.bloatFill.style.setProperty('--bloat-col', col);
+      this.el.bloatFill.style.width = `${(ratio * 100).toFixed(1)}%`;
+      wrap.classList.toggle('is-full', ratio >= 0.90);
+      wrap.classList.toggle('is-empty', ratio <= 0.005);
+      const slugTag = (sg.slugCore && ratio >= 0.58) ? ' + SLUG' : '';
+      this.el.bloatText.textContent = ratio <= 0.005
+        ? `Hold Click to Charge (${sg.chargeTime || 7}s · ${maxP} Pellets)`
+        : `Shotgun: ${pct}% (${estPellets} Pellets${slugTag})`;
+      return;
+    }
     if (!def?.bloated) {
       if (!wrap.hidden) wrap.hidden = true;
       return;
