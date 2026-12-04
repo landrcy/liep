@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=39';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=39';
-import { initBotBrain, updateBotAI } from './ai.js?v=39';
-import { sfx } from './audio.js?v=39';
+} from './config.js?v=40';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=40';
+import { initBotBrain, updateBotAI } from './ai.js?v=40';
+import { sfx } from './audio.js?v=40';
 
 let NEXT_ID = 1;
 
@@ -402,62 +402,62 @@ export class GameEngine {
           this.spawnPolygon(i < 5 ? 'hexagon' : 'pentagon', pz.x + Math.cos(ang) * dist, pz.y + Math.sin(ang) * dist, false);
         }
       }
-      // Seed the glowing Green Shiny Middle exclusively with SHINY shapes (Shiny 2D, 3D Squares/Triangles/Octagons & Shiny 4D Tesseracts!)
+      // Seed the glowing Green Shiny Middle with 2D, 3D & 4D shapes (spawnPolygon rolls 95% shiny inside this green zone!)
       const rz = this.radioactiveZone;
       for (let i = 0; i < 2; i++) {
         const ang = (i / 2) * Math.PI * 2 + Math.random() * 0.6;
         const dist = 120 + Math.random() * (rz.r * 0.28);
-        this.spawnPolygon('shiny_tesseract4d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('tesseract4d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 4; i++) {
         const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.4;
         const dist = 210 + Math.random() * (rz.r * 0.46);
-        this.spawnPolygon('shiny_cube3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('cube3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 4; i++) {
         const ang = (i / 4) * Math.PI * 2 + 0.4 + Math.random() * 0.4;
         const dist = 220 + Math.random() * (rz.r * 0.50);
-        this.spawnPolygon('shiny_tetra3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('tetra3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 3; i++) {
         const ang = (i / 3) * Math.PI * 2 + Math.random() * 0.5;
         const dist = 200 + Math.random() * (rz.r * 0.48);
-        this.spawnPolygon('shiny_octa3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('octa3d', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 5; i++) {
         const ang = (i / 5) * Math.PI * 2 + Math.random() * 0.4;
         const dist = 240 + Math.random() * (rz.r * 0.56);
-        this.spawnPolygon('shiny_alpha_pentagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('alpha_pentagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 8; i++) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 180 + Math.random() * (rz.r * 0.72);
-        this.spawnPolygon('shiny_octagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('octagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 10; i++) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 140 + Math.random() * (rz.r * 0.80);
-        this.spawnPolygon('shiny_hexagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('hexagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 16; i++) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 110 + Math.random() * (rz.r * 0.86);
-        this.spawnPolygon('green_pentagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('pentagon', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 18; i++) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 90 + Math.random() * (rz.r * 0.90);
-        this.spawnPolygon('green_triangle', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('triangle', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 20; i++) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 80 + Math.random() * (rz.r * 0.92);
-        this.spawnPolygon('green_square', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon('square', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
       for (let i = 0; i < 10; i++) {
         const ang = Math.random() * Math.PI * 2;
         const dist = 150 + Math.random() * (rz.r * 0.72);
-        this.spawnPolygon(i < 4 ? 'shiny_big_crasher' : 'shiny_crasher', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
+        this.spawnPolygon(i < 4 ? 'big_crasher' : 'crasher', rz.x + Math.cos(ang) * dist, rz.y + Math.sin(ang) * dist, false);
       }
     } else {
       // Guarantee iconic Alpha Pentagons & Octagons in the central Pentagon Nest (respecting area cap!)
@@ -484,15 +484,13 @@ export class GameEngine {
       }
     }
 
-    // Rare chance to seed 1 extra 3D polyhedron deep inside the center nest (always Shiny in Giant mode!)
+    // Rare chance to seed 1 extra 3D polyhedron deep inside the center nest (95% shiny in Giant green middle, 5% elsewhere!)
     if (this.mode.id !== 'sandbox' && Math.random() < 0.25) {
       const centerSeedR = this.radioactiveZone ? this.radioactiveZone.r : Math.min(this.arenaW, this.arenaH) * 0.12;
       const a = Math.random() * Math.PI * 2;
       const d = 60 + Math.random() * (centerSeedR * 0.42);
       const r3 = Math.random();
-      const t3 = this.mode.giant
-        ? (r3 < 0.44 ? 'shiny_cube3d' : r3 < 0.78 ? 'shiny_tetra3d' : 'shiny_octa3d')
-        : (r3 < 0.44 ? 'cube3d' : r3 < 0.78 ? 'tetra3d' : 'octa3d');
+      const t3 = r3 < 0.44 ? 'cube3d' : r3 < 0.78 ? 'tetra3d' : 'octa3d';
       const x3 = this.arenaW * 0.5 + Math.cos(a) * d;
       const y3 = this.arenaH * 0.5 + Math.sin(a) * d;
       if (this.countPolysInArea(x3, y3) < this.getAreaLimit(x3, y3)) {
@@ -1926,27 +1924,32 @@ export class GameEngine {
 
   pickGiantShinyMiddleType() {
     const roll = Math.random();
-    if (roll < 0.015) return 'shiny_tesseract4d';
-    if (roll < 0.042) return 'shiny_octa3d';
-    if (roll < 0.078) return 'shiny_tetra3d';
-    if (roll < 0.118) return 'shiny_cube3d';
-    if (roll < 0.175) return 'shiny_alpha_pentagon';
-    if (roll < 0.265) return 'shiny_octagon';
-    if (roll < 0.380) return 'shiny_hexagon';
-    if (roll < 0.560) return 'green_pentagon';
-    if (roll < 0.750) return 'green_triangle';
-    if (roll < 0.935) return 'green_square';
-    return roll < 0.975 ? 'shiny_crasher' : 'shiny_big_crasher';
+    if (roll < 0.015) return 'tesseract4d';
+    if (roll < 0.042) return 'octa3d';
+    if (roll < 0.078) return 'tetra3d';
+    if (roll < 0.118) return 'cube3d';
+    if (roll < 0.175) return 'alpha_pentagon';
+    if (roll < 0.265) return 'octagon';
+    if (roll < 0.380) return 'hexagon';
+    if (roll < 0.560) return 'pentagon';
+    if (roll < 0.750) return 'triangle';
+    if (roll < 0.935) return 'square';
+    return roll < 0.975 ? 'crasher' : 'big_crasher';
   }
 
-  spawnPolygon(type, x, y, fadeIn = false, allowNonShinyInGiantMiddle = false) {
+  spawnPolygon(type, x, y, fadeIn = false, exactType = false) {
     let resolvedType = type;
-    if (!allowNonShinyInGiantMiddle && this.mode?.giant && this.radioactiveZone) {
-      const rz = this.radioactiveZone;
-      if (Math.hypot(x - rz.x, y - rz.y) <= rz.r) {
-        const rawDef = POLYGON_DEFS[resolvedType];
-        if (!rawDef || !rawDef.shiny) {
-          resolvedType = SHINY_PROMOTE_MAP[resolvedType] || this.pickGiantShinyMiddleType();
+    if (!exactType) {
+      const rawDef = POLYGON_DEFS[resolvedType];
+      if (!rawDef || !rawDef.shiny) {
+        const inGreenArea = !!(
+          this.mode?.giant &&
+          this.radioactiveZone &&
+          Math.hypot(x - this.radioactiveZone.x, y - this.radioactiveZone.y) <= this.radioactiveZone.r
+        );
+        const shinyChance = inGreenArea ? 0.95 : 0.05;
+        if (Math.random() < shinyChance && SHINY_PROMOTE_MAP[resolvedType]) {
+          resolvedType = SHINY_PROMOTE_MAP[resolvedType];
         }
       }
     }
@@ -2036,37 +2039,34 @@ export class GameEngine {
       else if (p.dim === 4) count4d++;
     }
 
-    // Ultra-rare 4D Tesseract in the dead center (Shiny 4D Tesseract in Giant's Shiny Middle!)
+    // Ultra-rare 4D Tesseract in the dead center (95% shiny in Giant green middle, 5% shiny elsewhere!)
     const max4d = isGiantShinyCore ? 2 : 1;
     const chance4d = isGiantShinyCore ? 0.14 : 0.032;
     if (count4d < max4d && Math.random() < chance4d) {
       const a = Math.random() * Math.PI * 2;
       const d = Math.random() * nestR * 0.45;
-      const kind4d = isGiantShinyCore ? 'shiny_tesseract4d' : 'tesseract4d';
-      this.spawnPolygon(kind4d, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d, true);
+      const poly = this.spawnPolygon('tesseract4d', this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d, true);
       this.pushToast(
-        isGiantShinyCore
-          ? 'ULTRA RARE: A Shiny 4D Tesseract has materialized in the Shiny Middle!'
+        poly.shiny
+          ? `ULTRA RARE: A ${poly.label} has materialized in the center!`
           : 'ULTRA RARE: A 4D Tesseract has materialized in the center!',
         'is-apex'
       );
       return;
     }
 
-    // Super-rare 3D Square, 3D Triangle, or 3D Octagon in the center Nest (all Shiny 3D in Giant!)
+    // Super-rare 3D Square, 3D Triangle, or 3D Octagon in the center Nest (95% shiny in Giant green middle, 5% elsewhere!)
     const max3d = isGiantShinyCore ? 10 : 2;
     const chance3d = isGiantShinyCore ? 0.42 : 0.14;
     if (count3d < max3d && Math.random() < chance3d) {
       const a = Math.random() * Math.PI * 2;
       const d = 40 + Math.random() * nestR * 0.72;
       const r = Math.random();
-      const type = isGiantShinyCore
-        ? (r < 0.40 ? 'shiny_cube3d' : r < 0.74 ? 'shiny_tetra3d' : 'shiny_octa3d')
-        : (r < 0.40 ? 'cube3d' : r < 0.74 ? 'tetra3d' : 'octa3d');
+      const type = r < 0.40 ? 'cube3d' : r < 0.74 ? 'tetra3d' : 'octa3d';
       const poly = this.spawnPolygon(type, this.arenaW * 0.5 + Math.cos(a) * d, this.arenaH * 0.5 + Math.sin(a) * d, true);
       this.pushToast(
-        isGiantShinyCore
-          ? `SHINY CORE: A ${poly.label} materialized in the Shiny Middle!`
+        poly.shiny
+          ? `SHINY RARE: A ${poly.label} materialized in the center!`
           : `RARE: A giant ${poly.label} appeared in the center Nest!`
       );
     }
@@ -2167,31 +2167,25 @@ export class GameEngine {
         type = this.pickGiantShinyMiddleType();
       } else if (inNest) {
         const roll = Math.random();
-        if (roll < 0.006) type = 'green_pentagon';
-        else if (roll < 0.025 && inPurple) type = 'alpha_pentagon';
+        if (roll < 0.025 && inPurple) type = 'alpha_pentagon';
         else if (roll < 0.095) type = 'octagon';
         else if (roll < 0.26) type = 'hexagon';
         else type = 'pentagon';
       } else if (inCorner) {
-        // Lush corner fields of yellow squares (with occasional triangles & rare shiny green squares!)
+        // Lush corner fields of yellow squares (with occasional triangles — 5% shiny rolled in spawnPolygon!)
         const roll = Math.random();
-        if (roll < 0.012) type = 'green_square';
-        else if (roll < 0.10) type = 'triangle';
+        if (roll < 0.10) type = 'triangle';
         else type = 'square';
       } else if (inInner) {
         // Inner ring ramping into the center Nest: strong mix of pentagons, triangles, and occasional hexagons
         const roll = Math.random();
-        if (roll < 0.003) type = 'green_triangle';
-        else if (roll < 0.005) type = 'green_square';
-        else if (roll < 0.032) type = 'hexagon';
+        if (roll < 0.032) type = 'hexagon';
         else if (clumpRoll < 0.46) type = roll < 0.72 ? 'pentagon' : 'triangle';
         else if (clumpRoll < 0.80) type = roll < 0.68 ? 'triangle' : 'pentagon';
         else type = roll < 0.66 ? 'square' : 'triangle';
       } else {
         const roll = Math.random();
-        if (roll < 0.0025) type = 'green_square';
-        else if (roll < 0.004) type = 'green_triangle';
-        else if (clumpRoll < 0.54) type = roll < 0.78 ? 'square' : 'triangle';
+        if (clumpRoll < 0.54) type = roll < 0.78 ? 'square' : 'triangle';
         else if (clumpRoll < 0.85) type = roll < 0.72 ? 'triangle' : 'square';
         else type = roll < 0.58 ? 'pentagon' : 'triangle';
       }
@@ -2629,7 +2623,7 @@ export class GameEngine {
       const a = (i / 10) * Math.PI * 2;
       const tx = clamp(origin.x + Math.cos(a) * 165, 90, this.arenaW - 90);
       const ty = clamp(origin.y + Math.sin(a) * 165, 90, this.arenaH - 90);
-      this.spawnPolygon('tesseract4d', tx, ty);
+      this.spawnPolygon('tesseract4d', tx, ty, false, true);
     }
     sfx.playPop(true);
     this.pushToast('Spawned 10× 4D Tesseracts (68,000 XP each)!', 'is-apex');
@@ -5436,7 +5430,7 @@ export class GameEngine {
       const launchSpd = 260 + Math.random() * 175;
       const spawnX = ox + Math.cos(launchAng) * (10 + (entry.radius || 18) * 0.45);
       const spawnY = oy + Math.sin(launchAng) * (10 + (entry.radius || 18) * 0.45);
-      const poly = this.spawnPolygon(entry.type || 'square', spawnX, spawnY, false);
+      const poly = this.spawnPolygon(entry.type || 'square', spawnX, spawnY, false, true);
       const frac = clamp((entry.size || 1) / Math.max(0.1, entry.maxSize || 1), 0.25, 1);
       poly.hp = Math.max(8, Math.round(poly.maxHp * frac));
       poly.xp = Math.max(1, Math.round(entry.xpRemaining || poly.xp));
@@ -6508,10 +6502,7 @@ export class GameEngine {
           const cx = zone.x + Math.cos(a) * d;
           const cy = zone.y + Math.sin(a) * d;
           if (this.countPolysInArea(cx, cy) < this.getAreaLimit(cx, cy)) {
-            const cType = inShinyCore
-              ? (Math.random() < 0.30 ? 'shiny_big_crasher' : 'shiny_crasher')
-              : (Math.random() < 0.28 ? 'big_crasher' : 'crasher');
-            this.spawnPolygon(cType, cx, cy, true);
+            this.spawnPolygon(Math.random() < 0.28 ? 'big_crasher' : 'crasher', cx, cy, true);
           }
         } else {
           const nestR = Math.min(this.arenaW, this.arenaH) * 0.11;

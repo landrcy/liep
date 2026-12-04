@@ -3,11 +3,11 @@
 // + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
 // Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=39';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=39';
-import { getTankPreviewDataURL } from './renderer.js?v=39';
-import { tooltip } from './tooltip.js?v=39';
-import { progression } from './progression.js?v=39';
+import { SPECIAL_STAT_DEFS } from './config.js?v=40';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=40';
+import { getTankPreviewDataURL } from './renderer.js?v=40';
+import { tooltip } from './tooltip.js?v=40';
+import { progression } from './progression.js?v=40';
 
 export const BRANCH_TABS = [
   { id: 'all',          label: 'Full Tree',             color: '#ffffff' },

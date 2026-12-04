@@ -302,7 +302,7 @@ export const GAME_MODES = {
   giant: {
     id: 'giant',
     label: 'Giant',
-    desc: 'Colossal 3× mega-arena with 64 bots, 4 Purple Sanctuary zones, and a glowing Green Shiny Middle where ONLY shinies spawn — including Shiny 3D Squares, Shiny 3D Triangles, Shiny 3D Octagons & Shiny 4D Tesseracts!',
+    desc: 'Colossal 3× mega-arena with 64 bots, 4 Purple Sanctuary zones, and a glowing Green Shiny Middle (95% shiny spawn rate — including Shiny 3D Squares, Shiny 3D Triangles, Shiny 3D Octagons & Shiny 4D Tesseracts! 5% shiny everywhere else).',
     arenaW: 21600,
     arenaH: 21600,
     botCount: 64,
