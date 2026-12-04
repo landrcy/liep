@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=23';
-import { TANKS } from './tanks.js?v=23';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=24';
+import { TANKS } from './tanks.js?v=24';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -1100,16 +1100,17 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
 
   const col = colorOverride || def.bodyColor || COLORS.player;
   if (def.smol) {
-    // Iconic Smol squad preview: translucent blue anchor circle + authentic orbiting mini-tanks (3 normal, 6 tiny for Swarm!)
+    // Iconic Smol squad preview: translucent blue anchor circle + authentic orbiting mini-tanks (3 normal, 6 Swarm, 9 Micro Swarm!)
     const cx = w * 0.5;
     const cy = h * 0.5;
-    const count = (def.smolBaseCount || 3) * (def.smolCountMult || 1);
+    const count = Math.min(9, (def.smolBaseCount || 3) * (def.smolCountMult || 1));
+    const isMicro = count >= 9;
     const isSwarm = count >= 6;
-    const anchorR = Math.min(w, h) * (isSwarm ? 0.30 : 0.27);
-    const unitR = Math.max(4.4, Math.min(w, h) * (isSwarm ? 0.088 : (def.fovMult >= 1.15 ? 0.114 : 0.125)));
-    const orbitR = anchorR * (isSwarm ? 1.15 : 1.08);
+    const anchorR = Math.min(w, h) * (isMicro ? 0.31 : isSwarm ? 0.30 : 0.27);
+    const unitR = Math.max(3.5, Math.min(w, h) * (isMicro ? 0.068 : isSwarm ? 0.088 : (def.fovMult >= 1.15 ? 0.114 : 0.125)));
+    const orbitR = anchorR * (isMicro ? 1.18 : isSwarm ? 1.15 : 1.08);
     const miniDef = {
-      body: def.smasher ? 'hexagon' : 'circle',
+      body: def.smolUnitBody || (def.smasher ? 'hexagon' : 'circle'),
       barrels: def.barrels || [],
     };
     const strokeCol = '#555555';
@@ -1141,7 +1142,7 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
         turretAngles: null,
         alpha: 1,
         hitFlash: 0,
-        lineWidth: Math.max(1.15, w * (isSwarm ? 0.014 : 0.018)),
+        lineWidth: Math.max(1.05, w * (isMicro ? 0.012 : isSwarm ? 0.014 : 0.018)),
       });
     }
     ctx.restore();
@@ -2489,7 +2490,7 @@ export class ArenaRenderer {
       const isSmolSquad = !!(def.smol && Array.isArray(tank.smolUnits) && tank.smolUnits.length > 0);
       if (isSmolSquad) {
         const units = tank.smolUnits;
-        const anchorR = Math.max(46, tank.radius * (units.length > 8 ? 2.45 : 2.15));
+        const anchorR = Math.max(46, tank.radius * (units.length > 16 ? 2.65 : units.length > 8 ? 2.45 : 2.15));
         // Toggleable transparent blue anchor circle (moved by WASD, NO hitbox — toggle visibility with [V]!)
         if (tank.smolAnchorVisible !== false) {
           ctx.save();
@@ -2522,16 +2523,16 @@ export class ArenaRenderer {
           ctx.restore();
         }
 
-        // Draw each alive mini-tank with its actual class barrels / Smasher hexagon shell, per-barrel recoil & hit-flash!
+        // Draw each alive mini-tank with its actual class barrels / custom Smasher body (star, double_hex, pentagon_hull), per-barrel recoil & hit-flash!
         if (visAlpha >= 0.03) {
           const miniDef = {
-            body: def.smasher ? 'hexagon' : 'circle',
+            body: def.smolUnitBody || (def.smasher ? 'hexagon' : 'circle'),
             barrels: def.barrels || [],
           };
           for (let ui = 0; ui < units.length; ui++) {
             const u = units[ui];
             if (!u.alive) continue;
-            const ur = u.radius || Math.max(8, tank.radius * 0.54 * (def.smolSizeMult || 1));
+            const ur = u.radius || Math.max(5.8, tank.radius * 0.54 * (def.smolSizeMult || 1));
             const recArr = (Array.isArray(u.barrelRecoil) && u.barrelRecoil.length === miniDef.barrels.length)
               ? u.barrelRecoil
               : miniDef.barrels.map(() => u.recoil || 0);
@@ -2549,7 +2550,7 @@ export class ArenaRenderer {
               turretAngles: null,
               alpha: visAlpha,
               hitFlash: u.hitFlash || 0,
-              lineWidth: Math.max(1.75, Math.min(2.6, ur * 0.19)),
+              lineWidth: Math.max(1.5, Math.min(2.6, ur * 0.19)),
             });
             if (tank.invuln > 0) {
               ctx.save();
@@ -2693,7 +2694,7 @@ export class ArenaRenderer {
       if (visAlpha > 0.14) {
         ctx.save();
         ctx.globalAlpha = visAlpha;
-        const labelOffsetR = isSmolSquad ? Math.max(46, tank.radius * (tank.smolUnits.length > 8 ? 2.45 : 2.15)) : tank.radius;
+        const labelOffsetR = isSmolSquad ? Math.max(46, tank.radius * (tank.smolUnits.length > 16 ? 2.65 : tank.smolUnits.length > 8 ? 2.45 : 2.15)) : tank.radius;
         if (!isMe || tank.isBoss) {
           ctx.font = `700 ${tank.isBoss ? 18 : 13}px Ubuntu, sans-serif`;
           ctx.textAlign = 'center';
@@ -2719,7 +2720,7 @@ export class ArenaRenderer {
         if (isSmolSquad) {
           const anyDamagedOrDead = tank.smolUnits.some((u) => !u.alive || u.hp < u.maxHp * 0.995);
           if (isMe || anyDamagedOrDead) {
-            const barW = Math.max(58, Math.min(156, tank.smolUnits.length * (tank.smolUnits.length > 8 ? 10 : 18)));
+            const barW = Math.max(58, Math.min(186, tank.smolUnits.length * (tank.smolUnits.length > 16 ? 7.6 : tank.smolUnits.length > 8 ? 10 : 18)));
             this.drawSegmentedHealthBar(ctx, tank.x, tank.y + labelOffsetR + 12, barW, tank.smolUnits);
           }
         } else {
@@ -2828,7 +2829,7 @@ export class ArenaRenderer {
     ctx.fill();
 
     const segW = width / n;
-    const divW = n > 10 ? 1.0 : 1.6;
+    const divW = n > 16 ? 0.8 : n > 10 ? 1.0 : 1.6;
     const halfDiv = divW * 0.5;
     for (let i = 0; i < n; i++) {
       const u = units[i];

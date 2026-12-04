@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=23';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=23';
-import { initBotBrain, updateBotAI } from './ai.js?v=23';
-import { sfx } from './audio.js?v=23';
+} from './config.js?v=24';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=24';
+import { initBotBrain, updateBotAI } from './ai.js?v=24';
+import { sfx } from './audio.js?v=24';
 
 let NEXT_ID = 1;
 
@@ -701,7 +701,7 @@ export class GameEngine {
       unitMaxHp = baseFullHp * statScale;
     }
     const targetCount = ((def.smolBaseCount || 3) + this.getSpecialLevel(tank, 'moreMinions')) * countMult;
-    const unitR = Math.max(7.2, tank.radius * 0.56 * (def.smolSizeMult || 1));
+    const unitR = Math.max(5.8, tank.radius * 0.56 * (def.smolSizeMult || 1));
     const brs = def.barrels || [];
     const initBase = 0.56 * Math.pow(0.915, tank.stats?.reload || 0);
     if (!Array.isArray(tank.smolUnits)) tank.smolUnits = [];
@@ -1231,6 +1231,9 @@ export class GameEngine {
           sfx.playLevelUp(true);
         } else if (prevLv < 25 && newLv >= 25 && tank.classId === 'tank') {
           this.pushToast('Level 25 — Smol Squad Path Unlocked!');
+          sfx.playLevelUp(false);
+        } else if (prevLv < 50 && newLv >= 50 && TANKS[tank.classId]?.smol && TANKS[tank.classId]?.tier === 3) {
+          this.pushToast('Level 50 — Smol Tier 4 Evolutions Available!');
           sfx.playLevelUp(false);
         } else if (prevLv < 35 && newLv >= 35 && tank.classId === 'smol') {
           this.pushToast('Level 35 — Smol Evolutions Available!');
@@ -3544,25 +3547,31 @@ export class GameEngine {
       unit.barrelRecoil[brIdx] = 1.0;
     }
 
-    // Exact smolStatScale (1/3 on Smol & base upgrades, 1/6 on Swarm!) for Damage, Penetration & Knockback!
+    // Exact smolStatScale (1/3 on Smol & base upgrades, 1/6 on Swarm, 1/9 on Micro Swarm!) for Damage, Penetration & Knockback!
+    const projKind = barrel.proj || 'bullet';
+    const isTrap = projKind === 'trap';
+    const isTesla = projKind === 'teslaArc';
     const dmg = (8 + tank.stats.bulletDmg * 4.2) * (barrel.dmg ?? 1) * statScale;
     const penHp = (10 + tank.stats.bulletPen * 7.5) * (barrel.pen ?? 1) * statScale;
-    const bSpd = (440 + tank.stats.bulletSpd * 52) * (barrel.spd ?? 1) * (isMe ? this.admin.bulletSpdMult : 1);
-    const bSize = Math.max(3.6, unit.radius * 0.44 * (barrel.size ?? 1) * (isMe ? this.admin.bulletSizeMult : 1));
+    const bSpd = (isTrap ? (260 + tank.stats.bulletSpd * 34) : (440 + tank.stats.bulletSpd * 52)) * (barrel.spd ?? 1) * (isMe ? this.admin.bulletSpdMult : 1);
+    const bSize = Math.max(isTrap ? 5.0 : 3.1, unit.radius * (isTrap ? 0.56 : 0.44) * (barrel.size ?? 1) * (isMe ? this.admin.bulletSizeMult : 1));
     const kbPower = ((1 + (tank.stats.knockback || 0) * 0.42) * 0.95) * statScale;
-    const bLife = (barrel.spd ?? 1) >= 1.3 ? 2.65 : 2.15;
+    const bLife = isTrap ? 9.0 : isTesla ? 1.85 : ((barrel.spd ?? 1) >= 1.3 ? 2.65 : 2.15);
 
     // Subtle recoil kick on the individual mini-tank
     const kick = (barrel.recoil ?? 0.42) * 74 * (def.smolSizeMult || 1);
     unit.vx -= Math.cos(shotAngle) * kick;
     unit.vy -= Math.sin(shotAngle) * kick;
-    if (isMe) sfx.playShot('bullet', (def.smolCountMult || 1) > 1 ? 0.018 : 0.028);
+    if (isMe) {
+      sfx.playShot(isTrap ? 'trap' : isTesla ? 'teslaArc' : (barrel.size >= 1.6 ? 'heavy' : 'bullet'), (def.smolCountMult || 1) > 1 ? 0.016 : 0.026);
+    }
 
     this.projectiles.push({
       id: NEXT_ID++,
-      kind: 'bullet',
+      kind: projKind,
       ownerId: tank.id,
       ownerName: tank.name,
+      ownerClass: tank.classId,
       team: tank.team,
       color: tank.color,
       accent: barrel.accent || null,
@@ -3579,6 +3588,8 @@ export class GameEngine {
       life: bLife,
       maxLife: bLife,
       alpha: 1,
+      chainCount: isTesla ? (barrel.chainCount || 2) : 0,
+      chainRange: isTesla ? (def.baseChainRange || 108) : 0,
       age: 0,
     });
   }
@@ -3643,7 +3654,9 @@ export class GameEngine {
     const unitSpeed = (240 + tank.stats.moveSpd * 22) * (def.speedMult || 1) * (tank.slowTimer > 0 ? (tank.slowFactor || 0.55) : 1) * (isMe ? this.admin.speedMult : 1);
     const drag = Math.pow(0.84, dt * 60);
     const aimLerp = 1 - Math.exp(-15 * dt);
-    const leashR = 54 + Math.min(units.length, 16) * (units.length > 8 ? 5.0 : 7.0);
+    const leashR = 54 + Math.min(units.length, 24) * (units.length > 16 ? 4.2 : units.length > 8 ? 5.0 : 7.0);
+    // Smol Landmine cloaks when anchor holds still & doesn't click — wait hushed in ambush until an enemy enters close range!
+    const isStealthAmbush = isSmasher && !!def.stealth && !wantsFire && tank.stealthAlpha < 0.78;
 
     // Detect visible enemy tanks currently ON YOUR SCREEN once per squad tick (gates Priority 2 vs Priority 3!)
     const z = Math.max(0.30, this.camera.zoom || 0.85);
@@ -3702,12 +3715,13 @@ export class GameEngine {
         u.wanderAng = (u.wanderAng || 0) + (Math.random() - 0.5) * 1.9;
         u.wanderR = 22 + Math.random() * leashR;
       }
-      u.wanderAng += (i % 2 === 0 ? 0.55 : -0.55) * dt;
-      let goalX = tank.x + Math.cos(u.wanderAng) * u.wanderR;
-      let goalY = tank.y + Math.sin(u.wanderAng) * u.wanderR;
+      u.wanderAng += (isStealthAmbush ? 0.14 : (i % 2 === 0 ? 0.55 : -0.55)) * dt;
+      let goalX = tank.x + Math.cos(u.wanderAng) * (isStealthAmbush ? Math.min(u.wanderR, 48) : u.wanderR);
+      let goalY = tank.y + Math.sin(u.wanderAng) * (isStealthAmbush ? Math.min(u.wanderR, 48) : u.wanderR);
       let customGoal = false;
       let chargingBoost = false;
       let ramTargetPoly = null;
+      u._ambushCharging = false;
 
       // 2. Determine EXACT 3-Tier AI Priority:
       //    Priority 1: Where you're clicking (wantsFire)
@@ -3755,14 +3769,20 @@ export class GameEngine {
           aimTargetX = closeEn.x + closeEn.vx * 0.11;
           aimTargetY = closeEn.y + closeEn.vy * 0.11;
           if (isSmasher) {
-            const edx = closeEn.x - tank.x;
-            const edy = closeEn.y - tank.y;
-            const ed = Math.hypot(edx, edy);
-            const clampD = Math.min(ed, maxActionLeash);
-            goalX = ed > 1 ? (tank.x + (edx / ed) * clampD) : closeEn.x;
-            goalY = ed > 1 ? (tank.y + (edy / ed) * clampD) : closeEn.y;
-            customGoal = true;
-            chargingBoost = true;
+            if (!isStealthAmbush || closeD2 <= 245 * 245) {
+              if (def.stealth && closeD2 <= 245 * 245 && !(isMe && this.admin.invisible)) {
+                tank.stealthAlpha = 1; // Spring the Smol Landmine ambush!
+                u._ambushCharging = true;
+              }
+              const edx = closeEn.x - tank.x;
+              const edy = closeEn.y - tank.y;
+              const ed = Math.hypot(edx, edy);
+              const clampD = Math.min(ed, maxActionLeash);
+              goalX = ed > 1 ? (tank.x + (edx / ed) * clampD) : closeEn.x;
+              goalY = ed > 1 ? (tank.y + (edy / ed) * clampD) : closeEn.y;
+              customGoal = true;
+              chargingBoost = true;
+            }
           } else {
             const desired = Math.atan2(aimTargetY - u.y, aimTargetX - u.x);
             if (Math.abs(wrapAngle(desired - u.angle)) < 0.46) {
@@ -3774,7 +3794,7 @@ export class GameEngine {
           aimTargetX = anyEn.x;
           aimTargetY = anyEn.y;
         }
-      } else {
+      } else if (!isStealthAmbush) {
         // Priority 3: NO enemies on screen & NOT clicking — autonomously farm nearby materials & polygons!
         u.aiPriority = 3;
 
@@ -3863,6 +3883,9 @@ export class GameEngine {
             }
           }
         }
+      } else {
+        // Cloaked Smol Landmine waiting quietly in stealth ambush
+        u.aiPriority = 0;
       }
 
       let steerX = (goalX - u.x) * (customGoal ? 4.4 : 3.1);
@@ -3883,7 +3906,7 @@ export class GameEngine {
         const o = units[j];
         const sx = u.x - o.x;
         const sy = u.y - o.y;
-        const minSep = u.radius * (units.length > 8 ? 2.35 : 2.65);
+        const minSep = u.radius * (units.length > 16 ? 2.15 : units.length > 8 ? 2.35 : 2.65);
         const d2 = sx * sx + sy * sy;
         if (d2 < minSep * minSep && d2 > 0.01) {
           const d = Math.sqrt(d2);
@@ -4270,7 +4293,7 @@ export class GameEngine {
         const diff = wrapAngle(targetAng - tank.angle);
         tank.angle = wrapAngle(tank.angle + diff * aimLerp);
       }
-      tank.spinAngle += ((def.body === 'star' || def.body === 'double_star') ? 2.8 : 1.15) * dt;
+      tank.spinAngle += ((def.body === 'star' || def.body === 'double_star' || def.smolUnitBody === 'star') ? 2.8 : 1.15) * dt;
 
       // Active Melee Ram-Dash (with Ram Charge special stat bonus!)
       if (tank.dashTimer > 0) tank.dashTimer = Math.max(0, tank.dashTimer - dt);
@@ -4293,7 +4316,8 @@ export class GameEngine {
       } else if (def.stealth) {
         const spd = Math.hypot(tank.vx, tank.vy);
         const movingInput = Math.hypot(tank.input.mx || 0, tank.input.my || 0) > 0.05;
-        if (spd < 28 && !movingInput && !tank.input.fire) {
+        const smolCharging = !!(def.smol && tank.smolUnits && tank.smolUnits.some((u) => u.alive && u._ambushCharging));
+        if (spd < 28 && !movingInput && !tank.input.fire && !smolCharging) {
           tank.stealthAlpha = Math.max(0.02, tank.stealthAlpha - def.stealth * 0.45 * dt);
           if (def.mimicCannon) {
             tank.mimicAlpha = Math.min(1, (tank.mimicAlpha || 0) + 2.4 * dt);

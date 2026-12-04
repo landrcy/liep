@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=23';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=23';
-import { renderTankPreview } from './renderer.js?v=23';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=24';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=24';
+import { renderTankPreview } from './renderer.js?v=24';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -350,8 +350,10 @@ class LiepTooltip {
       const mult = def.smolCountMult || 1;
       const maxUnits = (baseCount + val) * mult;
       const aliveCount = (player.smolUnits || []).filter((u) => u.alive).length;
-      const fracLabel = (def.smolStatScale || (1 / 3)) <= 0.2 ? '1/6' : '1/3';
-      liveDetail = `Mini-Tank Squad: ${aliveCount} / ${maxUnits} units (${fracLabel} HP, Dmg, Pen & KB${mult > 1 ? ' · Swarm ×2!' : ''})`;
+      const sc = def.smolStatScale || (1 / 3);
+      const fracLabel = sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
+      const multNote = mult >= 3 ? ' · Micro ×3!' : mult > 1 ? ' · Swarm ×2!' : '';
+      liveDetail = `Mini-Tank Squad: ${aliveCount} / ${maxUnits} units (${fracLabel} HP, Dmg, Pen & KB${multNote})`;
     } else if (spDef.key === 'splitterCount') {
       const tankDef = TANKS[player?.classId] || null;
       const baseSplit = tankDef?.barrels?.find((br) => br.splitBase)?.splitBase || 2;
@@ -421,7 +423,8 @@ class LiepTooltip {
     const traits = [];
     if (def.smol) {
       const baseUnitCount = (def.smolBaseCount || 3) * (def.smolCountMult || 1);
-      const fracLabel = (def.smolStatScale || (1 / 3)) <= 0.2 ? '1/6' : '1/3';
+      const sc = def.smolStatScale || (1 / 3);
+      const fracLabel = sc <= 0.12 ? '1/9' : sc <= 0.2 ? '1/6' : '1/3';
       traits.push({ label: `${baseUnitCount}× Mini-Tanks (${fracLabel} Stats · Collects Drops · [V] Anchor)`, cls: 'is-cyan' });
     }
     if (def.scavenger) traits.push({ label: 'Vacuum & Rear Typed Shots', cls: 'is-cyan' });

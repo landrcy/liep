@@ -3,7 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=23';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=24';
+import { getSpecialStatCost } from './config.js?v=24';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -216,7 +217,17 @@ const PATH_ARCHETYPES = [
     mindsets: ['aggressive', 'farmer', 'greedy'],
     preferLv25: true,
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['smol'], ['smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm']],
+    steps: [
+      ['smol'],
+      ['smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm'],
+      [
+        'smol_triple_shot', 'smol_quad_tank', 'smol_twin_flank',
+        'smol_assassin', 'smol_hunter', 'smol_trapper', 'smol_spark',
+        'smol_destroyer', 'smol_gunner', 'smol_sprayer', 'smol_tri_angle',
+        'smol_spike', 'smol_landmine', 'smol_vanguard',
+        'smol_twin_swarm', 'smol_piranha_swarm', 'smol_micro_swarm',
+      ],
+    ],
   },
   {
     name: 'Melee Colossus',
@@ -417,18 +428,27 @@ export function updateBotAI(tank, engine, dt) {
       while (tank.skillPoints > 0 && spentCount < maxBatch) {
         let spent = false;
 
-        // Smart bots also invest 2-pt pips into their class Special Stat (Prism Pierce, Electric Range, Splitter Count, etc.)!
+        // Smart bots also invest pips into their class Special Stat (Eat Count, More Minions, Prism Pierce, Electric Range, etc.)!
         const spCap = engine.getSpecialCap(tank);
-        const spDesired = Math.min(spCap, sk.id === 'god' || sk.id === 'expert' ? 4 : sk.id === 'high' ? 3 : 2);
+        const spCost = tank.specialKey ? getSpecialStatCost(tank.specialKey) : 2;
+        const spDesired = Math.min(spCap, sk.id === 'god' || sk.id === 'expert' ? 5 : sk.id === 'high' ? 4 : 3);
+        const spPriority = tank.specialKey === 'eatCount' ? 0.52
+          : tank.specialKey === 'moreMinions' ? 0.45
+          : (tank.specialKey === 'prismPierce' || tank.specialKey === 'electricRange' || tank.specialKey === 'splitterCount') ? 0.38
+          : 0.24;
         const wantSpecial = tank.specialKey
-          && tank.skillPoints >= 2
+          && tank.skillPoints >= spCost
           && (tank.specialLevel || 0) < spDesired
-          && (sk.id !== 'none' && mindset !== 'dumb')
-          && Math.random() < (tank.specialKey === 'prismPierce' || tank.specialKey === 'electricRange' || tank.specialKey === 'splitterCount' ? 0.38 : 0.22);
+          && (sk.id !== 'none' && (mindset !== 'dumb' || tank.specialKey === 'eatCount'))
+          && Math.random() < spPriority;
         if (wantSpecial && engine.spendSpecialPoint(tank)) {
           spent = true;
           spentCount++;
           continue;
+        }
+        // Smol bots save up 4 skill pts for More Minions once they have a solid baseline of core stats
+        if (tank.specialKey === 'moreMinions' && (tank.specialLevel || 0) < spDesired && tank.skillPoints < spCost && tank.level >= 32 && sk.id !== 'none' && mindset !== 'dumb') {
+          break;
         }
 
         // High/Expert/God interleave stats evenly up to cap instead of dumping blindly into one stat
@@ -579,10 +599,28 @@ export function updateBotAI(tank, engine, dt) {
   if (ai.thinkTimer === undefined) ai.thinkTimer = Math.random() * 0.065;
   ai.thinkTimer -= dt;
   const distCam = Math.max(Math.abs(tank.x - engine.camera.x), Math.abs(tank.y - engine.camera.y));
-  const thinkInterval = distCam > 1500 ? 0.11 : 0.065;
+  const thinkInterval = def.scavenger
+    ? (distCam > 1500 ? 0.085 : 0.042)
+    : (distCam > 1500 ? 0.11 : 0.065);
   if (ai.thinkTimer > 0 && ai._hasDecision) {
     // Keep aiming smoothly at current locked target every 60Hz tick between decision refreshes
-    if (ai.focusTargetKind === 'tank' && ai.focusTargetId != null) {
+    if (def.scavenger) {
+      if (ai.scavMode === 'parry_bullet' && ai.scavParryProj && ai.scavParryProj.hp > 0 && ai.scavParryProj.life > 0) {
+        tank.input.aimX = ai.scavParryProj.x + (ai.scavParryProj.vx || 0) * 0.03;
+        tank.input.aimY = ai.scavParryProj.y + (ai.scavParryProj.vy || 0) * 0.03;
+      } else if (ai.focusTargetKind === 'tank' && ai.focusTargetId != null) {
+        const locked = engine.tankById.get(ai.focusTargetId);
+        if (locked && locked.alive) {
+          if (ai.scavMode === 'rear_blast') {
+            tank.input.aimX = tank.x - (locked.x - tank.x);
+            tank.input.aimY = tank.y - (locked.y - tank.y);
+          } else if (ai.scavMode === 'homing_attack') {
+            tank.input.aimX = locked.x;
+            tank.input.aimY = locked.y;
+          }
+        }
+      }
+    } else if (ai.focusTargetKind === 'tank' && ai.focusTargetId != null) {
       const locked = engine.tankById.get(ai.focusTargetId);
       if (locked && locked.alive) {
         tank.input.aimX = locked.x;
@@ -827,6 +865,141 @@ export function updateBotAI(tank, engine, dt) {
     + (ai.whiffTimer > 0 ? ai.whiffAngle : 0)
     + (ai.flinchTimer > 0 ? ai.flinchAngle : 0);
 
+  // Smart Scavenger Bot Perception (stomach space, bullet-parry opportunities, pink homing orbs, fitting shapes & shards!)
+  let scavEatBullet = null;
+  let scavHomingCount = 0;
+  let scavPoly = null;
+  let scavShard = null;
+  let scavRemCap = 0;
+  let scavStomachFill = 0;
+  let scavHasAmmo = false;
+  let scavHasBullet = false;
+  let scavVacLen = 108;
+  let scavShardReach = 340;
+  if (def.scavenger) {
+    const scavCfg = def.scavCfg || {};
+    const stomachCap = tank.stomachCap || (12 + (scavCfg.stomachBonus || 0) + (tank.stats.stomachSize || 0) * 8);
+    const stomachUsed = engine.getStomachUsed
+      ? engine.getStomachUsed(tank)
+      : (tank.stomach || []).reduce((s, it) => s + (it.size || 0), 0);
+    scavRemCap = Math.max(0, stomachCap - stomachUsed);
+    scavStomachFill = stomachUsed / Math.max(1, stomachCap);
+    scavHasAmmo = !!(tank.stomach && tank.stomach.length > 0);
+    scavHasBullet = scavHasAmmo && tank.stomach.some((it) => it.isBullet);
+    scavVacLen = tank.vacuumRange || ((108 + (tank.stats.vacuumRange || 0) * 22) * (scavCfg.vacLenMult || 1));
+    scavShardReach = tank.particleVacuumRange || ((340 + (tank.stats.vacuumRange || 0) * 64) * (scavCfg.shardReachMult || 1));
+
+    // Count our live permanent pink homing orbs so we aim AT enemies with fire=true to guide them!
+    for (let i = 0; i < engine.projectiles.length; i++) {
+      const pr = engine.projectiles[i];
+      if (pr.ownerId === tank.id && pr.kind === 'scavHoming' && pr.hp > 0 && pr.life > 0) {
+        scavHomingCount++;
+      }
+    }
+
+    // Ensure Scavenger stays aware of nearby enemies even while focused on a shape
+    if (!bestEnemy) {
+      let nearEn = null;
+      let nearEnD2 = 580 * 580;
+      engine.forEachNear('tanks', tank.x, tank.y, 580, (other) => {
+        if (!other.alive || other === tank || other.stealthAlpha < 0.22) return;
+        if (tank.team && other.team && tank.team === other.team) return;
+        if (engine.isInsideEnemyBase(other.x, other.y, tank.team)) return;
+        const dx = other.x - tank.x;
+        const dy = other.y - tank.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < nearEnD2) {
+          nearEnD2 = d2;
+          nearEn = other;
+        }
+      });
+      if (nearEn) bestEnemy = nearEn;
+    }
+
+    // 1. Detect approaching eatable enemy bullets we can inhale & reflect back!
+    if (scavRemCap >= 0.9 && sk.id !== 'none') {
+      const parryScan = scavVacLen + (sk.id === 'god' || sk.id === 'expert' ? 145 : sk.id === 'high' ? 125 : 95);
+      const spaceMult = scavCfg.bulletSpaceMult || 1.0;
+      let bestParryScore = -1e9;
+      engine.forEachNear('projs', tank.x, tank.y, parryScan, (ep) => {
+        if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === tank.id) return;
+        if (tank.team && ep.team && tank.team === ep.team) return;
+        if (ep.kind === 'vortexOrb' || (ep.kind === 'gateNode' && ep.gateState !== 'fly') || (ep.kind === 'tripwireNode' && ep.gateState !== 'fly')) return;
+        const penRef = Math.max(4, ep.hp);
+        const bulletSpace = Math.min(14.0, Math.max(0.9, 0.75 + penRef * 0.095)) * spaceMult;
+        if (bulletSpace > scavRemCap + 0.01) return;
+
+        const spd2 = (ep.vx || 0) * (ep.vx || 0) + (ep.vy || 0) * (ep.vy || 0);
+        if (spd2 < 900) return;
+        const toTx = tank.x - ep.x;
+        const toTy = tank.y - ep.y;
+        const dot = toTx * ep.vx + toTy * ep.vy;
+        if (dot <= 0) return; // Moving away from us
+        const tClosest = dot / spd2;
+        if (tClosest > 0.72) return;
+        const closestX = ep.x + ep.vx * tClosest;
+        const closestY = ep.y + ep.vy * tClosest;
+        const missD = Math.hypot(tank.x - closestX, tank.y - closestY);
+        const catchBand = tank.radius + (ep.radius || 8) + 86;
+        if (missD > catchBand) return;
+        const dist = Math.hypot(toTx, toTy);
+        if (dist > parryScan) return;
+
+        const score = (parryScan - dist) * 2.2 + (catchBand - missD) * 1.4 + Math.min(80, penRef * 1.1);
+        if (score > bestParryScore) {
+          bestParryScore = score;
+          scavEatBullet = ep;
+        }
+      });
+    }
+
+    // 2. Find best eatable polygon that ACTUALLY FITS in remaining stomach space (prioritizing Pink Crashers for homing orbs!)
+    if (scavRemCap >= 1.2) {
+      let bestScavPolyScore = -1e9;
+      engine.forEachNear('polys', tank.x, tank.y, polyScanRange, (poly) => {
+        if (poly.hp <= 0 || poly.alpha < 0.25 || (poly.scavImmune || 0) > 0) return;
+        const pSpace = engine.getPolygonStomachSize ? engine.getPolygonStomachSize(poly) : 2.0;
+        if (pSpace > scavRemCap + 0.01) return;
+        const dx = poly.x - tank.x;
+        const dy = poly.y - tank.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > polyScanRange) return;
+
+        const isCrasher = poly.type === 'crasher' || poly.type === 'big_crasher';
+        const isBigHoming = !!(scavCfg.bonusHomingOnBig && (poly.type === 'pentagon' || poly.type === 'hexagon' || poly.type === 'octagon'));
+        let val = poly.xp * 2.2;
+        if (isCrasher) val += (scavCfg.homingCount || 1) > 1 ? 650 : 440;
+        if (isBigHoming) val += 340;
+        if (poly.shiny) val += 460;
+        if (poly.type === 'octagon' || poly.type === 'pentagon' || poly.type === 'hexagon') val += 140;
+        const score = val - dist * 0.85;
+        if (score > bestScavPolyScore) {
+          bestScavPolyScore = score;
+          scavPoly = poly;
+        }
+      });
+    }
+
+    // 3. Find nearby XP shards & dropped cannons (0 stomach space — always vacuumable even when stomach is full!)
+    if (engine.shards && engine.shards.length) {
+      const sScan = Math.max(scavShardReach + 80, 480);
+      let bestShardScore = -1e9;
+      engine.forEachNear('shards', tank.x, tank.y, sScan, (sh) => {
+        if (sh.collected || sh.life <= 0 || sh.pickupDelay > 0.12) return;
+        const sd = Math.hypot(sh.x - tank.x, sh.y - tank.y);
+        if (sd > sScan) return;
+        const isCannon = sh.kind === 'cannon';
+        const score = (isCannon ? 420 : 60) + sh.xp * 4.5 - sd * 0.78;
+        if (score > bestShardScore) {
+          bestShardScore = score;
+          scavShard = { x: sh.x, y: sh.y, xp: sh.xp, isCannon, dist: sd };
+        }
+      });
+    }
+
+    ai.scavParryProj = scavEatBullet || null;
+  }
+
   if (fleeThreat) {
     // Definitely can't win — run away decisively with agile sidestepping & recoil boost!
     const fx = tank.x - fleeThreat.x;
@@ -837,12 +1010,37 @@ export function updateBotAI(tank, engine, dt) {
     moveX = fnx - fny * 0.28 * ai.strafeDir;
     moveY = fny + fnx * 0.28 * ai.strafeDir;
 
-    if (def.meleeDash) {
+    if (def.scavenger) {
+      if (scavEatBullet) {
+        // Swallow incoming pursuer bullet while fleeing so we don't spill our stomach!
+        aimX = scavEatBullet.x + (scavEatBullet.vx || 0) * 0.035;
+        aimY = scavEatBullet.y + (scavEatBullet.vy || 0) * 0.035;
+        fire = true;
+        ai.scavMode = 'parry_bullet';
+      } else if (scavHasAmmo) {
+        // Point rear exhaust directly at pursuer so digesting/reflected shots blast behind us!
+        aimX = tank.x + fnx * 260;
+        aimY = tank.y + fny * 260;
+        fire = !!(scavShard || (scavPoly && scavRemCap >= 1.5));
+        ai.scavMode = 'rear_blast';
+      } else if (scavHomingCount > 0) {
+        // Send permanent pink homing orbs at the pursuer to peel them off!
+        aimX = fleeThreat.x;
+        aimY = fleeThreat.y;
+        fire = true;
+        ai.scavMode = 'homing_attack';
+      } else {
+        aimX = tank.x + fnx * 220;
+        aimY = tank.y + fny * 220;
+        fire = !!scavShard;
+        ai.scavMode = 'full_roam';
+      }
+    } else if (def.meleeDash) {
       // Smashers aim AWAY from the threat and Dash to escape!
       aimX = tank.x + fnx * 260;
       aimY = tank.y + fny * 260;
       fire = fd < 420;
-    } else if (!def.scavenger && def.barrels.length && (def.barrels[0].recoil || 0) >= 0.4) {
+    } else if (def.barrels.length && (def.barrels[0].recoil || 0) >= 0.4) {
       // Shoot back at pursuer for recoil escape + defensive screen!
       aimX = fleeThreat.x;
       aimY = fleeThreat.y;
@@ -850,36 +1048,132 @@ export function updateBotAI(tank, engine, dt) {
     } else {
       aimX = fleeThreat.x;
       aimY = fleeThreat.y;
-      fire = !def.scavenger && fd < 460;
+      fire = fd < 460;
     }
   } else if (def.scavenger) {
-    // Scavenger bots vacuum nearby shapes/shards with compact cone and evade aggressive tanks!
-    if (bestEnemy) {
+    // Full Smart Scavenger Brain: bullet-eating parry, pink homing orb guidance, rear-exhaust combat & stomach-fit farming!
+    const ed = bestEnemy ? Math.max(1, Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y)) : Infinity;
+    const combatEngageR = scavHomingCount > 0 ? 620 : (scavHasAmmo ? 520 : 410);
+
+    if (scavEatBullet) {
+      // Priority 1: Parry & swallow incoming enemy bullets right into our stomach to reflect them back!
+      aimX = scavEatBullet.x + (scavEatBullet.vx || 0) * 0.035;
+      aimY = scavEatBullet.y + (scavEatBullet.vy || 0) * 0.035;
+      fire = true;
+      ai.scavMode = 'parry_bullet';
+      if (bestEnemy && ed < 300) {
+        const edx = bestEnemy.x - tank.x;
+        const edy = bestEnemy.y - tank.y;
+        moveX = -(edx / ed) * 0.65 - (edy / ed) * 0.35 * ai.strafeDir;
+        moveY = -(edy / ed) * 0.65 + (edx / ed) * 0.35 * ai.strafeDir;
+      } else {
+        // Hold steady along the bullet's path so the vacuum mouth cleanly inhales it!
+        const bdx = scavEatBullet.x - tank.x;
+        const bdy = scavEatBullet.y - tank.y;
+        const bd = Math.max(1, Math.hypot(bdx, bdy));
+        moveX = (bdx / bd) * 0.25;
+        moveY = (bdy / bd) * 0.25;
+      }
+    } else if (bestEnemy && ed < combatEngageR) {
       const edx = bestEnemy.x - tank.x;
       const edy = bestEnemy.y - tank.y;
-      const ed = Math.max(1, Math.hypot(edx, edy));
-      if (ed < 410) {
-        moveX = -edx / ed - (edy / ed) * 0.34 * ai.strafeDir;
-        moveY = -edy / ed + (edx / ed) * 0.34 * ai.strafeDir;
-        // Point rear cannon toward pursuer so digesting bullets shoot back at them!
-        aimX = tank.x - edx;
-        aimY = tank.y - edy;
+      const enx = edx / ed;
+      const eny = edy / ed;
+      const leadT = Math.min(0.32, (ed / 540) * sk.leadFactor);
+      const leadX = bestEnemy.x + (bestEnemy.vx || 0) * leadT;
+      const leadY = bestEnemy.y + (bestEnemy.vy || 0) * leadT;
+
+      if (scavHomingCount > 0 && !(ed < 210 && scavHasBullet)) {
+        // Priority 2: Actively steer permanent pink homing orbs straight onto the enemy (click/fire=true + aim AT enemy)!
+        aimX = leadX;
+        aimY = leadY;
         fire = true;
+        ai.scavMode = 'homing_attack';
+        const idealHomingD = 360;
+        const radial = ed > idealHomingD + 60 ? 0.68 : ed < idealHomingD - 55 ? -0.88 : -0.10;
+        moveX = enx * radial - eny * 0.66 * ai.strafeDir;
+        moveY = eny * radial + enx * 0.66 * ai.strafeDir;
+      } else if (scavHasAmmo && (scavHasBullet || scavStomachFill >= 0.30 || ed < 440)) {
+        // Priority 3: Flip REAR exhaust directly at the enemy so digested/reflected shots hammer them!
+        aimX = tank.x - (leadX - tank.x);
+        aimY = tank.y - (leadY - tank.y);
+        ai.scavMode = 'rear_blast';
+        // Keep vacuum active only if there are nearby shards (0 space) or an eatable shape ahead of our nose
+        fire = !!(scavShard && scavShard.dist < scavShardReach) || (scavRemCap >= 2.0 && !!scavPoly);
+        const idealRearD = scavHasBullet ? 295 : 285;
+        const radial = ed > idealRearD + 65 ? 0.65 : ed < idealRearD - 55 ? -0.86 : 0;
+        moveX = enx * radial - eny * 0.58 * ai.strafeDir;
+        moveY = eny * radial + enx * 0.58 * ai.strafeDir;
+      } else if (scavPoly && Math.hypot(scavPoly.x - tank.x, scavPoly.y - tank.y) < 440 && Math.hypot(scavPoly.x - bestEnemy.x, scavPoly.y - bestEnemy.y) > 130) {
+        // Priority 4A: Stomach empty during skirmish — quickly gulp a nearby fitting shape to load rear ammo!
+        const pdx = scavPoly.x - tank.x;
+        const pdy = scavPoly.y - tank.y;
+        const pd = Math.max(1, Math.hypot(pdx, pdy));
+        aimX = scavPoly.x;
+        aimY = scavPoly.y;
+        fire = true;
+        ai.scavMode = 'eat_shape';
+        moveX = (pdx / pd) * 0.85 - enx * 0.35;
+        moveY = (pdy / pd) * 0.85 - eny * 0.35;
+      } else {
+        // Priority 4B: Stomach empty & no safe shape — face enemy at safe range with vacuum open to catch their next shot!
+        aimX = leadX;
+        aimY = leadY;
+        fire = scavRemCap >= 1.0;
+        ai.scavMode = 'parry_ready';
+        const radial = ed < 320 ? -0.82 : ed > 400 ? 0.50 : 0;
+        moveX = enx * radial - eny * 0.64 * ai.strafeDir;
+        moveY = eny * radial + enx * 0.64 * ai.strafeDir;
       }
-    }
-    if (bestPoly && (!bestEnemy || Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) >= 410)) {
-      const pdx = bestPoly.x - tank.x;
-      const pdy = bestPoly.y - tank.y;
-      const pd = Math.max(1, Math.hypot(pdx, pdy));
-      aimX = bestPoly.x;
-      aimY = bestPoly.y;
+    } else if (scavShard && (scavShard.isCannon || scavShard.xp >= 14 || scavRemCap < 1.8 || !scavPoly || scavShard.dist < scavShardReach * 0.72)) {
+      // Farming A: Vacuum nearby XP shards & dropped cannons (takes 0 stomach space — works even when 100% full!)
+      const sdx = scavShard.x - tank.x;
+      const sdy = scavShard.y - tank.y;
+      const sd = Math.max(1, Math.hypot(sdx, sdy));
+      aimX = scavShard.x;
+      aimY = scavShard.y;
       fire = true;
-      if (pd > 78) {
+      ai.scavMode = 'vac_shard';
+      if (sd > scavShardReach * 0.42) {
+        moveX = sdx / sd;
+        moveY = sdy / sd;
+      }
+    } else if (scavPoly) {
+      // Farming B: Boldly drive right up to fitting shapes / Pink Crashers (Scavenger is 100% contact-immune to polygons!)
+      const pdx = scavPoly.x - tank.x;
+      const pdy = scavPoly.y - tank.y;
+      const pd = Math.max(1, Math.hypot(pdx, pdy));
+      aimX = scavPoly.x;
+      aimY = scavPoly.y;
+      fire = true;
+      ai.scavMode = 'eat_shape';
+      if (pd > Math.min(scavVacLen * 0.58, tank.radius + scavPoly.radius + 34)) {
         moveX = pdx / pd;
         moveY = pdy / pd;
       }
-    } else if (!bestEnemy) {
-      fire = true;
+    } else {
+      // Farming C: Stomach full or no nearby shapes — roam toward center/enemies to unload rear exhaust cleanly!
+      ai.scavMode = 'full_roam';
+      const cx = engine.arenaW * 0.5 - tank.x;
+      const cy = engine.arenaH * 0.5 - tank.y;
+      const cd = Math.hypot(cx, cy) || 1;
+      if (bestEnemy) {
+        const edx = bestEnemy.x - tank.x;
+        const edy = bestEnemy.y - tank.y;
+        moveX = edx / ed;
+        moveY = edy / ed;
+        aimX = scavHasAmmo ? (tank.x - edx) : bestEnemy.x;
+        aimY = scavHasAmmo ? (tank.y - edy) : bestEnemy.y;
+        fire = scavHomingCount > 0;
+      } else {
+        if (cd > mapMinDim * 0.14) {
+          moveX = moveX * 0.45 + (cx / cd) * 0.55;
+          moveY = moveY * 0.45 + (cy / cd) * 0.55;
+        }
+        aimX = tank.x + moveX * 220;
+        aimY = tank.y + moveY * 220;
+        fire = false; // Don't pointlessly run vacuum when stomach is full & nothing is nearby!
+      }
     }
   } else if (def.mimicCannon && !bestEnemy && Math.random() < 0.015) {
     // Mimic bots occasionally hold still to disguise as a fake cannon bait!
@@ -995,7 +1289,7 @@ export function updateBotAI(tank, engine, dt) {
   }
 
   // 3B. Actively hunt & collect nearby XP pickups, launched cannons, AND get baited by Mimic fake cannons!
-  if (!tank.isBoss && !lowHp && !fleeThreat) {
+  if (!tank.isBoss && !lowHp && !fleeThreat && !def.scavenger) {
     const enemyClose = bestEnemy && Math.hypot(bestEnemy.x - tank.x, bestEnemy.y - tank.y) < (mindset === 'greedy' ? 190 : 260);
     if (!enemyClose) {
       const scanR = mindset === 'greedy' ? 620 : mindset === 'farmer' ? 540 : 460;
@@ -1088,6 +1382,8 @@ export function updateBotAI(tank, engine, dt) {
     engine.forEachNear('projs', tank.x, tank.y, effDodgeR + 90, (p) => {
       if (p.ownerId === tank.id) return;
       if (tank.team && p.team && tank.team === p.team) return;
+      // Don't dodge the exact incoming bullet our Scavenger vacuum is actively parrying & swallowing!
+      if (scavEatBullet && p === scavEatBullet) return;
 
       // Active Electric Gate / Tripwire beam avoidance (steer cleanly away from the crackling/amber line!)
       if (

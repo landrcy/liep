@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=23';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=23';
-import { renderTankPreview } from './renderer.js?v=23';
-import { sfx } from './audio.js?v=23';
-import { ClassTreeView } from './tree.js?v=23';
-import { tooltip } from './tooltip.js?v=23';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=23';
+} from './config.js?v=24';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=24';
+import { renderTankPreview } from './renderer.js?v=24';
+import { sfx } from './audio.js?v=24';
+import { ClassTreeView } from './tree.js?v=24';
+import { tooltip } from './tooltip.js?v=24';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=24';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -738,12 +738,15 @@ export class GameUI {
     const isLv25Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 25);
     const isLv20Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 20);
     const isLv35Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 35 && TANKS[cid]?.smol);
+    const isLv50Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 50 && TANKS[cid]?.smol);
     this.el.upgradeTitle.textContent = tierNum === 7
       ? 'Final Mythic (Lv 125)'
       : tierNum === 6
       ? 'Ascended (Lv 90)'
       : tierNum === 5
       ? 'Apex Evolution (Lv 60)'
+      : isLv50Smol
+      ? 'Smol Tier 4 (Lv 50)'
       : isLv35Smol
       ? 'Smol Evolutions (Lv 35)'
       : isLv25Only
@@ -790,6 +793,11 @@ export class GameUI {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag';
         tag.textContent = 'APEX';
+        btn.appendChild(tag);
+      } else if (def.unlockLevel === 50) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag';
+        tag.textContent = 'LV 50';
         btn.appendChild(tag);
       } else if (def.unlockLevel === 35) {
         const tag = document.createElement('span');
