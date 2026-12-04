@@ -6,8 +6,8 @@
 // Features 0ms Guest Client-Side Prediction & reconciliation, 30Hz adaptive delta snapshots, static-map & meta caching,
 // packet-loss keyframe self-healing, live RTT ping measurement, single-best-link routing, and background-tab Host yield.
 
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=34';
-import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=34';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=35';
+import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=35';
 
 // Permanent app namespace — NEVER tie to patch numbers so cached & fresh tabs always meet in the same lobby!
 const APP_ID = 'landrcy.github.io/liep';
@@ -259,8 +259,12 @@ export class OnlineSession {
           const now = performance.now();
           const dt = Math.min(0.05, Math.max(0.01, (now - this._bgLastMs) / 1000));
           this._bgLastMs = now;
-          this.engine.step(dt);
-          this.tick(dt);
+          try {
+            if (this.peers.size > 0) {
+              this.engine.step(dt);
+            }
+            this.tick(dt);
+          } catch {}
           // If Host stays hidden >4s and an active foreground peer exists, smoothly hand off Host!
           if (now - this._hiddenSince > 4000) {
             let hasActiveForegroundPeer = false;

@@ -1,10 +1,10 @@
 // liep.io Interactive Custom Tank Builder (v33)
 // Snap Diep barrels, auto-turrets, hulls, modules & mechanical projectile types onto your own tank and deploy live!
 
-import { TANKS } from './tanks.js?v=34';
-import { renderTankPreview } from './renderer.js?v=34';
-import { progression } from './progression.js?v=34';
-import { sfx } from './audio.js?v=34';
+import { TANKS } from './tanks.js?v=35';
+import { renderTankPreview } from './renderer.js?v=35';
+import { progression } from './progression.js?v=35';
+import { sfx } from './audio.js?v=35';
 
 const SAVES_KEY = 'liep_custom_tanks_v1';
 const DEG = Math.PI / 180;
@@ -30,15 +30,35 @@ const BODY_SHAPES = [
 
 const BARREL_SHAPES = [
   { id: 'normal', name: 'Standard Cannon' },
+  { id: 'heavy', name: 'Heavy Siege Bore' },
+  { id: 'gatling', name: 'Gatling Jacket' },
+  { id: 'trap', name: 'Flared Machine Gun' },
   { id: 'trapper', name: 'Trapper Flared' },
   { id: 'drone', name: 'Drone Bay' },
-  { id: 'launcher', name: 'Rocket Launcher' },
+  { id: 'swarm', name: 'Swarm Chute' },
+  { id: 'factory', name: 'Foundry Hangar' },
+  { id: 'rocket', name: 'Rocket Thruster' },
+  { id: 'skimmer', name: 'Skimmer Rotor' },
+  { id: 'glider', name: 'Glider Delta Wing' },
+  { id: 'sidewinder', name: 'Sidewinder Vane' },
+  { id: 'autoshell', name: 'Auto-Shell Turret' },
+  { id: 'trapshell', name: 'Trap-Shell Flange' },
+  { id: 'swarmpod', name: 'Swarm-Pod Bay' },
+  { id: 'cluster', name: 'Cluster Mortar' },
   { id: 'rail', name: 'Railgun' },
   { id: 'beam', name: 'Prism Beam' },
+  { id: 'prism', name: 'Crystal Prism' },
+  { id: 'tesla', name: 'Tesla Coil' },
   { id: 'vortex', name: 'Vortex Coil' },
   { id: 'splitter', name: 'Splitter Barrel' },
+  { id: 'ricochet', name: 'Ricochet Deflector' },
+  { id: 'blade', name: 'Boomerang Chute' },
   { id: 'gate', name: 'Gate Emitter' },
-  { id: 'shotgun', name: 'Shotgun Muzzle' },
+  { id: 'stasis', name: 'Stasis Emitter' },
+  { id: 'caltrop', name: 'Caltrop Serrated' },
+  { id: 'decoy', name: 'Decoy Stealth Hood' },
+  { id: 'shotgun', name: 'Shotgun Choke' },
+  { id: 'bloat', name: 'Pressure Bladder' },
 ];
 
 const PROJ_TYPES = [
@@ -161,7 +181,7 @@ const PRESETS = [
       barrels: [0, 90, 180, 270].map((a, i) =>
         makeBarrel({
           angleDeg: a,
-          shape: 'launcher',
+          shape: 'skimmer',
           proj: 'skimmerShell',
           length: 2.15,
           width: 1.1,
@@ -189,8 +209,8 @@ const PRESETS = [
       fovMult: 1.35,
       barrels: [
         makeBarrel({ angleDeg: 0, shape: 'rail', proj: 'railSlug', length: 2.75, width: 0.52, reload: 1.15, dmg: 2.2, pen: 2.6, spd: 2.35, size: 0.8 }),
-        makeBarrel({ angleDeg: -26, shape: 'launcher', proj: 'gliderShell', length: 2.0, width: 0.92, reload: 1.35, dmg: 1.4, pen: 1.7, spd: 0.92, size: 1.3, delay: 0.25 }),
-        makeBarrel({ angleDeg: 26, shape: 'launcher', proj: 'gliderShell', length: 2.0, width: 0.92, reload: 1.35, dmg: 1.4, pen: 1.7, spd: 0.92, size: 1.3, delay: 0.75 }),
+        makeBarrel({ angleDeg: -26, shape: 'glider', proj: 'gliderShell', length: 2.0, width: 0.92, reload: 1.35, dmg: 1.4, pen: 1.7, spd: 0.92, size: 1.3, delay: 0.25 }),
+        makeBarrel({ angleDeg: 26, shape: 'glider', proj: 'gliderShell', length: 2.0, width: 0.92, reload: 1.35, dmg: 1.4, pen: 1.7, spd: 0.92, size: 1.3, delay: 0.75 }),
         makeBarrel({ angleDeg: 150, shape: 'normal', proj: 'bullet', length: 1.55, width: 0.58, reload: 0.7, dmg: 0.7, recoil: 1.2 }),
         makeBarrel({ angleDeg: -150, shape: 'normal', proj: 'bullet', length: 1.55, width: 0.58, reload: 0.7, dmg: 0.7, recoil: 1.2 }),
       ],
@@ -208,10 +228,10 @@ const PRESETS = [
       fovMult: 1.32,
       maxDrones: 24,
       barrels: [
-        makeBarrel({ angleDeg: -20, shape: 'launcher', proj: 'swarmPod', length: 2.05, width: 1.0, reload: 1.25, dmg: 1.4, pen: 1.7, spd: 0.95, size: 1.35, delay: 0 }),
-        makeBarrel({ angleDeg: 20, shape: 'launcher', proj: 'swarmPod', length: 2.05, width: 1.0, reload: 1.25, dmg: 1.4, pen: 1.7, spd: 0.95, size: 1.35, delay: 0.5 }),
-        makeBarrel({ angleDeg: 90, shape: 'drone', proj: 'swarm', length: 1.5, width: 0.85, reload: 0.65, dmg: 0.95, pen: 1.15, spd: 1.4, size: 0.75 }),
-        makeBarrel({ angleDeg: -90, shape: 'drone', proj: 'swarm', length: 1.5, width: 0.85, reload: 0.65, dmg: 0.95, pen: 1.15, spd: 1.4, size: 0.75 }),
+        makeBarrel({ angleDeg: -20, shape: 'swarmpod', proj: 'swarmPod', length: 2.05, width: 1.0, reload: 1.25, dmg: 1.4, pen: 1.7, spd: 0.95, size: 1.35, delay: 0 }),
+        makeBarrel({ angleDeg: 20, shape: 'swarmpod', proj: 'swarmPod', length: 2.05, width: 1.0, reload: 1.25, dmg: 1.4, pen: 1.7, spd: 0.95, size: 1.35, delay: 0.5 }),
+        makeBarrel({ angleDeg: 90, shape: 'swarm', proj: 'swarm', length: 1.5, width: 0.85, reload: 0.65, dmg: 0.95, pen: 1.15, spd: 1.4, size: 0.75 }),
+        makeBarrel({ angleDeg: -90, shape: 'swarm', proj: 'swarm', length: 1.5, width: 0.85, reload: 0.65, dmg: 0.95, pen: 1.15, spd: 1.4, size: 0.75 }),
       ],
       turrets: [
         makeTurret({ offsetR: 0.55, offsetAngleDeg: 140, size: 0.36, proj: 'teslaArc' }),
@@ -231,9 +251,9 @@ const PRESETS = [
       fovMult: 1.3,
       orbitShields: 6,
       barrels: [
-        makeBarrel({ angleDeg: 0, shape: 'launcher', proj: 'autoShell', length: 2.25, width: 1.18, reload: 1.25, dmg: 1.65, pen: 2.1, spd: 0.85, size: 1.5 }),
-        makeBarrel({ angleDeg: 120, shape: 'trapper', proj: 'trapShell', length: 1.95, width: 1.05, reload: 1.3, dmg: 1.35, pen: 1.85, spd: 0.9, size: 1.3, delay: 0.33 }),
-        makeBarrel({ angleDeg: -120, shape: 'trapper', proj: 'trapShell', length: 1.95, width: 1.05, reload: 1.3, dmg: 1.35, pen: 1.85, spd: 0.9, size: 1.3, delay: 0.66 }),
+        makeBarrel({ angleDeg: 0, shape: 'autoshell', proj: 'autoShell', length: 2.25, width: 1.18, reload: 1.25, dmg: 1.65, pen: 2.1, spd: 0.85, size: 1.5 }),
+        makeBarrel({ angleDeg: 120, shape: 'trapshell', proj: 'trapShell', length: 1.95, width: 1.05, reload: 1.3, dmg: 1.35, pen: 1.85, spd: 0.9, size: 1.3, delay: 0.33 }),
+        makeBarrel({ angleDeg: -120, shape: 'trapshell', proj: 'trapShell', length: 1.95, width: 1.05, reload: 1.3, dmg: 1.35, pen: 1.85, spd: 0.9, size: 1.3, delay: 0.66 }),
       ],
       turrets: [
         makeTurret({ offsetR: 0, size: 0.5, reload: 0.5, dmg: 1.25, proj: 'railSlug' }),

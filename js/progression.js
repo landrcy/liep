@@ -1,7 +1,7 @@
 // liep.io Progression, Achievements, Tank Discovery Tracker, Unlockable Cosmetics & Profile Modal (v33)
 
-import { TANKS } from './tanks.js?v=34';
-import { sfx } from './audio.js?v=34';
+import { TANKS } from './tanks.js?v=35';
+import { sfx } from './audio.js?v=35';
 
 const STORAGE_KEY = 'liep_profile_v1';
 
@@ -17,7 +17,7 @@ export const ACHIEVEMENTS = [
   { id: 'megaship_captain', icon: '▲', name: 'Megaship Captain',  desc: 'Evolve into any Level 200 Final Megaship.' },
   { id: 'demolitionist',    icon: '▣', name: 'Demolitionist',     desc: 'Shatter 5 Destructible Asteroid Walls.' },
   { id: 'portal_jumper',    icon: '◎', name: 'Warp Runner',       desc: 'Jump through Teleporter Portals 10 times.' },
-  { id: 'speed_demon',      icon: '»', name: 'Slipstream',        desc: 'Surge across 10 Speed Boost Pads.' },
+  { id: 'speed_demon',      icon: '❖', name: 'Apex Sovereign',    desc: 'Reach Level 150 and unlock a Tier 8 Sovereign class.' },
   { id: 'royale_champ',     icon: '♛', name: 'Royale Champion',   desc: 'Win a Battle Royale match (#1 Last Tank Standing).' },
   { id: 'tank_collector',   icon: '◧', name: 'Tank Collector',    desc: 'Discover 25 unique playable tank classes.' },
   { id: 'master_arsenal',   icon: '◩', name: 'Master Arsenal',    desc: 'Discover 100 unique playable tank classes.' },
@@ -216,6 +216,9 @@ export class ProgressionManager {
     if (this.playableSet.has(classId) && !this.discoveredSet.has(classId)) {
       this.discoveredSet.add(classId);
       changed = true;
+    }
+    if (def.tier >= 8 && !def.adminOnly && !def.customTank) {
+      this.unlock('speed_demon');
     }
     if (def.megaship && !def.adminOnly && !def.customTank) {
       this.unlock('megaship_captain');
@@ -469,7 +472,7 @@ export class ProgressionManager {
           <div class="prof-stat"><span>3D / 4D Destroyed</span><strong>${t.shapes3d4d}</strong></div>
           <div class="prof-stat"><span>Asteroids Shattered</span><strong>${t.asteroids}</strong></div>
           <div class="prof-stat"><span>Portals Jumped</span><strong>${t.portals}</strong></div>
-          <div class="prof-stat"><span>Boost Pads Hit</span><strong>${t.boostPads}</strong></div>
+          <div class="prof-stat"><span>Custom Tanks Built</span><strong>${t.customDeployed}</strong></div>
         </div>
       `;
       return;

@@ -3,11 +3,11 @@
 // + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
 // Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=34';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=34';
-import { getTankPreviewDataURL } from './renderer.js?v=34';
-import { tooltip } from './tooltip.js?v=34';
-import { progression } from './progression.js?v=34';
+import { SPECIAL_STAT_DEFS } from './config.js?v=35';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=35';
+import { getTankPreviewDataURL } from './renderer.js?v=35';
+import { tooltip } from './tooltip.js?v=35';
+import { progression } from './progression.js?v=35';
 
 export const BRANCH_TABS = [
   { id: 'all',          label: 'Full Tree',             color: '#ffffff' },
@@ -583,9 +583,15 @@ export class ClassTreeView {
       scavenger: 'scavenger', gulper: 'scavenger', recycler: 'scavenger', siphon: 'scavenger', combustor: 'scavenger', harvester: 'scavenger',
       brawler: 'brawler', smasher: 'brawler', charger: 'brawler', vanguard: 'brawler', rocket_ram: 'brawler', aegis_ram: 'brawler',
       smol: 'smol',
-      megaship_twin: 'twin', megaship_sniper: 'sniper', megaship_mg: 'machine_gun', megaship_flank: 'flank_guard',
-      megaship_artificer: 'artificer', megaship_stratagier: 'stratagier', megaship_scavenger: 'scavenger',
-      megaship_melee: 'brawler', smol_final_boss: 'smol',
+      megaship_twin: 'twin', megaship_twin_flak: 'twin',
+      megaship_sniper: 'sniper', megaship_sniper_hive: 'sniper',
+      megaship_mg: 'machine_gun', megaship_mg_deluge: 'machine_gun',
+      megaship_flank: 'flank_guard', megaship_flank_comet: 'flank_guard',
+      megaship_artificer: 'artificer', megaship_artificer_void: 'artificer',
+      megaship_stratagier: 'stratagier', megaship_stratagier_web: 'stratagier',
+      megaship_scavenger: 'scavenger', megaship_scavenger_reactor: 'scavenger',
+      megaship_melee: 'brawler', megaship_melee_eclipse: 'brawler',
+      smol_final_boss: 'smol', smol_final_eclipse: 'smol',
       zeus: 'artificer', arc_monarch: 'artificer', storm_archon: 'artificer',
     }));
 

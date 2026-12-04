@@ -2,8 +2,9 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=34';
-import { applyBranchExpansions } from './tanks_expansions.js?v=34';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=35';
+import { applyBranchExpansions } from './tanks_expansions.js?v=35';
+import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=35';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;
@@ -7166,8 +7167,18 @@ const TIER7_UPGRADE_MAP = {
 // Merge Secret Admin-Panel-Only 20-Tier Branching Path (strictly hidden from normal tanks & bots!)
 Object.assign(TANKS, buildAdminPathTanks());
 
+// Apply base Tier 7 -> Tier 8 map BEFORE branch & high-tier expansions so expansion links are preserved!
+for (const [tid, upgs] of Object.entries(TIER7_UPGRADE_MAP)) {
+  if (TANKS[tid]) TANKS[tid].upgrades = [...upgs];
+}
+
 // Merge v31 True-to-Diep.io Balanced Branch Expansions & Rocketeer-Style Projectile Classes!
 applyBranchExpansions(TANKS, { b, ringBarrels, autoTurret });
+
+// Merge v35 High-Tier Multi-Path Expansions (+18 Tier 8, +18 Tier 9, +9 Alternate Tier 10 Final Megaships)
+// and canonical mechanical barrel silhouettes so every distinct weapon has an unmistakable cannon!
+applyHighTierExpansions(TANKS, { b, ringBarrels, autoTurret });
+applyCanonicalBarrelShapes(TANKS);
 
 // Backfill `id`, `parents`, `cap12`, `baseChainRange`, `specialStat`, and verify every upgrade target exists!
 for (const [id, def] of Object.entries(TANKS)) {
@@ -7176,7 +7187,7 @@ for (const [id, def] of Object.entries(TANKS)) {
   def.body = def.body || 'circle';
   def.barrels = def.barrels || [];
   def.turrets = def.turrets || [];
-  def.upgrades = TIER7_UPGRADE_MAP[id] ? [...TIER7_UPGRADE_MAP[id]] : (def.upgrades || []);
+  def.upgrades = def.upgrades || [];
   def.fovMult = def.fovMult ?? 1.0;
   def.sizeMult = def.sizeMult ?? 1.0;
   def.speedMult = def.speedMult ?? 1.0;
@@ -7318,30 +7329,36 @@ export const BOT_UPGRADE_CLASSES = {
     'smol_omni_squad', 'smol_rail_storm', 'smol_nova_squad', 'smol_valkyrie_wing', 'smol_saw_titan', 'smol_ultra_swarm', 'smol_rocket_armada', 'smol_swarm_pods',
   ],
   8: [
-    'twin_t8_salvo', 'twin_t8_nova', 'twin_t8_prism', 'twin_t8_carrier', 'twin_t8_flak',
-    'sniper_t8_rail', 'sniper_t8_specter', 'sniper_t8_mancer', 'sniper_t8_factory', 'sniper_t8_bastion',
-    'mg_t8_breaker', 'mg_t8_gatling', 'mg_t8_deluge', 'mg_t8_nova_sac', 'mg_t8_rocketry',
-    'flank_t8_starjet', 'flank_t8_broadside', 'flank_t8_orbital', 'flank_t8_skymaster', 'flank_t8_autoswarm',
-    'art_t8_thunder', 'art_t8_solar', 'art_t8_void', 'art_t8_dynamo', 'art_t8_propulsor',
-    'strat_t8_labyrinth', 'strat_t8_prism_gate', 'strat_t8_ambush', 'strat_t8_sapper', 'strat_t8_tactician',
-    'scav_t8_furnace', 'scav_t8_vortex', 'scav_t8_leviathan', 'scav_t8_combustor', 'scav_t8_harvester',
-    'melee_t8_flail', 'melee_t8_reaper', 'melee_t8_ram', 'melee_t8_meteor', 'melee_t8_aegis',
-    'smol_t8_gunfleet', 'smol_t8_arcfleet', 'smol_t8_ironwing', 'smol_t8_hivecloud',
+    'twin_t8_salvo', 'twin_t8_nova', 'twin_t8_prism', 'twin_t8_carrier', 'twin_t8_flak', 'twin_t8_ricochet', 'twin_t8_dual_armada',
+    'sniper_t8_rail', 'sniper_t8_specter', 'sniper_t8_mancer', 'sniper_t8_factory', 'sniper_t8_bastion', 'sniper_t8_void_stalker', 'sniper_t8_swarm_lord',
+    'mg_t8_breaker', 'mg_t8_gatling', 'mg_t8_deluge', 'mg_t8_nova_sac', 'mg_t8_rocketry', 'mg_t8_mortar_titan', 'mg_t8_geyser',
+    'flank_t8_starjet', 'flank_t8_broadside', 'flank_t8_orbital', 'flank_t8_skymaster', 'flank_t8_autoswarm', 'flank_t8_gyro_blade', 'flank_t8_pulsar_octo',
+    'art_t8_thunder', 'art_t8_solar', 'art_t8_void', 'art_t8_dynamo', 'art_t8_propulsor', 'art_t8_obelisk', 'art_t8_gravity_saw',
+    'strat_t8_labyrinth', 'strat_t8_prism_gate', 'strat_t8_ambush', 'strat_t8_sapper', 'strat_t8_tactician', 'strat_t8_caltrop_king', 'strat_t8_stasis_nexus',
+    'scav_t8_furnace', 'scav_t8_vortex', 'scav_t8_leviathan', 'scav_t8_combustor', 'scav_t8_harvester', 'scav_t8_plasma_maw', 'scav_t8_scrap_carrier',
+    'melee_t8_flail', 'melee_t8_reaper', 'melee_t8_ram', 'melee_t8_meteor', 'melee_t8_aegis', 'melee_t8_vortex_ram', 'melee_t8_eclipse_saw',
+    'smol_t8_gunfleet', 'smol_t8_arcfleet', 'smol_t8_ironwing', 'smol_t8_hivecloud', 'smol_t8_prismfleet', 'smol_t8_siegefleet',
   ],
   9: [
-    'twin_t9_tempest', 'twin_t9_prismatic', 'twin_t9_scatter',
-    'sniper_t9_horizon', 'sniper_t9_hive', 'sniper_t9_citadel',
-    'mg_t9_artillery', 'mg_t9_firestorm', 'mg_t9_leviathan', 'mg_t9_rocket_titan',
-    'flank_t9_valkyrie', 'flank_t9_constellation', 'flank_t9_tempest',
-    'art_t9_plasma_storm', 'art_t9_cosmic_well', 'art_t9_radiant',
-    'strat_t9_matrix', 'strat_t9_trapsmith', 'strat_t9_citadel',
-    'scav_t9_behemoth', 'scav_t9_singularity', 'scav_t9_foundry',
-    'melee_t9_dreadnought', 'melee_t9_wraith', 'melee_t9_colossus',
-    'smol_t9_vanguard', 'smol_t9_armada',
+    'twin_t9_tempest', 'twin_t9_prismatic', 'twin_t9_scatter', 'twin_t9_ricochet_nova', 'twin_t9_armada_carrier',
+    'sniper_t9_horizon', 'sniper_t9_hive', 'sniper_t9_citadel', 'sniper_t9_eclipse_rail', 'sniper_t9_overmind',
+    'mg_t9_artillery', 'mg_t9_firestorm', 'mg_t9_leviathan', 'mg_t9_rocket_titan', 'mg_t9_siege_mortar', 'mg_t9_hydra_rockets',
+    'flank_t9_valkyrie', 'flank_t9_constellation', 'flank_t9_tempest', 'flank_t9_hyper_sawjet', 'flank_t9_solar_octo',
+    'art_t9_plasma_storm', 'art_t9_cosmic_well', 'art_t9_radiant', 'art_t9_prism_monolith', 'art_t9_maelstrom_well',
+    'strat_t9_matrix', 'strat_t9_trapsmith', 'strat_t9_citadel', 'strat_t9_bramble_keep', 'strat_t9_prism_labyrinth',
+    'scav_t9_behemoth', 'scav_t9_singularity', 'scav_t9_foundry', 'scav_t9_abyss_maw', 'scav_t9_fleet_recycler',
+    'melee_t9_dreadnought', 'melee_t9_wraith', 'melee_t9_colossus', 'melee_t9_gravity_titan', 'melee_t9_phantom_reaper',
+    'smol_t9_vanguard', 'smol_t9_armada', 'smol_t9_starwing', 'smol_t9_siegewing',
   ],
   10: [
-    'megaship_twin', 'megaship_sniper', 'megaship_mg', 'megaship_flank',
-    'megaship_artificer', 'megaship_stratagier', 'megaship_scavenger', 'megaship_melee',
-    'smol_final_boss',
+    'megaship_twin', 'megaship_twin_flak',
+    'megaship_sniper', 'megaship_sniper_hive',
+    'megaship_mg', 'megaship_mg_deluge',
+    'megaship_flank', 'megaship_flank_comet',
+    'megaship_artificer', 'megaship_artificer_void',
+    'megaship_stratagier', 'megaship_stratagier_web',
+    'megaship_scavenger', 'megaship_scavenger_reactor',
+    'megaship_melee', 'megaship_melee_eclipse',
+    'smol_final_boss', 'smol_final_eclipse',
   ],
 };

@@ -1,15 +1,15 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=34';
-import { TANKS } from './tanks.js?v=34';
-import { GameEngine } from './engine.js?v=34';
-import { ArenaRenderer } from './renderer.js?v=34';
-import { GameUI } from './ui.js?v=34';
-import { AdminPanel } from './admin.js?v=34';
-import { sfx } from './audio.js?v=34';
-import { OnlineSession } from './net.js?v=34';
-import { progression } from './progression.js?v=34';
-import { CustomTankBuilder } from './custom_tank.js?v=34';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=35';
+import { TANKS } from './tanks.js?v=35';
+import { GameEngine } from './engine.js?v=35';
+import { ArenaRenderer } from './renderer.js?v=35';
+import { GameUI } from './ui.js?v=35';
+import { AdminPanel } from './admin.js?v=35';
+import { sfx } from './audio.js?v=35';
+import { OnlineSession } from './net.js?v=35';
+import { progression } from './progression.js?v=35';
+import { CustomTankBuilder } from './custom_tank.js?v=35';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -318,66 +318,105 @@ let lastBgRenderTime = 0;
 let fpsFrames = 0;
 let fpsLastSample = performance.now();
 
+let lastLoopErrAt = 0;
+function logLoopErr(stage, err) {
+  const now = performance.now();
+  if (now - lastLoopErrAt > 1500) {
+    lastLoopErrAt = now;
+    console.error(`[liep.io] ${stage} error:`, err);
+  }
+}
+
 function frame(nowMs) {
-  const rawDt = Math.min(0.1, Math.max(0, (nowMs - lastTime) / 1000));
-  lastTime = nowMs;
-  const nowSec = nowMs / 1000;
-  const treeOpen = ui.isTreeOpen() || customBuilder.isOpen || progression.isOpen;
+  try {
+    const rawDt = Math.min(0.1, Math.max(0, (nowMs - lastTime) / 1000));
+    lastTime = nowMs;
+    const nowSec = nowMs / 1000;
+    const treeOpen = ui.isTreeOpen() || customBuilder.isOpen || progression.isOpen;
 
-  // Keep player movement continuously synced with held keys
-  syncMovementInput();
+    // Keep player movement continuously synced with held keys
+    syncMovementInput();
 
-  // Accumulate elapsed real time and advance simulation in crisp fixed delta-time steps
-  // When Class Tree is open offline, throttle background simulation slightly so panning/zooming stays 60fps locked!
-  accumulator += rawDt;
-  const maxSteps = (treeOpen && !net.isOnline()) ? 1 : 5;
-  let substeps = 0;
-  while (accumulator >= FIXED_DT && substeps < maxSteps) {
-    if (net.isGuest()) {
-      engine.stepRemoteClient(FIXED_DT);
-    } else {
-      engine.step(FIXED_DT);
+    // Accumulate elapsed real time and advance simulation in crisp fixed delta-time steps
+    // When Class Tree is open offline, throttle background simulation slightly so panning/zooming stays 60fps locked!
+    accumulator += rawDt;
+    const maxSteps = (treeOpen && !net.isOnline()) ? 1 : 5;
+    let substeps = 0;
+    while (accumulator >= FIXED_DT && substeps < maxSteps) {
+      try {
+        if (net.isGuest()) {
+          engine.stepRemoteClient(FIXED_DT);
+        } else {
+          engine.step(FIXED_DT);
+        }
+      } catch (err) {
+        logLoopErr('engine.step', err);
+      }
+      try {
+        net.tick(FIXED_DT);
+      } catch (err) {
+        logLoopErr('net.tick', err);
+      }
+      accumulator -= FIXED_DT;
+      substeps++;
     }
-    net.tick(FIXED_DT);
-    accumulator -= FIXED_DT;
-    substeps++;
-  }
-  if (substeps === maxSteps && accumulator > FIXED_DT) {
-    accumulator = 0;
-  }
-
-  // Pause 60fps full-arena redraw behind fullscreen Class Tree modal (redraw at ~4fps only!) — eliminates upgrade screen lag!
-  if (!treeOpen) {
-    renderer.render(engine, nowSec);
-    ui.updateBloatHud();
-
-    // Smooth rotating miniature vector icons in top-left upgrade cards (~16fps saves 2D canvas CPU!)
-    if (nowMs - lastPreviewTime >= 62) {
-      ui.animateUpgradePreviews(nowSec);
-      lastPreviewTime = nowMs;
+    if (substeps === maxSteps && accumulator > FIXED_DT) {
+      accumulator = 0;
     }
-  } else if (nowMs - lastBgRenderTime >= 250) {
-    renderer.render(engine, nowSec);
-    lastBgRenderTime = nowMs;
-  }
 
-  // Throttled HUD refresh (~10Hz) + instant refresh on stat/upgrade events
-  if (!treeOpen && (hudDirty || nowMs - lastHudTime > 100)) {
-    ui.updateHud();
-    hudDirty = false;
-    lastHudTime = nowMs;
-  }
+    // Pause 60fps full-arena redraw behind fullscreen Class Tree modal (redraw at ~4fps only!) — eliminates upgrade screen lag!
+    if (!treeOpen) {
+      try {
+        renderer.render(engine, nowSec);
+      } catch (err) {
+        logLoopErr('renderer.render', err);
+      }
+      try {
+        ui.updateBloatHud();
+      } catch (err) {
+        logLoopErr('ui.updateBloatHud', err);
+      }
 
-  // FPS counter
-  fpsFrames++;
-  if (nowMs - fpsLastSample >= 500) {
-    const fps = (fpsFrames * 1000) / (nowMs - fpsLastSample);
-    ui.setFps(fps);
-    fpsFrames = 0;
-    fpsLastSample = nowMs;
-  }
+      // Smooth rotating miniature vector icons in top-left upgrade cards (~16fps saves 2D canvas CPU!)
+      if (nowMs - lastPreviewTime >= 62) {
+        try {
+          ui.animateUpgradePreviews(nowSec);
+        } catch (err) {
+          logLoopErr('ui.animateUpgradePreviews', err);
+        }
+        lastPreviewTime = nowMs;
+      }
+    } else if (nowMs - lastBgRenderTime >= 250) {
+      try {
+        renderer.render(engine, nowSec);
+      } catch (err) {
+        logLoopErr('renderer.render(bg)', err);
+      }
+      lastBgRenderTime = nowMs;
+    }
 
-  requestAnimationFrame(frame);
+    // Throttled HUD refresh (~10Hz) + instant refresh on stat/upgrade events
+    if (!treeOpen && (hudDirty || nowMs - lastHudTime > 100)) {
+      try {
+        ui.updateHud();
+      } catch (err) {
+        logLoopErr('ui.updateHud', err);
+      }
+      hudDirty = false;
+      lastHudTime = nowMs;
+    }
+
+    // FPS counter
+    fpsFrames++;
+    if (nowMs - fpsLastSample >= 500) {
+      const fps = (fpsFrames * 1000) / (nowMs - fpsLastSample);
+      ui.setFps(fps);
+      fpsFrames = 0;
+      fpsLastSample = nowMs;
+    }
+  } finally {
+    requestAnimationFrame(frame);
+  }
 }
 
 requestAnimationFrame(frame);

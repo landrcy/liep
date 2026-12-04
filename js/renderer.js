@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=34';
-import { TANKS } from './tanks.js?v=34';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=35';
+import { TANKS } from './tanks.js?v=35';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -800,6 +800,332 @@ export function drawBarrel(ctx, barrel, radius, recoilOffset, barrelColor, strok
       ctx.fillStyle = darkenHex(barrelColor, 0.22);
       ctx.beginPath();
       ctx.rect(len - lipW, -hw * 1.12, lipW, hw * 2.24);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'rocket') {
+    // Rocketeer thruster launcher: sleek breech + flared hexagonal rocket-bell muzzle!
+    const bellX = len * 0.68;
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.84);
+    ctx.lineTo(bellX, -hw * 0.78);
+    ctx.lineTo(len, -hw * 1.14);
+    ctx.lineTo(len, hw * 1.14);
+    ctx.lineTo(bellX, hw * 0.78);
+    ctx.lineTo(0, hw * 0.84);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      // Rear exhaust vent collar & twin side guide fins
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.rect(len * 0.28, -hw * 0.98, len * 0.16, wid * 0.98);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = darkenHex(barrelColor, 0.14);
+      ctx.beginPath();
+      ctx.moveTo(bellX - len * 0.04, -hw * 0.78);
+      ctx.lineTo(len * 0.92, -hw * 1.08);
+      ctx.lineTo(len * 0.92, -hw * 0.78);
+      ctx.closePath();
+      ctx.moveTo(bellX - len * 0.04, hw * 0.78);
+      ctx.lineTo(len * 0.92, hw * 1.08);
+      ctx.lineTo(len * 0.92, hw * 0.78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'skimmer') {
+    // Skimmer rotary-shell launcher: wide heavy tube + flanking grey side-rotor guide pods!
+    ctx.beginPath();
+    ctx.rect(0, -hw * 0.92, len * 0.94, wid * 0.92);
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.18);
+      ctx.beginPath();
+      ctx.rect(len * 0.56, -hw * 1.18, len * 0.42, wid * 0.28);
+      ctx.rect(len * 0.56, hw * 0.62, len * 0.42, wid * 0.28);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = darkenHex(barrelColor, 0.26);
+      ctx.beginPath();
+      ctx.rect(len * 0.42, -hw * 0.98, len * 0.14, wid * 0.98);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = darkenHex(barrelColor, 0.14);
+      ctx.beginPath();
+      ctx.rect(len * 0.62, -hw * 1.10, len * 0.34, wid * 0.22);
+      ctx.rect(len * 0.62, hw * 0.66, len * 0.34, wid * 0.22);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'glider') {
+    // Glider aero-wing launcher: swept delta-wing side shrouds framing central launch rail!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 1.24);
+    ctx.lineTo(len * 0.54, -hw * 1.06);
+    ctx.lineTo(len, -hw * 0.76);
+    ctx.lineTo(len, hw * 0.76);
+    ctx.lineTo(len * 0.54, hw * 1.06);
+    ctx.lineTo(0, hw * 1.24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.18);
+      ctx.beginPath();
+      ctx.rect(len * 0.18, -hw * 0.56, len * 0.80, wid * 0.56);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'sidewinder') {
+    // Sidewinder serpentine launcher: stepped breech + notched directional yaw vanes + tapered muzzle!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.96);
+    ctx.lineTo(len * 0.46, -hw * 1.12);
+    ctx.lineTo(len * 0.66, -hw * 0.78);
+    ctx.lineTo(len, -hw * 0.96);
+    ctx.lineTo(len, hw * 0.96);
+    ctx.lineTo(len * 0.66, hw * 0.78);
+    ctx.lineTo(len * 0.46, hw * 1.12);
+    ctx.lineTo(0, hw * 0.96);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.moveTo(len * 0.36, -hw * 0.62);
+      ctx.lineTo(len * 0.76, 0);
+      ctx.lineTo(len * 0.36, hw * 0.62);
+      ctx.lineTo(len * 0.50, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'autoshell') {
+    // Auto-Sheller turret-carrier cannon: wide shell tube + dorsal mini-turret cup seated on the breech!
+    ctx.beginPath();
+    ctx.rect(0, -hw * 0.96, len, wid * 0.96);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = darkenHex(barrelColor, 0.20);
+    ctx.beginPath();
+    ctx.rect(len * 0.74, -hw * 1.04, len * 0.14, wid * 1.04);
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      // Built-in dorsal mini auto-turret ring silhouette
+      const tx = len * 0.50;
+      const tr = Math.max(3.5, hw * 0.48);
+      ctx.fillStyle = darkenHex(barrelColor, 0.10);
+      ctx.beginPath();
+      ctx.rect(tx, -tr * 0.45, tr * 1.35, tr * 0.90);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = barrelColor;
+      ctx.beginPath();
+      ctx.arc(tx, 0, tr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'trapshell') {
+    // Trap-Launcher hybrid cannon: reinforced heavy launcher neck + wide flared Trapper muzzle lip!
+    const neck = len * 0.68;
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.86);
+    ctx.lineTo(neck, -hw * 0.86);
+    ctx.lineTo(len, -hw * 1.24);
+    ctx.lineTo(len, hw * 1.24);
+    ctx.lineTo(neck, hw * 0.86);
+    ctx.lineTo(0, hw * 0.86);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.20);
+      ctx.beginPath();
+      ctx.rect(len * 0.44, -hw * 0.96, len * 0.20, wid * 0.96);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'swarmpod') {
+    // Swarm-Pod carrier launcher: heavy split twin-hatch bay chute with angled drone-pod side rails!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.80);
+    ctx.lineTo(len * 0.52, -hw * 1.16);
+    ctx.lineTo(len, -hw * 1.06);
+    ctx.lineTo(len, hw * 1.06);
+    ctx.lineTo(len * 0.52, hw * 1.16);
+    ctx.lineTo(0, hw * 0.80);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.rect(len * 0.36, -hw * 0.24, len * 0.64, wid * 0.24);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'cluster') {
+    // Cluster Mortar cannon: bulged heavy mortar drum + thick steel pressure band + wide beveled bore!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.82);
+    ctx.lineTo(len * 0.34, -hw * 1.16);
+    ctx.lineTo(len * 0.74, -hw * 1.12);
+    ctx.lineTo(len, -hw * 0.94);
+    ctx.lineTo(len, hw * 0.94);
+    ctx.lineTo(len * 0.74, hw * 1.12);
+    ctx.lineTo(len * 0.34, hw * 1.16);
+    ctx.lineTo(0, hw * 0.82);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.rect(len * 0.44, -hw * 1.18, len * 0.18, wid * 1.18);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'ricochet') {
+    // Ricochet deflector cannon: faceted twin angled bumper jaws at the muzzle!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.84);
+    ctx.lineTo(len * 0.72, -hw * 0.84);
+    ctx.lineTo(len, -hw * 1.16);
+    ctx.lineTo(len * 0.90, -hw * 0.42);
+    ctx.lineTo(len * 0.90, hw * 0.42);
+    ctx.lineTo(len, hw * 1.16);
+    ctx.lineTo(len * 0.72, hw * 0.84);
+    ctx.lineTo(0, hw * 0.84);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.20);
+      ctx.beginPath();
+      ctx.rect(len * 0.38, -hw * 0.94, len * 0.14, wid * 0.94);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'caltrop') {
+    // Caltrop dispenser: serrated 3-tooth spiked muzzle chute!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.78);
+    ctx.lineTo(len * 0.76, -hw * 1.12);
+    ctx.lineTo(len, -hw * 0.78);
+    ctx.lineTo(len * 0.84, -hw * 0.36);
+    ctx.lineTo(len, 0);
+    ctx.lineTo(len * 0.84, hw * 0.36);
+    ctx.lineTo(len, hw * 0.78);
+    ctx.lineTo(len * 0.76, hw * 1.12);
+    ctx.lineTo(0, hw * 0.78);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'decoy') {
+    // Decoy/Ambush hooded cowl barrel: sleek reverse-tapered armored hood!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 1.14);
+    ctx.lineTo(len * 0.64, -hw * 1.04);
+    ctx.lineTo(len, -hw * 0.68);
+    ctx.lineTo(len, hw * 0.68);
+    ctx.lineTo(len * 0.64, hw * 1.04);
+    ctx.lineTo(0, hw * 1.14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.20);
+      ctx.beginPath();
+      ctx.rect(len * 0.46, -hw * 0.74, len * 0.26, wid * 0.74);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'stasis') {
+    // Stasis Gate containment emitter: hourglass pinched waist + twin cryo-violet containment rings!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.94);
+    ctx.lineTo(len * 0.54, -hw * 0.66);
+    ctx.lineTo(len, -hw * 1.08);
+    ctx.lineTo(len, hw * 1.08);
+    ctx.lineTo(len * 0.54, hw * 0.66);
+    ctx.lineTo(0, hw * 0.94);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = barrel.accent || '#a78bfa';
+      ctx.beginPath();
+      ctx.rect(len * 0.48, -hw * 0.74, len * 0.14, wid * 0.74);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.rect(len * 0.80, -hw * 1.04, len * 0.14, wid * 1.04);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'swarm') {
+    // Cruiser/Carrier Swarm bay: sleek sharp narrow trapezoid with recessed launch channel!
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.58);
+    ctx.lineTo(len, -hw * 0.96);
+    ctx.lineTo(len * 0.90, 0);
+    ctx.lineTo(len, hw * 0.96);
+    ctx.lineTo(0, hw * 0.58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'factory') {
+    // Factory/Spawner armored minion foundry bay: stepped square-muzzle hangar with structural ribs!
+    const step = len * 0.64;
+    ctx.beginPath();
+    ctx.moveTo(0, -hw * 0.76);
+    ctx.lineTo(step, -hw * 0.76);
+    ctx.lineTo(step, -hw * 1.06);
+    ctx.lineTo(len, -hw * 1.06);
+    ctx.lineTo(len, hw * 1.06);
+    ctx.lineTo(step, hw * 1.06);
+    ctx.lineTo(step, hw * 0.76);
+    ctx.lineTo(0, hw * 0.76);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (barrel.shape === 'heavy') {
+    // Heavy Destroyer / Annihilator bore: reinforced wide tube + heavy breech jacket & muzzle collar!
+    ctx.beginPath();
+    ctx.rect(0, -hw, len, wid);
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.18);
+      ctx.beginPath();
+      ctx.rect(len * 0.14, -hw * 1.08, len * 0.34, wid * 1.08);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = darkenHex(barrelColor, 0.24);
+      ctx.beginPath();
+      ctx.rect(len * 0.84, -hw * 1.06, len * 0.14, wid * 1.06);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (barrel.shape === 'gatling') {
+    // Rapid-fire Gatling / Vulcan / Streamliner barrel: sleek ribbed cooling jacket with dual rings!
+    ctx.beginPath();
+    ctx.rect(0, -hw * 0.92, len, wid * 0.92);
+    ctx.fill();
+    ctx.stroke();
+    if (!simpleStarter) {
+      ctx.fillStyle = darkenHex(barrelColor, 0.22);
+      ctx.beginPath();
+      ctx.rect(len * 0.34, -hw * 1.08, len * 0.12, wid * 1.08);
+      ctx.rect(len * 0.68, -hw * 1.08, len * 0.12, wid * 1.08);
       ctx.fill();
       ctx.stroke();
     }
@@ -2349,6 +2675,17 @@ export class ArenaRenderer {
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.miniCanvas = minimapCanvas;
     this.miniCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+    this._miniLogical = 160;
+    this._miniDpr = 2;
+    this._miniStaticCanvas = null;
+    this._miniStaticKey = '';
+    if (this.miniCanvas) {
+      const phys = this._miniLogical * this._miniDpr;
+      if (this.miniCanvas.width !== phys || this.miniCanvas.height !== phys) {
+        this.miniCanvas.width = phys;
+        this.miniCanvas.height = phys;
+      }
+    }
     this.themeName = 'classic';
     this.lastMiniTime = -1;
     this.cosmetics = null;
@@ -2377,15 +2714,20 @@ export class ArenaRenderer {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // Camera transform
+    // Camera transform (defensively sanitized so NaN can never blank or lock the canvas)
     const cam = engine.camera;
-    const zoom = cam.zoom;
+    const zoom = (Number.isFinite(cam.zoom) && cam.zoom > 0.05) ? cam.zoom : 0.85;
+    const camX = Number.isFinite(cam.x) ? cam.x : (engine.arenaW * 0.5);
+    const camY = Number.isFinite(cam.y) ? cam.y : (engine.arenaH * 0.5);
+    if (!Number.isFinite(cam.x)) cam.x = camX;
+    if (!Number.isFinite(cam.y)) cam.y = camY;
+    if (!Number.isFinite(cam.zoom) || cam.zoom <= 0.05) cam.zoom = zoom;
     const halfW = W / (2 * zoom);
     const halfH = H / (2 * zoom);
-    const minX = cam.x - halfW - 140;
-    const maxX = cam.x + halfW + 140;
-    const minY = cam.y - halfH - 140;
-    const maxY = cam.y + halfH + 140;
+    const minX = camX - halfW - 140;
+    const maxX = camX + halfW + 140;
+    const minY = camY - halfH - 140;
+    const maxY = camY + halfH + 140;
 
     // 1. Out-of-bounds background
     ctx.fillStyle = theme.borderBg;
@@ -2472,54 +2814,7 @@ export class ArenaRenderer {
       }
     }
 
-    // 4A2. Speed Boost Pads (Diep mechanical floor tracks with sliding velocity bars!)
-    if (engine.boostPads && engine.boostPads.length) {
-      for (let i = 0; i < engine.boostPads.length; i++) {
-        const bp = engine.boostPads[i];
-        if (bp.x + bp.length < minX || bp.x - bp.length > maxX || bp.y + bp.length < minY || bp.y - bp.length > maxY) continue;
-        ctx.save();
-        ctx.translate(bp.x, bp.y);
-        ctx.rotate(bp.angle);
-        const hl = bp.length * 0.5;
-        const hw = bp.width * 0.5;
-
-        // Recessed grey Diep track plate
-        ctx.fillStyle = this.themeName === 'dark' ? 'rgba(30, 41, 59, 0.72)' : 'rgba(153, 153, 153, 0.34)';
-        ctx.strokeStyle = theme.stroke;
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.roundRect(-hl, -hw, bp.length, bp.width, 16);
-        ctx.fill();
-        ctx.stroke();
-
-        // Clipped animated sliding cyan boost bars indicating direction cleanly
-        ctx.save();
-        ctx.beginPath();
-        ctx.roundRect(-hl + 4, -hw + 4, bp.length - 8, bp.width - 8, 12);
-        ctx.clip();
-        const phase = (nowSec * 1.65) % 1;
-        for (let k = -1; k < 4; k++) {
-          const bx = -hl + ((k + phase) / 3) * bp.length;
-          ctx.fillStyle = 'rgba(0, 178, 225, 0.32)';
-          ctx.strokeStyle = '#00b2e1';
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.moveTo(bx - 16, -hw + 14);
-          ctx.lineTo(bx + 12, 0);
-          ctx.lineTo(bx - 16, hw - 14);
-          ctx.lineTo(bx - 2, hw - 14);
-          ctx.lineTo(bx + 26, 0);
-          ctx.lineTo(bx - 2, -hw + 14);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-        ctx.restore();
-        ctx.restore();
-      }
-    }
-
-    // 4A3. Linked Teleporter Portals (Diep mechanical steel rings + color-paired aperture!)
+    // 4A2. Linked Teleporter Portals (Diep mechanical steel rings + color-paired aperture!)
     if (engine.portals && engine.portals.length) {
       for (let i = 0; i < engine.portals.length; i++) {
         const pt = engine.portals[i];
@@ -3062,14 +3357,15 @@ export class ArenaRenderer {
         ctx.stroke();
         ctx.restore();
       } else if (fx.type === 'ring') {
-        const u = 1 - fx.life / fx.maxLife;
+        const u = Math.max(0, Math.min(1, 1 - (fx.life / Math.max(0.001, fx.maxLife || 0.28))));
         const col = fx.color || COLORS.player;
+        const ringR = Math.max(0.5, fx.r0 + (fx.r1 - fx.r0) * u);
         ctx.save();
         ctx.globalAlpha = Math.max(0, (1 - u) * 0.65);
         ctx.strokeStyle = darkenHex(col, 0.22);
-        ctx.lineWidth = 3.2 * (1 - u * 0.55);
+        ctx.lineWidth = Math.max(0.5, 3.2 * (1 - u * 0.55));
         ctx.beginPath();
-        ctx.arc(fx.x, fx.y, fx.r0 + (fx.r1 - fx.r0) * u, 0, Math.PI * 2);
+        ctx.arc(fx.x, fx.y, ringR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -4150,8 +4446,8 @@ export class ArenaRenderer {
       ctx.lineWidth = 1.4;
       for (const pt of engine.particles) {
         if (pt.x < minX || pt.x > maxX || pt.y < minY || pt.y > maxY) continue;
-        const t = Math.max(0, pt.life / pt.maxLife);
-        const r = pt.radius * (0.45 + 0.55 * t);
+        const t = Math.max(0, Math.min(1, pt.life / Math.max(0.001, pt.maxLife || 0.3)));
+        const r = Math.max(0.5, (pt.radius || 2) * (0.45 + 0.55 * t));
         ctx.globalAlpha = t * 0.78;
         ctx.fillStyle = pt.color;
         ctx.strokeStyle = darkenHex(pt.color, 0.28);
@@ -4952,10 +5248,10 @@ export class ArenaRenderer {
 
     ctx.restore(); // end DPR
 
-    // 10. Live Minimap (throttled to ~12Hz for lower canvas overhead!)
-    if (this.miniCtx && (this.lastMiniTime < 0 || nowSec - this.lastMiniTime >= 0.08)) {
+    // 10. Live Minimap (silky 30Hz using cached HiDPI static walls/bases backdrop!)
+    if (this.miniCtx && (this.lastMiniTime < 0 || nowSec - this.lastMiniTime >= 0.032)) {
       this.lastMiniTime = nowSec;
-      this.renderMinimap(engine);
+      this.renderMinimap(engine, nowSec);
     }
   }
 
@@ -5131,72 +5427,131 @@ export class ArenaRenderer {
     }
   }
 
-  renderMinimap(engine) {
-    const mctx = this.miniCtx;
-    const mw = this.miniCanvas.width;
-    const mh = this.miniCanvas.height;
-    const sx = mw / engine.arenaW;
-    const sy = mh / engine.arenaH;
+  _ensureMiniStaticCache(engine, mw, mh, dpr) {
+    const wCount = engine.walls ? engine.walls.length : 0;
+    const bCount = engine.teamBases ? engine.teamBases.length : 0;
+    const firstWall = wCount ? `${Math.round(engine.walls[0].x)},${Math.round(engine.walls[0].y)}` : '';
+    const key = `${engine.arenaW}x${engine.arenaH}|${engine.mode?.id}|${wCount}:${firstWall}|${bCount}|${this.themeName}|${engine._staticVer || 0}`;
+    if (this._miniStaticCanvas && this._miniStaticKey === key) return this._miniStaticCanvas;
 
-    mctx.clearRect(0, 0, mw, mh);
-
-    // Pentagon nest faint marker
-    mctx.fillStyle = 'rgba(118, 141, 252, 0.16)';
-    mctx.beginPath();
-    mctx.arc(mw * 0.5, mh * 0.5, mw * 0.12, 0, Math.PI * 2);
-    mctx.fill();
-
-    // Team bases
-    for (const base of engine.teamBases) {
-      mctx.fillStyle = base.color + '55';
-      mctx.fillRect(base.x * sx, base.y * sy, base.w * sx, base.h * sy);
+    const physW = mw * dpr;
+    const physH = mh * dpr;
+    if (!this._miniStaticCanvas) {
+      this._miniStaticCanvas = document.createElement('canvas');
     }
+    this._miniStaticCanvas.width = physW;
+    this._miniStaticCanvas.height = physH;
+    this._miniStaticKey = key;
 
-    // Maze walls
-    if (engine.walls.length) {
-      mctx.fillStyle = 'rgba(78, 82, 92, 0.72)';
-      for (const wall of engine.walls) {
-        mctx.fillRect(wall.x * sx, wall.y * sy, wall.w * sx, wall.h * sy);
+    const sctx = this._miniStaticCanvas.getContext('2d');
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sctx.clearRect(0, 0, mw, mh);
+
+    const sx = mw / Math.max(1, engine.arenaW);
+    const sy = mh / Math.max(1, engine.arenaH);
+
+    // Subtle Pentagon nest marker
+    sctx.fillStyle = 'rgba(118, 141, 252, 0.16)';
+    sctx.beginPath();
+    sctx.arc(mw * 0.5, mh * 0.5, mw * 0.12, 0, Math.PI * 2);
+    sctx.fill();
+
+    // Team bases (pixel-snapped so edges never shimmer!)
+    if (bCount) {
+      for (let i = 0; i < bCount; i++) {
+        const base = engine.teamBases[i];
+        sctx.fillStyle = (base.color || '#00b2e1') + '55';
+        sctx.fillRect(
+          Math.round(base.x * sx),
+          Math.round(base.y * sy),
+          Math.max(1, Math.round(base.w * sx)),
+          Math.max(1, Math.round(base.h * sy))
+        );
       }
     }
 
-    // Destructible Asteroids on minimap
+    // Maze walls (pixel-snapped clean rectangles — zero sub-pixel flicker!)
+    if (wCount) {
+      sctx.fillStyle = this.themeName === 'dark' ? 'rgba(148, 163, 184, 0.58)' : 'rgba(78, 82, 92, 0.74)';
+      for (let i = 0; i < wCount; i++) {
+        const wall = engine.walls[i];
+        const wx = Math.floor(wall.x * sx);
+        const wy = Math.floor(wall.y * sy);
+        const ww = Math.max(2, Math.ceil((wall.x + wall.w) * sx) - wx);
+        const wh = Math.max(2, Math.ceil((wall.y + wall.h) * sy) - wy);
+        sctx.fillRect(wx, wy, ww, wh);
+      }
+    }
+
+    return this._miniStaticCanvas;
+  }
+
+  renderMinimap(engine, nowSec = 0) {
+    const mctx = this.miniCtx;
+    if (!mctx || !engine.arenaW || !engine.arenaH) return;
+    const mw = this._miniLogical || 160;
+    const mh = this._miniLogical || 160;
+    const dpr = this._miniDpr || 2;
+    const sx = mw / engine.arenaW;
+    const sy = mh / engine.arenaH;
+    const clampM = (v, lim) => (v < 2 ? 2 : v > lim - 2 ? lim - 2 : v);
+
+    mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mctx.clearRect(0, 0, mw, mh);
+
+    // Clip every dynamic indicator strictly inside minimap frame so nothing overflows or glitches!
+    mctx.save();
+    mctx.beginPath();
+    mctx.rect(0, 0, mw, mh);
+    mctx.clip();
+
+    // 1. Blit cached HiDPI static arena layer (Nest, Bases, Maze Walls) in 1 crisp draw call
+    const staticBg = this._ensureMiniStaticCache(engine, mw, mh, dpr);
+    mctx.drawImage(staticBg, 0, 0, mw, mh);
+
+    // 2. Destructible Asteroids
     if (engine.asteroids && engine.asteroids.length) {
       mctx.fillStyle = 'rgba(120, 128, 142, 0.78)';
-      for (const ast of engine.asteroids) {
-        if (ast.hp <= 0) continue;
+      for (let i = 0; i < engine.asteroids.length; i++) {
+        const ast = engine.asteroids[i];
+        if (ast.hp <= 0 || !Number.isFinite(ast.x) || !Number.isFinite(ast.y)) continue;
         mctx.beginPath();
         mctx.arc(ast.x * sx, ast.y * sy, Math.max(1.5, ast.radius * sx), 0, Math.PI * 2);
         mctx.fill();
       }
     }
 
-    // Linked Teleporter Portals on minimap
+    // 3. Linked Teleporter Portals
     if (engine.portals && engine.portals.length) {
-      for (const pt of engine.portals) {
-        mctx.strokeStyle = pt.color;
-        mctx.lineWidth = 1.6;
+      mctx.lineWidth = 1.5;
+      for (let i = 0; i < engine.portals.length; i++) {
+        const pt = engine.portals[i];
+        if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
+        mctx.strokeStyle = pt.color || '#00b2e1';
         mctx.beginPath();
-        mctx.arc(pt.x * sx, pt.y * sy, 2.8, 0, Math.PI * 2);
+        mctx.arc(pt.x * sx, pt.y * sy, 2.7, 0, Math.PI * 2);
         mctx.stroke();
       }
     }
 
-    // Battle Royale Storm Circle & Next Safe Circle on minimap
+    // 4. Battle Royale Storm Circle & Next Safe Circle (guarded against NaN on Guests!)
     if (engine.royale) {
       const r = engine.royale;
+      const rcx = Number.isFinite(r.centerX) ? r.centerX : (engine.arenaW * 0.5);
+      const rcy = Number.isFinite(r.centerY) ? r.centerY : (engine.arenaH * 0.5);
+      const rr = Number.isFinite(r.radius) ? Math.max(1, r.radius * sx) : mw;
       mctx.save();
-      mctx.fillStyle = 'rgba(225, 29, 72, 0.25)';
+      mctx.fillStyle = 'rgba(225, 29, 72, 0.24)';
       mctx.beginPath();
       mctx.rect(0, 0, mw, mh);
-      mctx.arc(r.centerX * sx, r.centerY * sy, Math.max(1, r.radius * sx), 0, Math.PI * 2, true);
+      mctx.arc(rcx * sx, rcy * sy, rr, 0, Math.PI * 2, true);
       mctx.fill('evenodd');
       mctx.strokeStyle = '#ff3b5c';
-      mctx.lineWidth = 1.6;
+      mctx.lineWidth = 1.5;
       mctx.beginPath();
-      mctx.arc(r.centerX * sx, r.centerY * sy, Math.max(1, r.radius * sx), 0, Math.PI * 2);
+      mctx.arc(rcx * sx, rcy * sy, rr, 0, Math.PI * 2);
       mctx.stroke();
-      if (r.nextRadius > 10 && r.nextRadius < r.radius - 10) {
+      if (Number.isFinite(r.nextCenterX) && Number.isFinite(r.nextCenterY) && Number.isFinite(r.nextRadius) && r.nextRadius > 10 && r.nextRadius < r.radius - 10) {
         mctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
         mctx.lineWidth = 1.1;
         mctx.setLineDash([3, 3]);
@@ -5208,70 +5563,80 @@ export class ArenaRenderer {
       mctx.restore();
     }
 
-    // Active Arena Event pulsing minimap ping!
-    if (engine.activeEvent) {
+    // 5. Active Arena Event pulsing minimap ping (finite-checked!)
+    if (engine.activeEvent && Number.isFinite(engine.activeEvent.zoneX) && Number.isFinite(engine.activeEvent.zoneY)) {
       const ev = engine.activeEvent;
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.008);
+      const pulse = 0.5 + 0.5 * Math.sin((nowSec || performance.now() * 0.001) * 5.2);
+      const ex = clampM(ev.zoneX * sx, mw);
+      const ey = clampM(ev.zoneY * sy, mh);
+      const er = Math.max(5.0, (ev.zoneR || 420) * sx);
       mctx.save();
-      mctx.strokeStyle = ev.color;
-      mctx.lineWidth = 2.0;
+      mctx.strokeStyle = ev.color || '#facc15';
+      mctx.lineWidth = 1.8;
       mctx.beginPath();
-      mctx.arc(ev.zoneX * sx, ev.zoneY * sy, Math.max(5.5, ev.zoneR * sx) + pulse * 3.5, 0, Math.PI * 2);
+      mctx.arc(ex, ey, er + pulse * 3.0, 0, Math.PI * 2);
       mctx.stroke();
-      mctx.fillStyle = ev.color;
+      mctx.fillStyle = ev.color || '#facc15';
       mctx.beginPath();
-      mctx.arc(ev.zoneX * sx, ev.zoneY * sy, 3.2, 0, Math.PI * 2);
+      mctx.arc(ex, ey, 3.0, 0, Math.PI * 2);
       mctx.fill();
       mctx.restore();
     }
 
-    // Leader dot & Boss pings
-    const leader = engine.getLeader();
-    for (const tank of engine.tanks) {
-      if (!tank.alive) continue;
+    // 6. Teammates & Boss Pings
+    const leader = engine._remoteLeader || engine.getLeader();
+    const myId = engine.player ? engine.player.id : null;
+    for (let i = 0; i < engine.tanks.length; i++) {
+      const tank = engine.tanks[i];
+      if (!tank.alive || !Number.isFinite(tank.x) || !Number.isFinite(tank.y)) continue;
       if (tank.isBoss) {
         mctx.fillStyle = '#ff3b5c';
         mctx.strokeStyle = '#ffe869';
-        mctx.lineWidth = 1.5;
+        mctx.lineWidth = 1.4;
         mctx.beginPath();
-        mctx.arc(tank.x * sx, tank.y * sy, 4.5, 0, Math.PI * 2);
-        mctx.fill();
-        mctx.stroke();
-      } else if (leader && tank.id === leader.id && tank !== engine.player) {
-        mctx.fillStyle = '#ffe869';
-        mctx.strokeStyle = '#333333';
-        mctx.lineWidth = 1.2;
-        mctx.beginPath();
-        mctx.arc(tank.x * sx, tank.y * sy, 3.6, 0, Math.PI * 2);
+        mctx.arc(clampM(tank.x * sx, mw), clampM(tank.y * sy, mh), 4.2, 0, Math.PI * 2);
         mctx.fill();
         mctx.stroke();
       } else if (engine.mode.teams > 0 && engine.player && tank.team === engine.player.team && tank !== engine.player) {
         mctx.fillStyle = TEAM_COLORS[tank.team] || '#00b2e1';
         mctx.beginPath();
-        mctx.arc(tank.x * sx, tank.y * sy, 2.2, 0, Math.PI * 2);
+        mctx.arc(clampM(tank.x * sx, mw), clampM(tank.y * sy, mh), 2.2, 0, Math.PI * 2);
         mctx.fill();
       }
     }
 
-    // Player directional triangle pointer
+    // 7. Reliable Full-Arena Leader Dot (works identically on Host AND Guests even outside viewport!)
+    if (leader && leader.id !== myId && Number.isFinite(leader.x) && Number.isFinite(leader.y)) {
+      mctx.fillStyle = '#ffe869';
+      mctx.strokeStyle = '#333333';
+      mctx.lineWidth = 1.2;
+      mctx.beginPath();
+      mctx.arc(clampM(leader.x * sx, mw), clampM(leader.y * sy, mh), 3.4, 0, Math.PI * 2);
+      mctx.fill();
+      mctx.stroke();
+    }
+
+    // 8. Player directional triangle pointer (smooth 30Hz HiDPI!)
     const me = engine.player;
-    if (me && me.alive) {
-      const px = me.x * sx;
-      const py = me.y * sy;
+    if (me && me.alive && Number.isFinite(me.x) && Number.isFinite(me.y)) {
+      const px = clampM(me.x * sx, mw);
+      const py = clampM(me.y * sy, mh);
       mctx.save();
       mctx.translate(px, py);
-      mctx.rotate(me.angle);
+      mctx.rotate(Number.isFinite(me.angle) ? me.angle : 0);
       mctx.fillStyle = '#111111';
       mctx.strokeStyle = '#ffffff';
       mctx.lineWidth = 1.2;
       mctx.beginPath();
-      mctx.moveTo(5.5, 0);
-      mctx.lineTo(-4, -3.6);
-      mctx.lineTo(-4, 3.6);
+      mctx.moveTo(5.2, 0);
+      mctx.lineTo(-3.8, -3.4);
+      mctx.lineTo(-3.8, 3.4);
       mctx.closePath();
       mctx.fill();
       mctx.stroke();
       mctx.restore();
     }
+
+    mctx.restore();
   }
 }

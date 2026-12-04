@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=34';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=34';
-import { initBotBrain, updateBotAI } from './ai.js?v=34';
-import { sfx } from './audio.js?v=34';
+} from './config.js?v=35';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=35';
+import { initBotBrain, updateBotAI } from './ai.js?v=35';
+import { sfx } from './audio.js?v=35';
 
 let NEXT_ID = 1;
 
@@ -55,9 +55,11 @@ function clamp(v, lo, hi) {
 }
 
 function wrapAngle(a) {
-  while (a > Math.PI) a -= Math.PI * 2;
-  while (a < -Math.PI) a += Math.PI * 2;
-  return a;
+  if (!Number.isFinite(a)) return 0;
+  const tau = Math.PI * 2;
+  let r = (a + Math.PI) % tau;
+  if (r < 0) r += tau;
+  return r - Math.PI;
 }
 
 function tankLvScale(level) {
@@ -112,14 +114,14 @@ export class GameEngine {
     this.botRespawnTimer = 0.8;
     this.simTime = 0;
 
-    // Environmental Map Tiles (v33: Boost Pads, Linked Teleporter Portals, Destructible Asteroid Walls)
+    // Environmental Map Tiles (Linked Teleporter Portals & Destructible Asteroid Walls)
     this.boostPads = [];
     this.portals = [];
     this.asteroids = [];
 
-    // Random Arena Events & Battle Royale Storm State (v33)
+    // Random Arena Events & Battle Royale Storm State
     this.activeEvent = null;
-    this.eventTimer = 72;
+    this.eventTimer = 240;
     this.royale = null;
     this.spectateTargetId = null;
     this.onRoyaleVictory = null;
@@ -287,7 +289,7 @@ export class GameEngine {
     this.portals = [];
     this.asteroids = [];
     this.activeEvent = null;
-    this.eventTimer = this.mode.id === 'sandbox' ? 99999 : (58 + Math.random() * 28);
+    this.eventTimer = this.mode.id === 'sandbox' ? 99999 : (210 + Math.random() * 90);
     this.royale = null;
     this.spectateTargetId = null;
     this.cachedLeader = null;
@@ -428,9 +430,6 @@ export class GameEngine {
       if (x + pad > base.x && x - pad < base.x + base.w && y + pad > base.y && y - pad < base.y + base.h) return false;
     }
     if (this.isInsideWall(x, y, pad)) return false;
-    for (const bp of this.boostPads) {
-      if (Math.hypot(x - bp.x, y - bp.y) < pad + 180) return false;
-    }
     for (const pt of this.portals) {
       if (Math.hypot(x - pt.x, y - pt.y) < pad + 210) return false;
     }
@@ -450,29 +449,7 @@ export class GameEngine {
     const cy = this.arenaH * 0.5;
     const span = Math.min(this.arenaW, this.arenaH);
 
-    // 1. Speed Boost Pads (placed along clean symmetrical tactical ring lanes)
-    const padCount = isSandbox ? 2 : (isRoyale ? 8 : 8);
-    const padRingR = span * (isSandbox ? 0.24 : 0.28);
-    for (let i = 0; i < padCount; i++) {
-      const ang = (i / padCount) * Math.PI * 2 + (isSandbox ? 0 : Math.PI / 8);
-      const px = cx + Math.cos(ang) * padRingR;
-      const py = cy + Math.sin(ang) * padRingR;
-      if (this.isValidTileSpot(px, py, 140, true)) {
-        // Alternate tangent ring lanes and inward rush lanes!
-        const dir = i % 2 === 0 ? ang + Math.PI * 0.5 : ang + Math.PI;
-        this.boostPads.push({
-          id: NEXT_ID++,
-          x: px,
-          y: py,
-          length: 210,
-          width: 96,
-          angle: dir,
-          force: 1280,
-        });
-      }
-    }
-
-    // 2. Linked Teleporter Portal Pairs (Cyan, Gold, Violet)
+    // 1. Linked Teleporter Portal Pairs (Cyan, Gold, Violet)
     const pairColors = isSandbox ? ['#00b2e1'] : ['#00b2e1', '#eab308', '#a855f7'];
     const portalRingR = span * (isSandbox ? 0.30 : 0.35);
     for (let pi = 0; pi < pairColors.length; pi++) {
@@ -607,38 +584,13 @@ export class GameEngine {
       }
     }
 
-    // Tank interactions with Boost Pads, Portals, and Asteroid Walls
+    // Tank interactions with Portals and Asteroid Walls
     for (let ti = 0; ti < this.tanks.length; ti++) {
       const t = this.tanks[ti];
       if (!t.alive) continue;
       if (t.portalCd > 0) t.portalCd = Math.max(0, t.portalCd - dt);
-      if (t.boostCd > 0) t.boostCd = Math.max(0, t.boostCd - dt);
 
-      // 1. Speed Boost Pads
-      for (let bi = 0; bi < this.boostPads.length; bi++) {
-        const bp = this.boostPads[bi];
-        const dx = t.x - bp.x;
-        const dy = t.y - bp.y;
-        const cosA = Math.cos(-bp.angle);
-        const sinA = Math.sin(-bp.angle);
-        const lx = dx * cosA - dy * sinA;
-        const ly = dx * sinA + dy * cosA;
-        if (Math.abs(lx) <= bp.length * 0.5 + t.radius * 0.4 && Math.abs(ly) <= bp.width * 0.5 + t.radius * 0.4) {
-          const push = bp.force * dt * 2.4;
-          t.vx += Math.cos(bp.angle) * push;
-          t.vy += Math.sin(bp.angle) * push;
-          if (t.boostCd <= 0) {
-            t.boostCd = 0.65;
-            this.spawnRingFx(t.x, t.y, t.radius * 0.7, t.radius * 2.1, '#38bdf8');
-            if (t === this.player) {
-              sfx.playBoost();
-              if (this.onProgressionEvent) this.onProgressionEvent('boostPad', {});
-            }
-          }
-        }
-      }
-
-      // 2. Linked Teleporter Portals
+      // 1. Linked Teleporter Portals
       if (t.portalCd <= 0 && this.portals.length >= 2) {
         for (let pi = 0; pi < this.portals.length; pi++) {
           const pt = this.portals[pi];
@@ -671,7 +623,7 @@ export class GameEngine {
         }
       }
 
-      // 3. Destructible Asteroid Wall Collisions (solid cover + ramming damage)
+      // 2. Destructible Asteroid Wall Collisions (solid cover + ramming damage)
       for (let ai = 0; ai < this.asteroids.length; ai++) {
         const ast = this.asteroids[ai];
         if (ast.hp <= 0) continue;
@@ -697,27 +649,11 @@ export class GameEngine {
       }
     }
 
-    // Projectiles interacting with Boost Pads, Portals, and Destructible Asteroid Walls
+    // Projectiles interacting with Portals and Destructible Asteroid Walls
     for (let i = 0; i < this.projectiles.length; i++) {
       const p = this.projectiles[i];
       if (p.hp <= 0 || p.life <= 0) continue;
       if (p.portalCd > 0) p.portalCd = Math.max(0, p.portalCd - dt);
-
-      // Boost Pads accelerate passing bullets (+24% once per pad pass!)
-      if (!p._boostedPad && this.boostPads.length && !ALL_DRONE_KINDS.has(p.kind)) {
-        for (let bi = 0; bi < this.boostPads.length; bi++) {
-          const bp = this.boostPads[bi];
-          const dx = p.x - bp.x;
-          const dy = p.y - bp.y;
-          if (dx * dx + dy * dy < (bp.length * 0.55) * (bp.length * 0.55)) {
-            p.vx += Math.cos(bp.angle) * 210;
-            p.vy += Math.sin(bp.angle) * 210;
-            p.angle = Math.atan2(p.vy, p.vx);
-            p._boostedPad = true;
-            break;
-          }
-        }
-      }
 
       // Portals warp projectiles cleanly from Ring A -> Ring B!
       if ((p.portalCd || 0) <= 0 && this.portals.length >= 2 && p.kind !== 'gojoPurple' && !ALL_DRONE_KINDS.has(p.kind)) {
@@ -859,24 +795,40 @@ export class GameEngine {
       }
     } else if (id === 'rogue_megaship') {
       const megaIds = [
-        'megaship_twin', 'megaship_sniper', 'megaship_mg', 'megaship_flank',
-        'megaship_artificer', 'megaship_stratagier', 'megaship_scavenger', 'megaship_melee',
-      ];
-      const pick = megaIds[Math.floor(Math.random() * megaIds.length)];
+        'megaship_twin', 'megaship_twin_flak',
+        'megaship_sniper', 'megaship_sniper_hive',
+        'megaship_mg', 'megaship_mg_deluge',
+        'megaship_flank', 'megaship_flank_comet',
+        'megaship_artificer', 'megaship_artificer_void',
+        'megaship_stratagier', 'megaship_stratagier_web',
+        'megaship_scavenger', 'megaship_scavenger_reactor',
+        'megaship_melee', 'megaship_melee_eclipse',
+      ].filter((mid) => !!TANKS[mid]);
+      const pick = megaIds.length ? megaIds[Math.floor(Math.random() * megaIds.length)] : 'megaship_twin';
       const mDef = TANKS[pick] || TANKS.megaship_twin;
-      const pos = this.findSafeSpawn(null, true);
+      const pos = this.findSpawnPos(null, 54, { preferFarFromPlayer: true });
       const boss = this.createTank({
         name: `ROGUE ${mDef.name.toUpperCase()}`,
-        classId: pick,
-        level: 200,
-        pos,
+        isPlayer: false,
         isBoss: true,
-        color: '#ff3b5c',
+        classId: pick,
+        team: 'boss',
+        level: 200,
+        x: clamp(pos.x, 180, this.arenaW - 180),
+        y: clamp(pos.y, 180, this.arenaH - 180),
       });
+      boss.color = '#ff3b5c';
       boss.isRogueMegaship = true;
+      boss.stats.bulletDmg = 6;
+      boss.stats.bulletPen = 6;
+      boss.stats.reload = 5;
+      boss.stats.bulletSpd = 5;
+      boss.stats.moveSpd = 4;
+      boss.stats.bodyDmg = 6;
+      this.recalcTankStats(boss, true);
       boss.maxHp = Math.min(boss.maxHp, 6800);
       boss.hp = boss.maxHp;
-      this.tanks.push(boss);
+      initBotBrain(boss, 'high', 'aggressive');
       ev.bossTankId = boss.id;
       ev.zoneX = boss.x;
       ev.zoneY = boss.y;
@@ -899,7 +851,7 @@ export class GameEngine {
         const boss = this.tankById.get(ev.bossTankId);
         if (!boss || !boss.alive) {
           this.activeEvent = null;
-          this.eventTimer = 95 + Math.random() * 35;
+          this.eventTimer = 260 + Math.random() * 120;
           if (this.onHudDirty) this.onHudDirty();
           return;
         }
@@ -927,7 +879,7 @@ export class GameEngine {
       if (ev.timeLeft <= 0) {
         this.pushToast(`Arena Event ended: ${ev.title}.`);
         this.activeEvent = null;
-        this.eventTimer = 95 + Math.random() * 35;
+        this.eventTimer = 260 + Math.random() * 120;
         if (this.onHudDirty) this.onHudDirty();
       }
     } else if (this.mode.id !== 'sandbox') {
@@ -2072,9 +2024,11 @@ export class GameEngine {
         }
         // Apply M+stat max queue if set
         if (this.statMaxQueue === '__special__') {
-          while (this.spendSpecialPoint(tank)) {}
+          let guard = 0;
+          while (guard++ < 24 && this.spendSpecialPoint(tank)) {}
         } else if (this.statMaxQueue) {
-          while (tank.skillPoints > 0 && this.spendStatPoint(tank, this.statMaxQueue)) {}
+          let guard = 0;
+          while (guard++ < 24 && tank.skillPoints > 0 && this.spendStatPoint(tank, this.statMaxQueue)) {}
         }
         if (this.onHudDirty) this.onHudDirty();
       }
@@ -4981,7 +4935,7 @@ export class GameEngine {
     const count = cfg.homingCount || 1;
     // Cap permanent homing orbs per Scavenger at 16 (removing oldest if over cap)
     const owned = this.projectiles.filter((pr) => pr.ownerId === tank.id && pr.kind === 'scavHoming' && pr.hp > 0 && pr.life > 0);
-    while (owned.length + count > 16) {
+    while (owned.length > 0 && owned.length + count > 16) {
       const oldest = owned.shift();
       if (oldest) { oldest.life = 0; oldest.hp = 0; }
     }
@@ -6495,28 +6449,44 @@ export class GameEngine {
 
       // Active Melee Ram-Dash (with Ram Charge special stat bonus!)
       if (tank.dashTimer > 0) tank.dashTimer = Math.max(0, tank.dashTimer - dt);
+      if (!Number.isFinite(tank.dashTimer)) tank.dashTimer = 0;
       const wantsDash = def.meleeDash && (tank.input.fire || (isMe && this.autoFire) || (tank.isRemotePlayer && tank.input.autoFire));
       if (wantsDash && !(tank.dashTimer > 0)) {
         const spDash = this.getSpecialLevel(tank, 'dashPower');
-        const dashPower = def.meleeDash.power * (1 + tank.stats.moveSpd * 0.045) * (1 + spDash * 0.20) * (isMe ? this.admin.speedMult : 1);
+        const dashCfg = typeof def.meleeDash === 'object' ? def.meleeDash : { power: 540, cd: 1.55 };
+        const basePower = Number.isFinite(dashCfg.power) ? dashCfg.power : 540;
+        const baseCd = Number.isFinite(dashCfg.cd) ? dashCfg.cd : 1.55;
+        const dashPower = basePower * (1 + tank.stats.moveSpd * 0.045) * (1 + spDash * 0.20) * (isMe ? this.admin.speedMult : 1);
         tank.vx += Math.cos(tank.angle) * dashPower;
         tank.vy += Math.sin(tank.angle) * dashPower;
-        tank.dashTimer = (def.meleeDash.cd * Math.pow(0.89, spDash)) / (isMe && this.admin.infReload ? 3 : 1);
+        tank.dashTimer = (baseCd * Math.pow(0.89, spDash)) / (isMe && this.admin.infReload ? 3 : 1);
         if (def.stealth && !(isMe && this.admin.invisible)) tank.stealthAlpha = 1;
         if (def.mimicCannon) tank.mimicAlpha = 0;
         this.spawnRingFx(tank.x, tank.y, tank.radius * 0.7, tank.radius * 2.1, tank.color);
         if (isMe) sfx.playShot('heavy', 0.06);
       }
 
+      // Defensive NaN guard on tank physics so a malformed modifier can never corrupt position or camera
+      if (!Number.isFinite(tank.vx) || !Number.isFinite(tank.vy)) {
+        tank.vx = 0;
+        tank.vy = 0;
+      }
+      if (!Number.isFinite(tank.x) || !Number.isFinite(tank.y)) {
+        tank.x = this.arenaW * 0.5;
+        tank.y = this.arenaH * 0.5;
+      }
+      if (!Number.isFinite(tank.angle)) tank.angle = 0;
+
       // Stealth Cloak & Mimic Fake-Cannon ("Food Mode") Ambush!
       if (isMe && this.admin.invisible) {
         tank.stealthAlpha = 0.08;
       } else if (def.stealth) {
+        const stealthRate = typeof def.stealth === 'number' ? def.stealth : 1.35;
         const spd = Math.hypot(tank.vx, tank.vy);
         const movingInput = Math.hypot(tank.input.mx || 0, tank.input.my || 0) > 0.05;
         const smolCharging = !!(def.smol && tank.smolUnits && tank.smolUnits.some((u) => u.alive && u._ambushCharging));
         if (spd < 28 && !movingInput && !tank.input.fire && !smolCharging) {
-          tank.stealthAlpha = Math.max(0.02, tank.stealthAlpha - def.stealth * 0.45 * dt);
+          tank.stealthAlpha = Math.max(0.02, tank.stealthAlpha - stealthRate * 0.45 * dt);
           if (def.mimicCannon) {
             tank.mimicAlpha = Math.min(1, (tank.mimicAlpha || 0) + 2.4 * dt);
             tank.mimicSpin = (tank.mimicSpin || 0) + 0.38 * dt;
@@ -8731,13 +8701,19 @@ export class GameEngine {
       this.camera.y += (ty - this.camera.y) * sLerp;
       this.camera.zoom += (0.82 - this.camera.zoom) * sLerp;
     }
+    if (!Number.isFinite(this.camera.x)) this.camera.x = this.arenaW * 0.5;
+    if (!Number.isFinite(this.camera.y)) this.camera.y = this.arenaH * 0.5;
+    if (!Number.isFinite(this.camera.offX)) this.camera.offX = 0;
+    if (!Number.isFinite(this.camera.offY)) this.camera.offY = 0;
+    if (!Number.isFinite(this.camera.zoom) || this.camera.zoom <= 0.05) this.camera.zoom = 0.85;
   }
 
   updateMouseWorld() {
     const W = window.innerWidth;
     const H = window.innerHeight;
-    this.mouseWorld.x = this.camera.x + (this.mouseScreen.x - W * 0.5) / this.camera.zoom;
-    this.mouseWorld.y = this.camera.y + (this.mouseScreen.y - H * 0.5) / this.camera.zoom;
+    const z = (Number.isFinite(this.camera.zoom) && this.camera.zoom > 0.05) ? this.camera.zoom : 0.85;
+    this.mouseWorld.x = (Number.isFinite(this.camera.x) ? this.camera.x : this.arenaW * 0.5) + (this.mouseScreen.x - W * 0.5) / z;
+    this.mouseWorld.y = (Number.isFinite(this.camera.y) ? this.camera.y : this.arenaH * 0.5) + (this.mouseScreen.y - H * 0.5) / z;
   }
 
   getLeaderboard() {
@@ -8833,7 +8809,6 @@ export class GameEngine {
       ah: this.arenaH,
       w: this.walls.length ? this.walls : null,
       b: this.teamBases.length ? this.teamBases : null,
-      bp: this.boostPads.length ? this.boostPads : null,
       pt: this.portals.length ? this.portals : null,
     };
   }
@@ -8847,7 +8822,7 @@ export class GameEngine {
     if (st.ah) this.arenaH = st.ah;
     this.walls = st.w || [];
     this.teamBases = st.b || [];
-    this.boostPads = st.bp || [];
+    this.boostPads = [];
     this.portals = st.pt || [];
   }
 
@@ -8865,11 +8840,18 @@ export class GameEngine {
         ])
       : null;
     const ev = this.activeEvent
-      ? [this.activeEvent.id, Math.round(this.activeEvent.timer || 0), Math.round(this.activeEvent.duration || 30)]
+      ? [
+          this.activeEvent.id,
+          Math.round(this.activeEvent.timeLeft || 0),
+          Math.round(this.activeEvent.duration || 30),
+          Math.round(this.activeEvent.zoneX || this.arenaW * 0.5),
+          Math.round(this.activeEvent.zoneY || this.arenaH * 0.5),
+          Math.round(this.activeEvent.zoneR || 420),
+        ]
       : null;
 
     // Fast lightweight digest so unchanged frames skip serialization & bandwidth completely
-    let hash = `${ev ? ev[0] + ':' + ev[1] : ''}|${kf ? kf.length + ':' + kf[0][0] : ''}|`;
+    let hash = `${ev ? ev[0] + ':' + ev[1] + ':' + ev[3] + ':' + ev[4] : ''}|${kf ? kf.length + ':' + kf[0][0] : ''}|`;
     for (let i = 0; i < lb.length; i++) {
       hash += `${lb[i][0]}:${lb[i][2]}:${lb[i][3]};`;
     }
@@ -8912,7 +8894,15 @@ export class GameEngine {
     if (meta.ev !== undefined) {
       if (meta.ev && ARENA_EVENT_DEFS[meta.ev[0]]) {
         const def = ARENA_EVENT_DEFS[meta.ev[0]];
-        this.activeEvent = { ...def, id: meta.ev[0], timer: meta.ev[1], duration: meta.ev[2] };
+        this.activeEvent = {
+          ...def,
+          id: meta.ev[0],
+          timeLeft: meta.ev[1],
+          duration: meta.ev[2],
+          zoneX: meta.ev[3] ?? this.arenaW * 0.5,
+          zoneY: meta.ev[4] ?? this.arenaH * 0.5,
+          zoneR: meta.ev[5] ?? 420,
+        };
       } else {
         this.activeEvent = null;
       }
@@ -9132,8 +9122,9 @@ export class GameEngine {
     if (this.admin.icePhysics) snap.ice = 1;
     if (this.royale) {
       snap.roy = [
-        r0(this.royale.cx), r0(this.royale.cy), r0(this.royale.radius),
-        r0(this.royale.targetRadius), this.royale.aliveCount || 0, this.royale.phase || 0,
+        r0(this.royale.centerX), r0(this.royale.centerY), r0(this.royale.radius),
+        r0(this.royale.nextCenterX), r0(this.royale.nextCenterY), r0(this.royale.nextRadius),
+        this.royale.aliveCount || 0, this.royale.phase || 1,
       ];
     }
     return snap;
@@ -9181,17 +9172,19 @@ export class GameEngine {
     if (snap.roy) {
       if (!this.royale) {
         this.royale = {
-          cx: snap.roy[0], cy: snap.roy[1], radius: snap.roy[2],
-          targetRadius: snap.roy[3], aliveCount: snap.roy[4], phase: snap.roy[5],
-          stormDps: 18,
+          centerX: snap.roy[0], centerY: snap.roy[1], radius: snap.roy[2],
+          nextCenterX: snap.roy[3], nextCenterY: snap.roy[4], nextRadius: snap.roy[5],
+          aliveCount: snap.roy[6], phase: snap.roy[7], maxPhases: 5, dps: 12,
         };
       } else {
-        this.royale.cx = snap.roy[0];
-        this.royale.cy = snap.roy[1];
+        this.royale.centerX = snap.roy[0];
+        this.royale.centerY = snap.roy[1];
         this.royale.radius = snap.roy[2];
-        this.royale.targetRadius = snap.roy[3];
-        this.royale.aliveCount = snap.roy[4];
-        this.royale.phase = snap.roy[5];
+        this.royale.nextCenterX = snap.roy[3];
+        this.royale.nextCenterY = snap.roy[4];
+        this.royale.nextRadius = snap.roy[5];
+        this.royale.aliveCount = snap.roy[6];
+        this.royale.phase = snap.roy[7];
       }
     } else if (!this.mode.royale) {
       this.royale = null;

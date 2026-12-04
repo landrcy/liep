@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=34';
-import { getSpecialStatCost } from './config.js?v=34';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=35';
+import { getSpecialStatCost } from './config.js?v=35';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -1753,8 +1753,10 @@ export function updateBotAI(tank, engine, dt) {
     const polyHp = bestPoly ? (bestPoly.hp || 0) : 0;
     const desiredAim = Math.atan2(aimY - tank.y, aimX - tank.x);
     let aimErr = desiredAim - (tank.angle || 0);
-    while (aimErr > Math.PI) aimErr -= Math.PI * 2;
-    while (aimErr < -Math.PI) aimErr += Math.PI * 2;
+    if (!Number.isFinite(aimErr)) aimErr = 0;
+    else {
+      aimErr = ((aimErr + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    }
     const aligned = Math.abs(aimErr) < 0.38;
 
     let targetCharge = 0.65;
