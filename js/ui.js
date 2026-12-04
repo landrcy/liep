@@ -4,14 +4,14 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=42';
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=42';
-import { renderTankPreview } from './renderer.js?v=42';
-import { sfx } from './audio.js?v=42';
-import { ClassTreeView } from './tree.js?v=42';
-import { tooltip } from './tooltip.js?v=42';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=42';
-import { progression } from './progression.js?v=42';
+} from './config.js?v=43';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=43';
+import { renderTankPreview } from './renderer.js?v=43';
+import { sfx } from './audio.js?v=43';
+import { ClassTreeView } from './tree.js?v=43';
+import { tooltip } from './tooltip.js?v=43';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=43';
+import { progression } from './progression.js?v=43';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);

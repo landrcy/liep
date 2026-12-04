@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=42';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=42';
-import { initBotBrain, updateBotAI } from './ai.js?v=42';
-import { sfx } from './audio.js?v=42';
+} from './config.js?v=43';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=43';
+import { initBotBrain, updateBotAI } from './ai.js?v=43';
+import { sfx } from './audio.js?v=43';
 
 let NEXT_ID = 1;
 
@@ -2892,8 +2892,8 @@ export class GameEngine {
       penHp *= 1 + spTrap * 0.18;
     }
 
-    // Bullet Knockback stat (0..8 / 12, +42%/pip!) + Heavy Caliber synergy
-    const kbMult = (1 + (tank.stats.knockback || 0) * 0.42) * (1 + spShell * 0.18);
+    // Bullet Knockback stat (0..8 / 12, gentle normal 0-pip knockback; +100% of base per pip!) + Heavy Caliber synergy
+    const kbMult = (0.42 + (tank.stats.knockback || 0) * 0.42) * (1 + spShell * 0.18);
     const kbPower = clamp(barrel.size || 1, 0.5, 2.8) * kbMult
       * (barrel.proj === 'railSlug' ? 1.45 : barrel.proj === 'vortexOrb' ? 0.25 : 1.0);
 
@@ -3099,7 +3099,7 @@ export class GameEngine {
     const baseSpd = (440 + tank.stats.bulletSpd * 52) * (br.spd ?? 1.12) * (isMe ? this.admin.bulletSpdMult : 1);
     const pelletSizeScale = cfg.pelletSizeMult != null ? cfg.pelletSizeMult : (br.size ?? 0.78);
     const baseSize = Math.max(5.5, tank.radius * 0.41 * pelletSizeScale * (isMe ? this.admin.bulletSizeMult : 1));
-    const baseKb = clamp(pelletSizeScale, 0.55, 2.0) * (1 + (tank.stats.knockback || 0) * 0.42);
+    const baseKb = clamp(pelletSizeScale, 0.55, 2.0) * (0.42 + (tank.stats.knockback || 0) * 0.42);
 
     const pelletKind = cfg.pelletKind || 'bullet';
     const halfCone = ((cfg.coneDeg || 22) * Math.PI) / 180;
@@ -4005,7 +4005,7 @@ export class GameEngine {
     const bSpd = (430 + tank.stats.bulletSpd * 48) * turret.spd;
     const dmg = (8 + tank.stats.bulletDmg * 4.0) * turret.dmg;
     const penHp = (10 + tank.stats.bulletPen * 7.0) * turret.pen;
-    const kbPower = 0.78 * (1 + (tank.stats.knockback || 0) * 0.38);
+    const kbPower = 0.78 * (0.42 + (tank.stats.knockback || 0) * 0.38);
 
     this.projectiles.push({
       id: NEXT_ID++,
@@ -4042,7 +4042,7 @@ export class GameEngine {
     const bSpd = (440 + tank.stats.bulletSpd * 48) * 1.06;
     const dmg = (8 + tank.stats.bulletDmg * 4.0) * 0.74;
     const penHp = (10 + tank.stats.bulletPen * 7.0) * 0.96;
-    const kbPower = 0.78 * (1 + (tank.stats.knockback || 0) * 0.38);
+    const kbPower = 0.78 * (0.42 + (tank.stats.knockback || 0) * 0.38);
 
     this.projectiles.push({
       id: NEXT_ID++,
@@ -4904,7 +4904,7 @@ export class GameEngine {
       hp: (hpBase + ownerTank.stats.bulletPen * hpScale) * hpMult,
       maxHp: (hpBase + ownerTank.stats.bulletPen * hpScale) * hpMult,
       dmg: dmgBase + ownerTank.stats.bulletDmg * dmgScale,
-      kbPower: (isOcta ? 1.45 : isPenta ? 1.2 : 0.9) * (1 + (ownerTank.stats.knockback || 0) * 0.32),
+      kbPower: (isOcta ? 1.45 : isPenta ? 1.2 : 0.9) * (0.45 + (ownerTank.stats.knockback || 0) * 0.32),
       life: 999,
       maxLife: 999,
       alpha: 1,
@@ -5387,7 +5387,7 @@ export class GameEngine {
     let dmg = 16.5 * lvScale * (cfg.bulletDmgMult || 1);
     let penHp = 19 * lvScale * (cfg.bulletDmgMult || 1);
     let life = 2.25;
-    let kbPower = 1.0 * (cfg.bulletKbMult || 1);
+    let kbPower = 0.48 * (cfg.bulletKbMult || 1);
 
     if (stagedNormal) {
       const shinyBoost = (POLYGON_DEFS[tp]?.shiny) ? 1.45 : 1.0;
@@ -5407,7 +5407,7 @@ export class GameEngine {
       dmg = 78 * lvScale * megaBoost * (cfg.bulletDmgMult || 1);
       penHp = 104 * lvScale * megaBoost * (cfg.bulletDmgMult || 1);
       life = 3.1;
-      kbPower = 2.15 * (cfg.bulletKbMult || 1);
+      kbPower = 1.85 * (cfg.bulletKbMult || 1);
     }
 
     this.spawnRingFx(ox, oy, radius * 0.45, radius * 1.85, entry.color || tank.color);
@@ -5764,7 +5764,7 @@ export class GameEngine {
     const penHp = (10 + tank.stats.bulletPen * 7.5) * (barrel.pen ?? 1) * statScale;
     const bSpd = (isTrap ? (260 + tank.stats.bulletSpd * 34) : (440 + tank.stats.bulletSpd * 52)) * (barrel.spd ?? 1) * (isMe ? this.admin.bulletSpdMult : 1);
     const bSize = Math.max(isTrap ? 5.0 : 2.9, unit.radius * (isTrap ? 0.56 : isRail ? 0.38 : 0.44) * (barrel.size ?? 1) * (isMe ? this.admin.bulletSizeMult : 1));
-    const kbPower = ((1 + (tank.stats.knockback || 0) * 0.42) * 0.95) * statScale * (isRail ? 1.45 : 1.0);
+    const kbPower = ((0.42 + (tank.stats.knockback || 0) * 0.42) * 0.95) * statScale * (isRail ? 1.45 : 1.0);
     const bLife = isTrap ? 9.0 : isTesla ? 1.85 : isRail ? 1.55 : ((barrel.spd ?? 1) >= 1.3 ? 2.65 : 2.15);
 
     // Subtle recoil kick on the individual mini-tank
@@ -7498,7 +7498,7 @@ export class GameEngine {
               hp: p.maxHp * 0.32,
               maxHp: p.maxHp * 0.32,
               dmg: p.dmg * 0.44,
-              kbPower: 0.65 * (1 + (owner.stats.knockback || 0) * 0.22),
+              kbPower: 0.65 * (0.42 + (owner.stats.knockback || 0) * 0.28),
               life: 1.25,
               maxLife: 1.25,
               alpha: 1,
@@ -8527,7 +8527,7 @@ export class GameEngine {
             const dirX = bSpd > 40 ? (dx / d) * 0.45 + (p.vx / bSpd) * 0.55 : dx / d;
             const dirY = bSpd > 40 ? (dy / d) * 0.45 + (p.vy / bSpd) * 0.55 : dy / d;
             const dirLen = Math.hypot(dirX, dirY) || 1;
-            const kb = 92 * (p.kbPower || 1) * clamp(28 / Math.max(16, poly.radius), 0.32, 1.45);
+            const kb = 64 * (p.kbPower || 1) * clamp(28 / Math.max(16, poly.radius), 0.32, 1.45);
             poly.vx += (dirX / dirLen) * kb;
             poly.vy += (dirY / dirLen) * kb;
 
@@ -8666,7 +8666,7 @@ export class GameEngine {
                 const dirY = bSpd > 40 ? (dy / d) * 0.4 + (p.vy / bSpd) * 0.6 : dy / d;
                 const dirLen = Math.hypot(dirX, dirY) || 1;
                 const massResist = clamp(26 / Math.max(20, hitCircle.radius), 0.38, 1.25) * (t.isBoss ? 0.45 : 1);
-                const kb = 108 * (p.kbPower || 1) * massResist;
+                const kb = 78 * (p.kbPower || 1) * massResist;
                 const kbTarget = hitCircle.isSmolUnit ? hitCircle.unit : t;
                 kbTarget.vx += (dirX / dirLen) * kb;
                 kbTarget.vy += (dirY / dirLen) * kb;
@@ -8740,12 +8740,12 @@ export class GameEngine {
             const nx = dx / d;
             const ny = dy / d;
             if (!p2Gojo && !p2.infinityFrozen && !((p2.kind === 'gateNode' || p2.kind === 'tripwireNode') && p2.gateState !== 'fly')) {
-              p2.vx += nx * 64 * (p.kbPower || 1);
-              p2.vy += ny * 64 * (p.kbPower || 1);
+              p2.vx += nx * 44 * (p.kbPower || 1);
+              p2.vy += ny * 44 * (p.kbPower || 1);
             }
             if (!p1Gojo && !p.infinityFrozen && !((p.kind === 'gateNode' || p.kind === 'tripwireNode') && p.gateState !== 'fly')) {
-              p.vx -= nx * 64 * (p2.kbPower || 1);
-              p.vy -= ny * 64 * (p2.kbPower || 1);
+              p.vx -= nx * 44 * (p2.kbPower || 1);
+              p.vy -= ny * 44 * (p2.kbPower || 1);
             }
 
             if (p.hp > 0 && !NON_SLOWING_PROJS.has(p.kind)) {

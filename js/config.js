@@ -89,7 +89,7 @@ export const STAT_DEFS = [
   { key: 'bulletDmg', label: 'Bullet Damage',      color: '#f06c6c', perPip: '+4.2 base dmg',  desc: 'Increases impact damage dealt by bullets, rail slugs, beams, chain lightning & drones.' },
   { key: 'reload',    label: 'Reload',             color: '#98f06c', perPip: '+9.3% fire rate', desc: 'Speeds up weapon fire rate, drone respawn speed, and Necromancer revived drone cap.' },
   { key: 'moveSpd',   label: 'Movement Speed',     color: '#6cf0ec', perPip: '+21 move spd',   desc: 'Boosts tank movement speed, dodging agility, and Melee Dash lunge distance.' },
-  { key: 'knockback', label: 'Bullet Knockback',   color: '#ff9c5a', perPip: '+42% push force', desc: 'Amplifies physics knockback dealt to enemy tanks, polygons, and colliding bullets.' },
+  { key: 'knockback', label: 'Bullet Knockback',   color: '#ff9c5a', perPip: '+100% push force', desc: 'Amplifies physics knockback dealt to enemy tanks, polygons, and colliding bullets.' },
 ];
 
 export const SCAVENGER_STAT_DEFS = [
