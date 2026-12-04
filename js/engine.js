@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=21';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=21';
-import { initBotBrain, updateBotAI } from './ai.js?v=21';
-import { sfx } from './audio.js?v=21';
+} from './config.js?v=22';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=22';
+import { initBotBrain, updateBotAI } from './ai.js?v=22';
+import { sfx } from './audio.js?v=22';
 
 let NEXT_ID = 1;
 
@@ -694,12 +694,16 @@ export class GameEngine {
 
   syncSmolUnits(tank, unitMaxHp, refillHp = false) {
     const def = TANKS[tank.classId] || TANKS.smol;
+    const statScale = def.smolStatScale || (1 / 3);
+    const countMult = def.smolCountMult || 1;
     if (!Number.isFinite(unitMaxHp) || unitMaxHp <= 0) {
-      const baseFullHp = (50 + (tank.level - 1) * 4.2 + (tank.stats?.maxHp || 0) * 32) * (def.hpMult || 1);
-      unitMaxHp = baseFullHp / 3;
+      const baseFullHp = (95 + (tank.level - 1) * 3.2 + (tank.stats?.maxHp || 0) * 48) * (def.hpMult || 1);
+      unitMaxHp = baseFullHp * statScale;
     }
-    const targetCount = (def.smolBaseCount || 3) + this.getSpecialLevel(tank, 'moreMinions');
-    const unitR = Math.max(11, tank.radius * 0.56);
+    const targetCount = ((def.smolBaseCount || 3) + this.getSpecialLevel(tank, 'moreMinions')) * countMult;
+    const unitR = Math.max(7.2, tank.radius * 0.56 * (def.smolSizeMult || 1));
+    const brs = def.barrels || [];
+    const initBase = 0.56 * Math.pow(0.915, tank.stats?.reload || 0);
     if (!Array.isArray(tank.smolUnits)) tank.smolUnits = [];
 
     // Trim if downgraded via Admin switcher
@@ -707,13 +711,19 @@ export class GameEngine {
       tank.smolUnits.length = targetCount;
     }
 
-    // Update existing units' radius & maxHp proportionally
+    // Update existing units' radius, barrel state & maxHp proportionally
     for (let i = 0; i < tank.smolUnits.length; i++) {
       const u = tank.smolUnits[i];
       const prevMax = u.maxHp || unitMaxHp;
       u.slotIdx = i;
       u.radius = unitR;
       u.maxHp = unitMaxHp;
+      if (u._classId !== def.id || !Array.isArray(u.barrelTimers) || u.barrelTimers.length !== brs.length) {
+        u._classId = def.id;
+        u.barrelTimers = brs.map((br) => (br.delay || 0) * Math.max(0.045, initBase * (br.reload || 1)) + (i / Math.max(1, targetCount)) * 0.14);
+        u.barrelRecoil = brs.map(() => 0);
+        u.wasShooting = false;
+      }
       if (refillHp) {
         u.alive = true;
         u.hp = unitMaxHp;
@@ -721,24 +731,28 @@ export class GameEngine {
         u.lastDamageAt = -999;
       } else if (u.alive) {
         if (unitMaxHp > prevMax) u.hp = Math.min(unitMaxHp, u.hp + (unitMaxHp - prevMax));
+        else if (unitMaxHp < prevMax && prevMax > 0) u.hp = clamp((u.hp / prevMax) * unitMaxHp, 0, unitMaxHp);
         else u.hp = Math.min(u.hp, unitMaxHp);
         if (u.lastDamageAt === undefined) u.lastDamageAt = -999;
       } else {
-        u.regenCharge = Math.min(unitMaxHp, u.regenCharge || 0);
+        u.regenCharge = prevMax > 0 && unitMaxHp < prevMax
+          ? clamp(((u.regenCharge || 0) / prevMax) * unitMaxHp, 0, unitMaxHp)
+          : Math.min(unitMaxHp, u.regenCharge || 0);
         if (u.lastDamageAt === undefined) u.lastDamageAt = this.simTime;
       }
     }
 
-    // Spawn any newly added Smol mini-tanks (initial 3 or More Minions upgrade!)
+    // Spawn any newly added Smol mini-tanks (initial 3, Swarm double, or More Minions upgrade!)
     while (tank.smolUnits.length < targetCount) {
       const i = tank.smolUnits.length;
       const ang = (i / Math.max(1, targetCount)) * Math.PI * 2 + 0.4;
-      const dist = 34 + (i % 3) * 14;
+      const dist = 28 + (i % 3) * (countMult > 1 ? 18 : 14);
       const ux = clamp(tank.x + Math.cos(ang) * dist, unitR + 6, this.arenaW - unitR - 6);
       const uy = clamp(tank.y + Math.sin(ang) * dist, unitR + 6, this.arenaH - unitR - 6);
       tank.smolUnits.push({
         id: NEXT_ID++,
         slotIdx: i,
+        _classId: def.id,
         alive: true,
         x: ux,
         y: uy,
@@ -752,6 +766,9 @@ export class GameEngine {
         lastDamageAt: -999,
         recoil: 0,
         fireTimer: (i / Math.max(1, targetCount)) * 0.18,
+        barrelTimers: brs.map((br) => (br.delay || 0) * Math.max(0.045, initBase * (br.reload || 1)) + (i / Math.max(1, targetCount)) * 0.14),
+        barrelRecoil: brs.map(() => 0),
+        wasShooting: false,
         wanderAng: ang,
         wanderR: dist,
         wanderTimer: 0.5 + Math.random() * 1.3,
@@ -784,15 +801,16 @@ export class GameEngine {
     const spDash = this.getSpecialLevel(tank, 'dashPower');
     const specialHpMult = Math.pow(0.96, spThrust) * Math.pow(0.965, spDash);
     const scavCfg = def.scavCfg || {};
+    const smolScale = def.smol ? (def.smolStatScale || (1 / 3)) : 1;
     tank.radius = 22 * lvScale * def.sizeMult * sizeMod;
     const baseFullHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 48) * def.hpMult * specialHpMult;
-    tank.bodyDmg = (14 + tank.stats.bodyDmg * 5.8) * def.bodyDmgMult * (def.smol ? (1 / 3) : 1);
+    tank.bodyDmg = (14 + tank.stats.bodyDmg * 5.8) * def.bodyDmgMult * smolScale;
     tank.stomachCap = 12 + (scavCfg.stomachBonus || 0) + (tank.stats.stomachSize || 0) * 8;
     tank.vacuumRange = (108 + (tank.stats.vacuumRange || 0) * 22) * (scavCfg.vacLenMult || 1);
 
     if (def.smol) {
-      // Every Smol mini-tank has EXACTLY 1/3 normal max HP; main HP is split across N units!
-      const unitMaxHp = baseFullHp / 3;
+      // Every Smol mini-tank has exact smolStatScale (1/3 on Smol, 1/6 on Swarm!) of normal max HP!
+      const unitMaxHp = baseFullHp * smolScale;
       this.syncSmolUnits(tank, unitMaxHp, refillHp);
     } else {
       tank.maxHp = baseFullHp;
@@ -1211,6 +1229,12 @@ export class GameEngine {
         } else if (prevLv < 60 && newLv >= 60) {
           this.pushToast('LEVEL 60 APEX EVOLUTION UNLOCKED!', 'is-apex');
           sfx.playLevelUp(true);
+        } else if (prevLv < 25 && newLv >= 25 && tank.classId === 'tank') {
+          this.pushToast('Level 25 — Smol Squad Path Unlocked!');
+          sfx.playLevelUp(false);
+        } else if (prevLv < 35 && newLv >= 35 && tank.classId === 'smol') {
+          this.pushToast('Level 35 — Smol Evolutions Available!');
+          sfx.playLevelUp(false);
         } else if ((prevLv < 15 && newLv >= 15) || (prevLv < 30 && newLv >= 30) || (prevLv < 45 && newLv >= 45)) {
           this.pushToast(`Level ${newLv} — New Tank Upgrades Available!`);
           sfx.playLevelUp(false);
@@ -3495,26 +3519,44 @@ export class GameEngine {
     }
   }
 
-  // ==================== SMOL MINI-TANK SQUAD (LV 20 PATH) ====================
-  fireSmolUnit(tank, unit) {
+  // ==================== SMOL MINI-TANK SQUAD (LV 25 PATH + TIER 3 EVOLUTIONS) ====================
+  fireSmolUnit(tank, unit, br = null, brIdx = 0) {
+    const def = TANKS[tank.classId] || TANKS.smol;
+    const barrel = br || (def.barrels && def.barrels[0]);
+    if (!barrel || barrel.decorative) return;
     const isMe = tank === this.player;
-    const angle = unit.angle + (Math.random() - 0.5) * 0.04;
-    const muzzle = unit.radius * 1.72;
-    const mx = unit.x + Math.cos(angle) * muzzle;
-    const my = unit.y + Math.sin(angle) * muzzle;
+    const statScale = def.smolStatScale || (1 / 3);
+    const brAngle = unit.angle + (barrel.angle || 0);
+    const spreadRad = barrel.spread ?? 0.035;
+    const shotAngle = brAngle + (Math.random() - 0.5) * spreadRad;
+    const cosA = Math.cos(brAngle);
+    const sinA = Math.sin(brAngle);
+    const perpX = -sinA;
+    const perpY = cosA;
+    const offX = (barrel.offsetX || 0) * unit.radius;
+    const offY = (barrel.offsetY || 0) * unit.radius;
+    const muzzle = (barrel.length || 1.72) * unit.radius;
+    const mx = unit.x + cosA * (offX + muzzle) + perpX * offY;
+    const my = unit.y + sinA * (offX + muzzle) + perpY * offY;
+
     unit.recoil = 1.0;
+    if (Array.isArray(unit.barrelRecoil) && brIdx < unit.barrelRecoil.length) {
+      unit.barrelRecoil[brIdx] = 1.0;
+    }
 
-    // Exact 1/3 Bullet Damage, 1/3 Bullet Penetration, and 1/3 Bullet Knockback!
-    const dmg = (8 + tank.stats.bulletDmg * 4.2) / 3;
-    const penHp = (10 + tank.stats.bulletPen * 7.5) / 3;
-    const bSpd = (440 + tank.stats.bulletSpd * 52) * (isMe ? this.admin.bulletSpdMult : 1);
-    const bSize = Math.max(4.6, unit.radius * 0.44 * (isMe ? this.admin.bulletSizeMult : 1));
-    const kbPower = ((1 + (tank.stats.knockback || 0) * 0.42) * 0.95) / 3;
+    // Exact smolStatScale (1/3 on Smol & base upgrades, 1/6 on Swarm!) for Damage, Penetration & Knockback!
+    const dmg = (8 + tank.stats.bulletDmg * 4.2) * (barrel.dmg ?? 1) * statScale;
+    const penHp = (10 + tank.stats.bulletPen * 7.5) * (barrel.pen ?? 1) * statScale;
+    const bSpd = (440 + tank.stats.bulletSpd * 52) * (barrel.spd ?? 1) * (isMe ? this.admin.bulletSpdMult : 1);
+    const bSize = Math.max(3.6, unit.radius * 0.44 * (barrel.size ?? 1) * (isMe ? this.admin.bulletSizeMult : 1));
+    const kbPower = ((1 + (tank.stats.knockback || 0) * 0.42) * 0.95) * statScale;
+    const bLife = (barrel.spd ?? 1) >= 1.3 ? 2.65 : 2.15;
 
-    // Subtle kick on the individual mini-tank
-    unit.vx -= Math.cos(angle) * 32;
-    unit.vy -= Math.sin(angle) * 32;
-    if (isMe) sfx.playShot('bullet', 0.028);
+    // Subtle recoil kick on the individual mini-tank
+    const kick = (barrel.recoil ?? 0.42) * 74 * (def.smolSizeMult || 1);
+    unit.vx -= Math.cos(shotAngle) * kick;
+    unit.vy -= Math.sin(shotAngle) * kick;
+    if (isMe) sfx.playShot('bullet', (def.smolCountMult || 1) > 1 ? 0.018 : 0.028);
 
     this.projectiles.push({
       id: NEXT_ID++,
@@ -3523,19 +3565,19 @@ export class GameEngine {
       ownerName: tank.name,
       team: tank.team,
       color: tank.color,
-      accent: null,
+      accent: barrel.accent || null,
       x: mx,
       y: my,
-      vx: Math.cos(angle) * bSpd,
-      vy: Math.sin(angle) * bSpd,
-      angle,
+      vx: Math.cos(shotAngle) * bSpd,
+      vy: Math.sin(shotAngle) * bSpd,
+      angle: shotAngle,
       radius: bSize,
       hp: penHp,
       maxHp: penHp,
       dmg,
       kbPower,
-      life: 2.15,
-      maxLife: 2.15,
+      life: bLife,
+      maxLife: bLife,
       alpha: 1,
       age: 0,
     });
@@ -3594,11 +3636,49 @@ export class GameEngine {
   updateSmolSquad(tank, dt, wantsFire, basePeriod) {
     const units = tank.smolUnits;
     if (!units || !units.length) return;
+    const def = TANKS[tank.classId] || TANKS.smol;
+    const brs = def.barrels || [];
+    const isSmasher = !!def.smasher;
     const isMe = tank === this.player;
-    const unitSpeed = (240 + tank.stats.moveSpd * 22) * (tank.slowTimer > 0 ? (tank.slowFactor || 0.55) : 1) * (isMe ? this.admin.speedMult : 1);
+    const unitSpeed = (240 + tank.stats.moveSpd * 22) * (def.speedMult || 1) * (tank.slowTimer > 0 ? (tank.slowFactor || 0.55) : 1) * (isMe ? this.admin.speedMult : 1);
     const drag = Math.pow(0.84, dt * 60);
     const aimLerp = 1 - Math.exp(-15 * dt);
-    const leashR = 54 + Math.min(units.length, 8) * 7;
+    const leashR = 54 + Math.min(units.length, 16) * (units.length > 8 ? 5.0 : 7.0);
+
+    // Detect visible enemy tanks currently ON YOUR SCREEN once per squad tick (gates Priority 2 vs Priority 3!)
+    const z = Math.max(0.30, this.camera.zoom || 0.85);
+    const screenHalfX = isMe
+      ? ((typeof window !== 'undefined' ? window.innerWidth : 1366) / (2 * z)) + 40
+      : 680 * (def.fovMult || 1);
+    const screenHalfY = isMe
+      ? ((typeof window !== 'undefined' ? window.innerHeight : 768) / (2 * z)) + 40
+      : 440 * (def.fovMult || 1);
+    const camX = isMe ? this.camera.x : tank.x;
+    const camY = isMe ? this.camera.y : tank.y;
+    const scanR = Math.hypot(screenHalfX, screenHalfY) + 160;
+    const screenEnemies = [];
+    this.forEachNear('tanks', camX, camY, scanR, (other) => {
+      if (!other.alive || other === tank || other.stealthAlpha < 0.22) return;
+      if (tank.team && other.team && tank.team === other.team) return;
+      if (TANKS[other.classId]?.smol && other.smolUnits && other.smolUnits.length) {
+        for (let k = 0; k < other.smolUnits.length; k++) {
+          const eu = other.smolUnits[k];
+          if (!eu.alive) continue;
+          if (Math.abs(eu.x - camX) <= screenHalfX && Math.abs(eu.y - camY) <= screenHalfY) {
+            screenEnemies.push({ x: eu.x, y: eu.y, vx: eu.vx || 0, vy: eu.vy || 0, radius: eu.radius, id: eu.id });
+          }
+        }
+        return;
+      }
+      if (Math.abs(other.x - camX) <= screenHalfX && Math.abs(other.y - camY) <= screenHalfY) {
+        screenEnemies.push({ x: other.x, y: other.y, vx: other.vx || 0, vy: other.vy || 0, radius: other.radius, id: other.id });
+      }
+    });
+    const hasEnemyOnScreen = screenEnemies.length > 0;
+    const closeEnemyRange = def.fovMult >= 1.15 ? 640 : (isSmasher ? 430 : 560);
+    const closeEnemyRange2 = closeEnemyRange * closeEnemyRange;
+    const farmRange = def.fovMult >= 1.15 ? 540 : 460;
+    const maxActionLeash = isSmasher ? 350 : 320;
 
     let aliveCount = 0;
     for (let i = 0; i < units.length; i++) {
@@ -3607,36 +3687,203 @@ export class GameEngine {
       aliveCount++;
       if (u.hitFlash > 0) u.hitFlash = Math.max(0, u.hitFlash - dt);
       u.recoil = Math.max(0, (u.recoil || 0) - dt * 6.5);
+      if (!Array.isArray(u.barrelTimers) || u.barrelTimers.length !== brs.length) {
+        u.barrelTimers = brs.map((br) => (br.delay || 0) * Math.max(0.045, basePeriod * (br.reload || 1)));
+        u.barrelRecoil = brs.map(() => 0);
+      }
+      for (let bi = 0; bi < brs.length; bi++) {
+        u.barrelRecoil[bi] = Math.max(0, (u.barrelRecoil[bi] || 0) - dt * 6.5);
+      }
 
       // 1. Wandering waypoint around the transparent blue anchor
       u.wanderTimer = (u.wanderTimer || 0) - dt;
       if (u.wanderTimer <= 0) {
         u.wanderTimer = 0.65 + Math.random() * 1.15;
         u.wanderAng = (u.wanderAng || 0) + (Math.random() - 0.5) * 1.9;
-        u.wanderR = 24 + Math.random() * leashR;
+        u.wanderR = 22 + Math.random() * leashR;
       }
       u.wanderAng += (i % 2 === 0 ? 0.55 : -0.55) * dt;
-      const goalX = tank.x + Math.cos(u.wanderAng) * u.wanderR;
-      const goalY = tank.y + Math.sin(u.wanderAng) * u.wanderR;
+      let goalX = tank.x + Math.cos(u.wanderAng) * u.wanderR;
+      let goalY = tank.y + Math.sin(u.wanderAng) * u.wanderR;
+      let customGoal = false;
+      let chargingBoost = false;
+      let ramTargetPoly = null;
 
-      let steerX = (goalX - u.x) * 3.1;
-      let steerY = (goalY - u.y) * 3.1;
+      // 2. Determine EXACT 3-Tier AI Priority:
+      //    Priority 1: Where you're clicking (wantsFire)
+      //    Priority 2: Close-ish enemies on screen — track & shoot (or ram for Smol Smasher!)
+      //    Priority 3: NO enemies on screen — actively farm close-by polygons & scoop up dropped materials!
+      let shouldShoot = false;
+      let aimTargetX = null;
+      let aimTargetY = null;
+
+      if (wantsFire) {
+        u.aiPriority = 1;
+        aimTargetX = tank.input.aimX;
+        aimTargetY = tank.input.aimY;
+        if (isSmasher) {
+          // Smol Smasher charges aggressively toward your cursor within squad combat tether!
+          const cdx = tank.input.aimX - tank.x;
+          const cdy = tank.input.aimY - tank.y;
+          const cd = Math.hypot(cdx, cdy);
+          const clampD = Math.min(cd, maxActionLeash);
+          const spreadAng = (i / Math.max(1, units.length)) * Math.PI * 2;
+          const spreadR = units.length > 1 ? u.radius * 0.9 : 0;
+          goalX = tank.x + (cd > 1 ? (cdx / cd) * clampD : 0) + Math.cos(spreadAng) * spreadR;
+          goalY = tank.y + (cd > 1 ? (cdy / cd) * clampD : 0) + Math.sin(spreadAng) * spreadR;
+          customGoal = true;
+          chargingBoost = true;
+        } else {
+          shouldShoot = true;
+        }
+      } else if (hasEnemyOnScreen) {
+        // Priority 2: Enemies are visible on screen — NEVER get distracted farming polygons!
+        u.aiPriority = 2;
+        let closeEn = null;
+        let closeD2 = closeEnemyRange2;
+        let anyEn = null;
+        let anyD2 = Infinity;
+        for (let k = 0; k < screenEnemies.length; k++) {
+          const en = screenEnemies[k];
+          const dx = en.x - u.x;
+          const dy = en.y - u.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < anyD2) { anyD2 = d2; anyEn = en; }
+          if (d2 <= closeD2) { closeD2 = d2; closeEn = en; }
+        }
+        if (closeEn) {
+          aimTargetX = closeEn.x + closeEn.vx * 0.11;
+          aimTargetY = closeEn.y + closeEn.vy * 0.11;
+          if (isSmasher) {
+            const edx = closeEn.x - tank.x;
+            const edy = closeEn.y - tank.y;
+            const ed = Math.hypot(edx, edy);
+            const clampD = Math.min(ed, maxActionLeash);
+            goalX = ed > 1 ? (tank.x + (edx / ed) * clampD) : closeEn.x;
+            goalY = ed > 1 ? (tank.y + (edy / ed) * clampD) : closeEn.y;
+            customGoal = true;
+            chargingBoost = true;
+          } else {
+            const desired = Math.atan2(aimTargetY - u.y, aimTargetX - u.x);
+            if (Math.abs(wrapAngle(desired - u.angle)) < 0.46) {
+              shouldShoot = true;
+            }
+          }
+        } else if (anyEn) {
+          // Enemy on screen but outside close-ish range: stay alert & track them without farming shapes
+          aimTargetX = anyEn.x;
+          aimTargetY = anyEn.y;
+        }
+      } else {
+        // Priority 3: NO enemies on screen & NOT clicking — autonomously farm nearby materials & polygons!
+        u.aiPriority = 3;
+
+        // 3A. Look for nearby dropped materials (XP shards & tank cannons) to touch & collect for you!
+        let nearShard = null;
+        let nearShardD2 = 300 * 300;
+        const maxShardAnchorD2 = 360 * 360;
+        if (this.shards.length) {
+          this.forEachNear('shards', u.x, u.y, 300, (sh) => {
+            if (sh.collected || sh.life <= 0 || sh.pickupDelay > 0.15) return;
+            const adx = sh.x - tank.x;
+            const ady = sh.y - tank.y;
+            if (adx * adx + ady * ady > maxShardAnchorD2) return;
+            const dx = sh.x - u.x;
+            const dy = sh.y - u.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < nearShardD2) {
+              nearShardD2 = d2;
+              nearShard = sh;
+            }
+          });
+        }
+
+        // 3B. Look for nearby farmable polygons!
+        let nearPoly = null;
+        let nearPolyD2 = farmRange * farmRange;
+        const maxPolyAnchorD2 = 520 * 520;
+        this.forEachNear('polys', u.x, u.y, farmRange, (poly) => {
+          if (poly.hp <= 0 || poly.alpha < 0.25) return;
+          const adx = poly.x - tank.x;
+          const ady = poly.y - tank.y;
+          if (adx * adx + ady * ady > maxPolyAnchorD2) return;
+          const dx = poly.x - u.x;
+          const dy = poly.y - u.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < nearPolyD2) {
+            nearPolyD2 = d2;
+            nearPoly = poly;
+          }
+        });
+
+        if (nearShard) {
+          // Actively steer to scoop up dropped materials!
+          goalX = nearShard.x;
+          goalY = nearShard.y;
+          customGoal = true;
+          chargingBoost = true;
+        }
+
+        if (nearPoly) {
+          aimTargetX = nearPoly.x;
+          aimTargetY = nearPoly.y;
+          if (isSmasher) {
+            // Smasher prioritizes scooping super-close shards (< 115px), otherwise charges right into the polygon!
+            if (!nearShard || nearShardD2 > 115 * 115) {
+              const pdx = nearPoly.x - tank.x;
+              const pdy = nearPoly.y - tank.y;
+              const pd = Math.hypot(pdx, pdy);
+              const clampD = Math.min(pd, maxActionLeash);
+              goalX = pd > 1 ? (tank.x + (pdx / pd) * clampD) : nearPoly.x;
+              goalY = pd > 1 ? (tank.y + (pdy / pd) * clampD) : nearPoly.y;
+              customGoal = true;
+              chargingBoost = true;
+              ramTargetPoly = nearPoly;
+            }
+          } else {
+            const desired = Math.atan2(nearPoly.y - u.y, nearPoly.x - u.x);
+            if (Math.abs(wrapAngle(desired - u.angle)) < 0.46) {
+              shouldShoot = true;
+            }
+            // If not scooping a shard right now, move into comfortable farming range (without ramming the shape!)
+            if (!nearShard) {
+              const pd = Math.sqrt(nearPolyD2);
+              const idealD = nearPoly.radius + u.radius + 95;
+              if (pd > idealD + 30) {
+                const moveToD = Math.min(pd - idealD, 140);
+                const candX = u.x + ((nearPoly.x - u.x) / Math.max(1, pd)) * moveToD;
+                const candY = u.y + ((nearPoly.y - u.y) / Math.max(1, pd)) * moveToD;
+                const ad = Math.hypot(candX - tank.x, candY - tank.y);
+                if (ad <= maxActionLeash) {
+                  goalX = candX;
+                  goalY = candY;
+                  customGoal = true;
+                }
+              }
+            }
+          }
+        }
+      }
+
+      let steerX = (goalX - u.x) * (customGoal ? 4.4 : 3.1);
+      let steerY = (goalY - u.y) * (customGoal ? 4.4 : 3.1);
 
       // Stronger pull back if far behind the anchor
       const distAnchor = Math.hypot(tank.x - u.x, tank.y - u.y);
-      if (distAnchor > leashR + 48) {
-        const pull = (distAnchor - leashR) * 4.5;
+      const softLeash = customGoal ? Math.max(leashR + 48, maxActionLeash + 20) : (leashR + 48);
+      if (distAnchor > softLeash) {
+        const pull = (distAnchor - softLeash + 30) * 4.8;
         steerX += ((tank.x - u.x) / distAnchor) * pull;
         steerY += ((tank.y - u.y) / distAnchor) * pull;
       }
 
-      // 2. Soft separation from sibling mini-tanks
+      // 3. Soft separation from sibling mini-tanks
       for (let j = 0; j < units.length; j++) {
         if (i === j || !units[j].alive) continue;
         const o = units[j];
         const sx = u.x - o.x;
         const sy = u.y - o.y;
-        const minSep = u.radius * 2.65;
+        const minSep = u.radius * (units.length > 8 ? 2.35 : 2.65);
         const d2 = sx * sx + sy * sy;
         if (d2 < minSep * minSep && d2 > 0.01) {
           const d = Math.sqrt(d2);
@@ -3646,7 +3893,7 @@ export class GameEngine {
         }
       }
 
-      // 3. Incoming Enemy Bullet Strafing! Actively dodge perpendicular to incoming threats!
+      // 4. Incoming Enemy Bullet Strafing! Actively dodge perpendicular to incoming threats!
       let strafeX = 0;
       let strafeY = 0;
       this.forEachNear('projs', u.x, u.y, 230, (ep) => {
@@ -3682,27 +3929,29 @@ export class GameEngine {
         }
       });
 
-      // 4. Gently steer clear of heavy polygons so mini-tanks don't blindly bump into them
-      this.forEachNear('polys', u.x, u.y, u.radius + 95, (poly) => {
-        if (poly.hp <= 0 || poly.alpha < 0.25) return;
-        const ox = u.x - poly.x;
-        const oy = u.y - poly.y;
-        const clearR = u.radius + poly.radius + 26;
-        const d2 = ox * ox + oy * oy;
-        if (d2 < clearR * clearR && d2 > 0.1) {
-          const d = Math.sqrt(d2);
-          const push = ((clearR - d) / clearR) * 320;
-          steerX += (ox / d) * push;
-          steerY += (oy / d) * push;
-        }
-      });
+      // 5. Gently steer clear of heavy polygons for shooters (Smol Smasher rams through shapes on purpose!)
+      if (!isSmasher) {
+        this.forEachNear('polys', u.x, u.y, u.radius + 95, (poly) => {
+          if (poly.hp <= 0 || poly.alpha < 0.25 || poly === ramTargetPoly) return;
+          const ox = u.x - poly.x;
+          const oy = u.y - poly.y;
+          const clearR = u.radius + poly.radius + 26;
+          const d2 = ox * ox + oy * oy;
+          if (d2 < clearR * clearR && d2 > 0.1) {
+            const d = Math.sqrt(d2);
+            const push = ((clearR - d) / clearR) * 320;
+            steerX += (ox / d) * push;
+            steerY += (oy / d) * push;
+          }
+        });
+      }
 
       const strafeMag = Math.hypot(strafeX, strafeY);
       const wanderWeight = strafeMag > 60 ? 0.30 : 1.0;
       const totalX = steerX * wanderWeight + strafeX;
       const totalY = steerY * wanderWeight + strafeY;
       const totalLen = Math.hypot(totalX, totalY);
-      const maxSpd = unitSpeed * (strafeMag > 40 ? 1.24 : 1.05);
+      const maxSpd = unitSpeed * (strafeMag > 40 ? 1.24 : chargingBoost ? 1.22 : 1.05);
       const tvx = totalLen > maxSpd ? (totalX / totalLen) * maxSpd : totalX;
       const tvy = totalLen > maxSpd ? (totalY / totalLen) * maxSpd : totalY;
 
@@ -3712,39 +3961,39 @@ export class GameEngine {
       u.y = clamp(u.y + u.vy * dt, u.radius + 4, this.arenaH - u.radius - 4);
       this.resolveCircleWalls(u);
 
-      // 5. Aiming & Firing: click focuses the whole squad at your cursor; otherwise each minion auto-aims & auto-shoots nearby foes/shapes!
-      let shouldShoot = false;
-      if (wantsFire) {
-        const desired = Math.atan2(tank.input.aimY - u.y, tank.input.aimX - u.x);
+      // 6. Smooth Aiming & Multi-Barrel Staggered Firing
+      if (aimTargetX !== null && aimTargetY !== null) {
+        const desired = Math.atan2(aimTargetY - u.y, aimTargetX - u.x);
         u.angle = wrapAngle(u.angle + wrapAngle(desired - u.angle) * aimLerp);
-        shouldShoot = true;
       } else {
-        const autoTarget = this.findNearestTargetFrom(tank, u.x, u.y, 470);
-        if (autoTarget) {
-          const desired = Math.atan2(autoTarget.y - u.y, autoTarget.x - u.x);
-          u.angle = wrapAngle(u.angle + wrapAngle(desired - u.angle) * aimLerp);
-          if (Math.abs(wrapAngle(desired - u.angle)) < 0.42) {
-            shouldShoot = true;
-          }
-        } else {
-          const curSpd = Math.hypot(u.vx, u.vy);
-          if (curSpd > 24) {
-            const desired = Math.atan2(u.vy, u.vx);
-            u.angle = wrapAngle(u.angle + wrapAngle(desired - u.angle) * (aimLerp * 0.45));
-          }
+        const curSpd = Math.hypot(u.vx, u.vy);
+        if (curSpd > 24) {
+          const desired = Math.atan2(u.vy, u.vx);
+          u.angle = wrapAngle(u.angle + wrapAngle(desired - u.angle) * (aimLerp * 0.45));
         }
       }
 
-      u.fireTimer -= dt;
-      if (shouldShoot && u.fireTimer <= 0) {
-        this.fireSmolUnit(tank, u);
-        u.fireTimer = Math.max(0.08, basePeriod);
-      } else if (!shouldShoot && u.fireTimer < 0) {
-        u.fireTimer = 0;
+      const startedShoot = shouldShoot && !u.wasShooting;
+      u.wasShooting = shouldShoot;
+      for (let bi = 0; bi < brs.length; bi++) {
+        const br = brs[bi];
+        if (br.decorative) continue;
+        const period = Math.max(0.055, basePeriod * (br.reload || 1));
+        if (startedShoot && u.barrelTimers[bi] <= 0) {
+          u.barrelTimers[bi] = (br.delay || 0) * period;
+        }
+        u.barrelTimers[bi] -= dt;
+        if (shouldShoot && u.barrelTimers[bi] <= 0) {
+          this.fireSmolUnit(tank, u, br, bi);
+          u.barrelTimers[bi] += period;
+          if (u.barrelTimers[bi] < -period * 0.5) u.barrelTimers[bi] = period * 0.5;
+        } else if (!shouldShoot && u.barrelTimers[bi] < 0) {
+          u.barrelTimers[bi] = 0;
+        }
       }
     }
 
-    // 6. Per-Minion Independent Regeneration & 2× Slower Independent Revival (full 1/3 HP per slot)!
+    // 7. Per-Minion Independent Regeneration & 2× Slower Independent Revival (full unit maxHp: 1/3 Smol, 1/6 Swarm)!
     if (aliveCount > 0) {
       const baseReg = 0.008 + tank.stats.regen * 0.014;
       for (let i = 0; i < units.length; i++) {
@@ -3759,7 +4008,7 @@ export class GameEngine {
             u.hp = Math.min(u.maxHp, u.hp + ownRegenRate * dt);
           }
         } else {
-          // Reviving charges this dead minion's full 1/3 health pool independently, at 2× slower speed (0.5×)!
+          // Reviving charges this dead minion's full health pool independently, at 2× slower speed (0.5×)!
           u.regenCharge = (u.regenCharge || 0) + ownRegenRate * 0.5 * dt;
           if (u.regenCharge >= u.maxHp) {
             u.alive = true;
@@ -4340,16 +4589,42 @@ export class GameEngine {
         }
         if (sh.pickupDelay > 0) sh.pickupDelay = Math.max(0, sh.pickupDelay - dt);
 
-        // Magnetic pickup pull & collection by nearby alive non-boss tanks
+        // Magnetic pickup pull & collection by nearby alive non-boss tanks (including every alive Smol mini-tank!)
         let pulled = false;
         if (sh.pickupDelay <= 0) {
           let nearestTank = null;
           let nearestDist = Infinity;
           let nearestPullR = 0;
+          let nearestX = 0;
+          let nearestY = 0;
+          let nearestCollectR = 0;
 
           for (const t of this.tanks) {
             if (!t.alive || t.isBoss) continue;
-            const scavBonus = TANKS[t.classId]?.scavenger ? (95 + (t.stats.vacuumRange || 0) * 18) : 0;
+            const tDef = TANKS[t.classId];
+            if (tDef?.smol && t.smolUnits && t.smolUnits.length) {
+              for (let ui = 0; ui < t.smolUnits.length; ui++) {
+                const u = t.smolUnits[ui];
+                if (!u.alive) continue;
+                const pullR = u.radius * 2.6 + sh.radius + (sh.kind === 'cannon' ? 58 : 46);
+                const dx = u.x - sh.x;
+                const dy = u.y - sh.y;
+                const d2 = dx * dx + dy * dy;
+                if (d2 <= pullR * pullR) {
+                  const d = Math.sqrt(d2);
+                  if (d < nearestDist) {
+                    nearestDist = d;
+                    nearestTank = t;
+                    nearestPullR = pullR;
+                    nearestX = u.x;
+                    nearestY = u.y;
+                    nearestCollectR = u.radius + sh.radius + 9;
+                  }
+                }
+              }
+              continue;
+            }
+            const scavBonus = tDef?.scavenger ? (95 + (t.stats.vacuumRange || 0) * 18) : 0;
             const pullR = t.radius * 2.35 + sh.radius + (sh.kind === 'cannon' ? 68 : 54) + scavBonus;
             const dx = t.x - sh.x;
             const dy = t.y - sh.y;
@@ -4360,13 +4635,15 @@ export class GameEngine {
                 nearestDist = d;
                 nearestTank = t;
                 nearestPullR = pullR;
+                nearestX = t.x;
+                nearestY = t.y;
+                nearestCollectR = t.radius + sh.radius + 8;
               }
             }
           }
 
           if (nearestTank) {
-            const collectR = nearestTank.radius + sh.radius + 8;
-            if (nearestDist <= collectR) {
+            if (nearestDist <= nearestCollectR) {
               this.grantXp(nearestTank, sh.xp);
               const popCol = sh.kind === 'cannon' ? lightenHex(sh.barrelColor || sh.color || COLORS.barrel, 0.48) : lightenHex(sh.color, 0.48);
               this.spawnRingFx(sh.x, sh.y, sh.radius * 0.4, sh.radius * 1.9, popCol);
@@ -4377,11 +4654,11 @@ export class GameEngine {
               anyRemoved = true;
               continue;
             }
-            // Smooth responsive magnetic scoop pull into the tank!
+            // Smooth responsive magnetic scoop pull into the tank or Smol mini-tank!
             const d = Math.max(1, nearestDist);
             const pullStrength = 760 + (1 - d / nearestPullR) * 1480;
-            sh.vx += ((nearestTank.x - sh.x) / d) * pullStrength * dt;
-            sh.vy += ((nearestTank.y - sh.y) / d) * pullStrength * dt;
+            sh.vx += ((nearestX - sh.x) / d) * pullStrength * dt;
+            sh.vy += ((nearestY - sh.y) / d) * pullStrength * dt;
             pulled = true;
           }
         }
@@ -4935,15 +5212,23 @@ export class GameEngine {
     active.length = 0;
 
     const put = (obj, kind) => {
-      const boundR = kind === 'tanks'
-        ? (obj.smolUnits && obj.smolUnits.length
-          ? obj.radius + 175
-          : obj.orbitPods && obj.orbitPods.length
-          ? obj.radius * 2.95
-          : obj.shields && obj.shields.length
-          ? obj.radius * 2.55
-          : obj.radius)
-        : obj.radius;
+      let boundR = obj.radius;
+      if (kind === 'tanks') {
+        if (obj.smolUnits && obj.smolUnits.length) {
+          let maxD = obj.radius + 120;
+          for (let i = 0; i < obj.smolUnits.length; i++) {
+            const u = obj.smolUnits[i];
+            if (!u.alive) continue;
+            const ud = Math.hypot(u.x - obj.x, u.y - obj.y) + (u.radius || 14) + 18;
+            if (ud > maxD) maxD = ud;
+          }
+          boundR = maxD;
+        } else if (obj.orbitPods && obj.orbitPods.length) {
+          boundR = obj.radius * 2.95;
+        } else if (obj.shields && obj.shields.length) {
+          boundR = obj.radius * 2.55;
+        }
+      }
       const x0 = Math.floor((obj.x - boundR) / cellSize);
       const x1 = Math.floor((obj.x + boundR) / cellSize);
       const y0 = Math.floor((obj.y - boundR) / cellSize);

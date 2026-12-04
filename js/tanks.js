@@ -71,7 +71,7 @@ export const TANKS = {
     desc: 'Classic balanced starter tank.',
     barrels: [b()],
     upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier'],
-    ignoreUpgrades: { 20: ['scavenger', 'brawler', 'smol'] },
+    ignoreUpgrades: { 20: ['scavenger', 'brawler'], 25: ['smol'] },
   },
 
   // ==================== TIER 2 (LEVEL 15) ====================
@@ -164,19 +164,20 @@ export const TANKS = {
   smol: {
     name: 'Smol',
     tier: 2,
-    unlockLevel: 20,
-    branch: 'Smol (Lv 20)',
-    desc: 'Skip Lv 15 → Lv 20 Mini-Tank Squad! Move a transparent blue anchor (toggle with [V]) while 3 autonomous mini-tanks (each 1/3 dmg, pen, knockback & max HP) wander around you, strafe incoming bullets, auto-shoot nearby foes/shapes, and focus-fire where you click! Each mini-tank has its own independent regen and revives at full 1/3 HP (2× slower). Upgrade More Minions [0] (4 pts/pip, up to +5 → 8 total)!',
+    unlockLevel: 25,
+    branch: 'Smol (Lv 25)',
+    desc: 'Skip to Lv 25 Mini-Tank Squad! Move a transparent blue anchor (toggle with [V]) while 3 autonomous mini-tanks (each 1/3 dmg, pen, knockback & max HP) wander around you, collect dropped materials for you, and follow 3-tier priority: 1) shoot where you click, 2) track & shoot close-ish enemies, 3) farm nearby shapes & shards when no enemies are on screen! Each unit regens independently & revives 2× slower to full 1/3 HP. Upgrade More Minions [0] (4 pts/pip, up to +5 → 8 total)!',
     body: 'smol_squad',
     smol: true,
     smolBaseCount: 3,
+    smolStatScale: 1 / 3,
     specialStat: 'moreMinions',
     sizeMult: 0.94,
     speedMult: 1.08,
     barrels: [
-      b({ length: 1.66, width: 0.78, dmg: 1 / 3, pen: 1 / 3, reload: 1.0, recoil: 0.42 }),
+      b({ length: 1.66, width: 0.78, dmg: 1.0, pen: 1.0, reload: 1.0, recoil: 0.42 }),
     ],
-    upgrades: [],
+    upgrades: ['smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm'],
   },
 
   // ==================== TIER 3 (LEVEL 30) ====================
@@ -1284,6 +1285,123 @@ export const TANKS = {
       b({ shape: 'traper', angle: -34, length: 2.12, width: 0.88, accent: '#fbbf24', delay: 0.25, proj: 'caltropShell', splitDelay: 1.65, splitBase: 3, reload: 1.35, dmg: 2.10, pen: 3.15, spd: 1.12, size: 1.46, spread: 0.25, recoil: 0.7 }),
       b({ shape: 'traper', angle: 34, length: 2.12, width: 0.88, accent: '#fbbf24', delay: 0.75, proj: 'caltropShell', splitDelay: 1.65, splitBase: 3, reload: 1.35, dmg: 2.10, pen: 3.15, spd: 1.12, size: 1.46, spread: 0.25, recoil: 0.7 }),
       b({ shape: 'gate', angle: 0, length: 2.74, width: 1.46, accent: '#38f2c2', delay: 0, proj: 'stasisGateShell', splitDelay: 1.75, splitBase: 3, reload: 1.18, dmg: 2.55, pen: 3.45, spd: 1.20, size: 1.72, spread: 0.15, recoil: 1.35 }),
+    ],
+    upgrades: [],
+  },
+
+  // ==================== SMOL SQUAD UPGRADES (TIER 3 — LV 35) ====================
+  smol_twin: {
+    name: 'Smol Twin',
+    tier: 3,
+    unlockLevel: 35,
+    branch: 'Smol (Lv 25)',
+    desc: 'Every mini-tank in your squad upgrades to Twin dual cannons — alternating high-volume twin streams at 1/3 stats per unit while keeping More Minions!',
+    body: 'smol_twin',
+    smol: true,
+    smolBaseCount: 3,
+    smolStatScale: 1 / 3,
+    specialStat: 'moreMinions',
+    sizeMult: 0.94,
+    speedMult: 1.08,
+    barrels: [
+      b({ offsetY: -0.46, delay: 0, length: 1.72, width: 0.72, dmg: 0.72, pen: 0.88, reload: 0.96, recoil: 0.40 }),
+      b({ offsetY: 0.46, delay: 0.5, length: 1.72, width: 0.72, dmg: 0.72, pen: 0.88, reload: 0.96, recoil: 0.40 }),
+    ],
+    upgrades: [],
+  },
+  smol_sniper: {
+    name: 'Smol Sniper',
+    tier: 3,
+    unlockLevel: 35,
+    branch: 'Smol (Lv 25)',
+    desc: 'Every mini-tank wields a long high-velocity Sniper rifle with wider FoV (1.18×), extended auto-tracking range, and crisp precision shots at 1/3 stats!',
+    body: 'smol_sniper',
+    smol: true,
+    smolBaseCount: 3,
+    smolStatScale: 1 / 3,
+    specialStat: 'moreMinions',
+    fovMult: 1.18,
+    sizeMult: 0.94,
+    speedMult: 1.08,
+    barrels: [
+      b({ length: 2.28, width: 0.76, reload: 1.32, dmg: 1.25, pen: 1.22, spd: 1.38, spread: 0.6, recoil: 0.55 }),
+    ],
+    upgrades: [],
+  },
+  smol_machine_gun: {
+    name: 'Smol Machine Gun',
+    tier: 3,
+    unlockLevel: 35,
+    branch: 'Smol (Lv 25)',
+    desc: 'Every mini-tank mounts a wide flared Machine Gun barrel spraying rapid bullet clouds across enemies and shape clusters at 1/3 stats!',
+    body: 'smol_machine_gun',
+    smol: true,
+    smolBaseCount: 3,
+    smolStatScale: 1 / 3,
+    specialStat: 'moreMinions',
+    sizeMult: 0.94,
+    speedMult: 1.08,
+    barrels: [
+      b({ shape: 'trap', length: 1.82, width: 1.15, reload: 0.56, dmg: 0.74, pen: 0.86, spread: 14, recoil: 0.44 }),
+    ],
+    upgrades: [],
+  },
+  smol_flank_guard: {
+    name: 'Smol Flank Guard',
+    tier: 3,
+    unlockLevel: 35,
+    branch: 'Smol (Lv 25)',
+    desc: 'Every mini-tank gains opposing front and rear cannons — covering all angles while dodging bullets and farming shapes at 1/3 stats!',
+    body: 'smol_flank_guard',
+    smol: true,
+    smolBaseCount: 3,
+    smolStatScale: 1 / 3,
+    specialStat: 'moreMinions',
+    sizeMult: 0.94,
+    speedMult: 1.08,
+    barrels: [
+      b({ angle: 0, length: 1.85, width: 0.78, dmg: 1.0, pen: 1.0, reload: 1.0, recoil: 0.36 }),
+      b({ angle: 180, length: 1.52, width: 0.76, delay: 0.5, dmg: 0.85, pen: 1.0, reload: 1.0, recoil: 0.36 }),
+    ],
+    upgrades: [],
+  },
+  smol_smasher: {
+    name: 'Smol Smasher',
+    tier: 3,
+    unlockLevel: 35,
+    branch: 'Smol (Lv 25)',
+    desc: 'Every mini-tank becomes a spinning armored Hexagon Smasher (12/12 body stats!) that charges where you click, rams close-ish rivals, and smashes nearby shapes & collects drops!',
+    body: 'smol_smasher',
+    smol: true,
+    smasher: true,
+    cap12: true,
+    smolBaseCount: 3,
+    smolStatScale: 1 / 3,
+    specialStat: 'moreMinions',
+    hpMult: 1.24,
+    bodyDmgMult: 1.42,
+    speedMult: 1.16,
+    sizeMult: 0.96,
+    barrels: [],
+    upgrades: [],
+  },
+  smol_swarm: {
+    name: 'Swarm',
+    tier: 3,
+    unlockLevel: 35,
+    branch: 'Smol (Lv 25)',
+    desc: 'Halves every mini-tank stat again (1/6 HP, dmg, pen, knockback & body dmg) and shrinks them smaller — while DOUBLING your minion count including over More Minions (6 base, up to 16 mini-tanks)!',
+    body: 'smol_swarm',
+    smol: true,
+    smolBaseCount: 3,
+    smolCountMult: 2,
+    smolStatScale: 1 / 6,
+    smolSizeMult: 0.68,
+    specialStat: 'moreMinions',
+    sizeMult: 0.94,
+    speedMult: 1.10,
+    barrels: [
+      b({ length: 1.62, width: 0.74, dmg: 1.0, pen: 1.0, reload: 1.0, recoil: 0.34 }),
     ],
     upgrades: [],
   },
@@ -2917,11 +3035,13 @@ export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
       unlocked.push(childId);
     }
   }
-  // Skip-Lv-15 special Lv 20 choice (Scavenger, Brawler/Melee, or Smol from Basic Tank!)
+  // Skip-Lv-15 special Lv 20 choice (Scavenger, Brawler/Melee) & Skip-to-Lv-25 choice (Smol from Basic Tank!)
   const secretUnlocked = [];
-  if (def.ignoreUpgrades && ignoredTier < 3) {
+  if (def.ignoreUpgrades && ignoredTier < 4) {
     for (const [lvStr, list] of Object.entries(def.ignoreUpgrades)) {
-      if (level >= Number(lvStr)) {
+      const reqLv = Number(lvStr);
+      if (ignoredTier >= 3 && reqLv < 25) continue;
+      if (level >= reqLv) {
         for (const id of list) {
           if (TANKS[id] && !unlocked.includes(id)) secretUnlocked.push(id);
         }
@@ -2937,7 +3057,7 @@ export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
 export const ALL_TANK_LIST = Object.values(TANKS);
 export const BOT_UPGRADE_CLASSES = {
   2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier', 'scavenger', 'brawler', 'smol'],
-  3: ['triple_shot', 'quad_tank', 'assassin', 'overseer', 'javelin', 'destroyer', 'tri_angle', 'smasher', 'charger', 'vanguard', 'arc_coil', 'prism', 'graviton', 'grand_stratagier', 'electric_gate', 'snare_layer', 'gulper', 'recycler', 'siphon'],
+  3: ['triple_shot', 'quad_tank', 'assassin', 'overseer', 'javelin', 'destroyer', 'tri_angle', 'smasher', 'charger', 'vanguard', 'arc_coil', 'prism', 'graviton', 'grand_stratagier', 'electric_gate', 'snare_layer', 'gulper', 'recycler', 'siphon', 'smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm'],
   4: ['triplet', 'penta_shot', 'octo_tank', 'ranger', 'overlord', 'necromancer', 'annihilator', 'booster', 'fighter', 'spike', 'colossus', 'battering_ram', 'berserker', 'mace_knight', 'tesla', 'helios', 'singularity', 'railgun', 'boomerang', 'mortar', 'ricochet', 'caltrop', 'volt_cage', 'tether_snare', 'tripwire', 'decoy_mine', 'pelican', 'devourer', 'scrap_cannon', 'salvo_hopper', 'vortex_maw', 'swarm_feeder'],
   5: ['hyper_triplet', 'deca_shot', 'dodeca_tank', 'auto_8', 'emperor', 'abovemancer', 'lich_lord', 'obliterator', 'afterburner', 'valkyrie', 'sawblade', 'juggernaut', 'titan', 'reaper', 'mimic', 'dread_ram', 'tempest', 'hyperion', 'event_horizon', 'gauss', 'railcannon', 'chakram', 'cyclone', 'cluster', 'barrage', 'prism_maze', 'faraday_grid', 'ambush_architect', 'gorger', 'furnace', 'singularity_maw'],
   6: ['ascendmancer', 'trimancer', 'ion_lance', 'maelstrom', 'cataclysm', 'labyrinthine', 'gridlock', 'world_eater', 'abyssal_siphon'],

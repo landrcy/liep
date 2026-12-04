@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=21';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=21';
-import { renderTankPreview } from './renderer.js?v=21';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=22';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=22';
+import { renderTankPreview } from './renderer.js?v=22';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -347,8 +347,11 @@ class LiepTooltip {
       liveDetail = `Active Eating Slots: ${slots} items digesting simultaneously (+1/pip · max +${cap})`;
     } else if (spDef.key === 'moreMinions') {
       const baseCount = def.smolBaseCount || 3;
+      const mult = def.smolCountMult || 1;
+      const maxUnits = (baseCount + val) * mult;
       const aliveCount = (player.smolUnits || []).filter((u) => u.alive).length;
-      liveDetail = `Mini-Tank Squad: ${aliveCount} / ${baseCount + val} units (each at 1/3 HP, Dmg, Pen & KB)`;
+      const fracLabel = (def.smolStatScale || (1 / 3)) <= 0.2 ? '1/6' : '1/3';
+      liveDetail = `Mini-Tank Squad: ${aliveCount} / ${maxUnits} units (${fracLabel} HP, Dmg, Pen & KB${mult > 1 ? ' · Swarm ×2!' : ''})`;
     } else if (spDef.key === 'splitterCount') {
       const tankDef = TANKS[player?.classId] || null;
       const baseSplit = tankDef?.barrels?.find((br) => br.splitBase)?.splitBase || 2;
@@ -404,6 +407,8 @@ class LiepTooltip {
       ? 'TIER 6 · LV 90'
       : def.tier === 5
       ? 'APEX · LV 60'
+      : def.unlockLevel === 25
+      ? 'SKIP → LV 25'
       : def.unlockLevel === 20
       ? 'SKIP LV 15 · LV 20'
       : typeof def.tier === 'number'
@@ -414,7 +419,11 @@ class LiepTooltip {
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
 
     const traits = [];
-    if (def.smol) traits.push({ label: `${def.smolBaseCount || 3}× Mini-Tanks (1/3 Stats · [V] Anchor)`, cls: 'is-cyan' });
+    if (def.smol) {
+      const baseUnitCount = (def.smolBaseCount || 3) * (def.smolCountMult || 1);
+      const fracLabel = (def.smolStatScale || (1 / 3)) <= 0.2 ? '1/6' : '1/3';
+      traits.push({ label: `${baseUnitCount}× Mini-Tanks (${fracLabel} Stats · Collects Drops · [V] Anchor)`, cls: 'is-cyan' });
+    }
     if (def.scavenger) traits.push({ label: 'Vacuum & Rear Typed Shots', cls: 'is-cyan' });
     if (def.smasher || def.cap12) traits.push({ label: '12/12 Stat Cap', cls: 'is-gold' });
     if (def.meleeDash) traits.push({ label: 'Click: Melee Dash', cls: 'is-orange' });

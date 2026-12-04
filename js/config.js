@@ -217,7 +217,7 @@ export const SPECIAL_STAT_DEFS = {
     key: 'moreMinions', label: 'More Minions', color: '#38bdf8',
     maxLevel: 5,
     cost: 4,
-    desc: 'Adds +1 autonomous mini-tank to your Smol squad (costs 4 skill pts/pip, up to +5 → 8 mini-tanks!). Every mini-tank keeps 1/3 HP, dmg, pen & knockback.',
+    desc: 'Adds +1 autonomous mini-tank to your Smol squad (or +2 on Swarm — up to 16 total! Costs 4 skill pts/pip, max +5 pips).',
     debuff: null,
   },
 };

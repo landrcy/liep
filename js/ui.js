@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=21';
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=21';
-import { renderTankPreview } from './renderer.js?v=21';
-import { sfx } from './audio.js?v=21';
-import { ClassTreeView } from './tree.js?v=21';
-import { tooltip } from './tooltip.js?v=21';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=21';
+} from './config.js?v=22';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=22';
+import { renderTankPreview } from './renderer.js?v=22';
+import { sfx } from './audio.js?v=22';
+import { ClassTreeView } from './tree.js?v=22';
+import { tooltip } from './tooltip.js?v=22';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=22';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -336,14 +336,16 @@ export class GameUI {
       if (this.adminPanel) this.adminPanel.toggle();
     });
 
-    // Upgrade Ignore button (skip Lv 15 -> unlocks Lv 20 choice of Scavenger, Brawler/Melee, or Smol!)
+    // Upgrade Ignore button (skip Lv 15 -> Lv 20 Scavenger/Brawler -> Lv 25 Smol!)
     this.el.ignoreUpgradeBtn.addEventListener('click', () => {
       const p = this.engine.player;
       if (!p || !p.alive) return;
       if (this.net?.isGuest()) {
         this.net.sendAction('ignoreUpgrade');
         if (p.classId === 'tank' && p.ignoredTier < 2) {
-          this.pushToast('Lv 15 upgrades skipped — reach Lv 20 as Basic Tank to choose Scavenger, Brawler (Melee), or Smol!');
+          this.pushToast('Lv 15 upgrades skipped — reach Lv 20 for Scavenger / Brawler, or Lv 25 for Smol!');
+        } else if (p.classId === 'tank' && p.ignoredTier === 2) {
+          this.pushToast('Lv 20 upgrades skipped — reach Lv 25 as Basic Tank to unlock Smol!');
         }
         return;
       }
@@ -357,7 +359,9 @@ export class GameUI {
       this.upgradeSig = '';
       this.updateUpgrades();
       if (p.classId === 'tank' && p.ignoredTier === 2) {
-        this.pushToast('Lv 15 upgrades skipped — reach Lv 20 as Basic Tank to choose Scavenger, Brawler (Melee), or Smol!');
+        this.pushToast('Lv 15 upgrades skipped — reach Lv 20 for Scavenger / Brawler, or Lv 25 for Smol!');
+      } else if (p.classId === 'tank' && p.ignoredTier === 3) {
+        this.pushToast('Lv 20 upgrades skipped — reach Lv 25 as Basic Tank to unlock Smol!');
       }
     });
 
@@ -731,17 +735,27 @@ export class GameUI {
 
     const firstDef = TANKS[avail[0]];
     const tierNum = firstDef?.tier;
+    const isLv25Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 25);
     const isLv20Only = avail.every((cid) => TANKS[cid]?.unlockLevel === 20);
+    const isLv35Smol = avail.every((cid) => TANKS[cid]?.unlockLevel === 35 && TANKS[cid]?.smol);
     this.el.upgradeTitle.textContent = tierNum === 7
       ? 'Final Mythic (Lv 125)'
       : tierNum === 6
       ? 'Ascended (Lv 90)'
       : tierNum === 5
       ? 'Apex Evolution (Lv 60)'
+      : isLv35Smol
+      ? 'Smol Evolutions (Lv 35)'
+      : isLv25Only
+      ? 'Lv 25 Path Choice'
       : isLv20Only
       ? 'Lv 20 Path Choice'
       : 'Upgrades';
-    this.el.ignoreUpgradeBtn.textContent = (p.classId === 'tank' && p.ignoredTier < 2) ? 'Skip → Lv 20' : 'Ignore';
+    this.el.ignoreUpgradeBtn.textContent = (p.classId === 'tank' && p.ignoredTier < 2)
+      ? 'Skip → Lv 20'
+      : (p.classId === 'tank' && p.ignoredTier === 2)
+      ? 'Skip → Lv 25'
+      : 'Ignore';
 
     avail.forEach((id, idx) => {
       const def = TANKS[id];
@@ -776,6 +790,16 @@ export class GameUI {
         const tag = document.createElement('span');
         tag.className = 'upg-tier-tag';
         tag.textContent = 'APEX';
+        btn.appendChild(tag);
+      } else if (def.unlockLevel === 35) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag';
+        tag.textContent = 'LV 35';
+        btn.appendChild(tag);
+      } else if (def.unlockLevel === 25) {
+        const tag = document.createElement('span');
+        tag.className = 'upg-tier-tag';
+        tag.textContent = 'LV 25';
         btn.appendChild(tag);
       } else if (def.unlockLevel === 20) {
         const tag = document.createElement('span');

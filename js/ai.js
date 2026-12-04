@@ -3,7 +3,7 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=21';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=22';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -214,9 +214,9 @@ const PATH_ARCHETYPES = [
   {
     name: 'Smol Swarm',
     mindsets: ['aggressive', 'farmer', 'greedy'],
-    preferLv20: true,
+    preferLv25: true,
     build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'regen'],
-    steps: [['smol']],
+    steps: [['smol'], ['smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm']],
   },
   {
     name: 'Melee Colossus',
@@ -328,6 +328,7 @@ function pickArchetype(mindsetId, skillId) {
     pathName: chosen.name,
     preferSmasher: !!chosen.preferSmasher,
     preferLv20: !!chosen.preferLv20,
+    preferLv25: !!chosen.preferLv25,
     steps: chosen.steps,
     build,
   };
@@ -348,6 +349,7 @@ export function initBotBrain(tank, forceSkill = null, forceMindset = null) {
     build: arch.build,
     preferSmasher: arch.preferSmasher,
     preferLv20: arch.preferLv20,
+    preferLv25: arch.preferLv25,
     wanderAngle: Math.random() * Math.PI * 2,
     wanderTimer: 1.0 + Math.random() * 2.4,
     strafeDir: Math.random() < 0.5 ? 1 : -1,
@@ -469,6 +471,8 @@ export function updateBotAI(tank, engine, dt) {
         // Dumb / None bots occasionally stall upgrading briefly
         if (sk.id === 'none' && Math.random() < 0.35) {
           // wait another cycle
+        } else if (ai.preferLv25 && tank.classId === 'tank' && tank.level >= 15 && tank.level < 25) {
+          tank.ignoredTier = tank.level >= 20 ? 3 : 2;
         } else if ((ai.preferLv20 || ai.preferSmasher) && tank.classId === 'tank' && tank.level >= 15 && tank.level < 20) {
           tank.ignoredTier = 2;
         } else {

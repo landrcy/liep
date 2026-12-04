@@ -3,10 +3,10 @@
 // with curved SVG branch connectors, Linear Branching Tree & 360° Radial Wheel modes,
 // sticky synced Tier Ruler, pan & zoom, branch focus tabs, hover lineage tracing, and live search.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=21';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=21';
-import { renderTankPreview } from './renderer.js?v=21';
-import { tooltip } from './tooltip.js?v=21';
+import { SPECIAL_STAT_DEFS } from './config.js?v=22';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS } from './tanks.js?v=22';
+import { renderTankPreview } from './renderer.js?v=22';
+import { tooltip } from './tooltip.js?v=22';
 
 export const BRANCH_TABS = [
   { id: 'all',         label: 'Full Tree',   color: '#ffffff' },
@@ -43,7 +43,7 @@ const BRANCH_LABELS = {
   artificer: 'ARTIFICER (LIEP)',
   stratagier: 'STRATAGIER & TRAPS (LIEP)',
   scavenger: 'SCAVENGER (LV 20 SKIP)',
-  smol: 'SMOL SQUAD (LV 20 SKIP)',
+  smol: 'SMOL SQUAD (LV 25 SKIP)',
   brawler: 'MELEE & SMASHER (LV 20)',
 };
 
@@ -1125,7 +1125,7 @@ export class ClassTreeView {
       return;
     }
     const def = TANKS[tankId];
-    const reqLv = typeof def.tier === 'number' ? (TIER_LEVELS[def.tier] || 1) : 'Special';
+    const reqLv = def.unlockLevel || (typeof def.tier === 'number' ? (TIER_LEVELS[def.tier] || 1) : 'Special');
     const chain = def.tier === 'special' ? [def.name] : this.findSamplePathTo(tankId).map((id) => TANKS[id]?.name || id);
     const nexts = (def.upgrades || []).map((id) => TANKS[id]?.name).filter(Boolean);
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
