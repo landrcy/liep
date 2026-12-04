@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=31';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=31';
-import { initBotBrain, updateBotAI } from './ai.js?v=31';
-import { sfx } from './audio.js?v=31';
+} from './config.js?v=32';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=32';
+import { initBotBrain, updateBotAI } from './ai.js?v=32';
+import { sfx } from './audio.js?v=32';
 
 let NEXT_ID = 1;
 
@@ -2069,7 +2069,10 @@ export class GameEngine {
     // Pellet count scales smoothly from 1 bullet (quick tap) up to 20+ pellets at full charge (+2 max per Quick Charge pip)
     const minP = cfg.minPellets ?? 1;
     const maxP = (cfg.maxPellets ?? 20) + spChoke * 2;
-    const count = Math.max(minP, Math.min(maxP, minP + Math.floor((maxP - minP) * charge + 0.0001)));
+    let count = Math.max(minP, Math.min(maxP, minP + Math.floor((maxP - minP) * charge + 0.0001)));
+    if (count > 24 && this.projectiles.length + count > 1350) {
+      count = Math.max(24, Math.min(count, 1350 - this.projectiles.length));
+    }
 
     const dmgScale = isMe ? this.getPlayerDmgMult() : 1;
     const powerScale = 0.96 + 0.16 * charge;
@@ -5764,36 +5767,43 @@ export class GameEngine {
         }
       }
 
-      // Colossus / Juggernaut / Titan / Leviathan / Behemoth Periodic Radial Shockwave Pulse (spatial-grid accelerated!)
+      // Colossus / Juggernaut / Titan / Leviathan / Behemoth / Admin Godhead Periodic Radial Shockwave Pulse (spatial-grid accelerated!)
       if (def.shockwavePulse) {
         tank.pulseTimer += dt;
+        const spObj = typeof def.shockwavePulse === 'object' ? def.shockwavePulse : null;
         const isFinal = typeof def.tier === 'number' && def.tier >= 6;
-        if (tank.pulseTimer >= (isFinal ? 2.1 : 2.6)) {
+        const pulseCd = spObj?.cd || (isFinal ? 2.1 : 2.6);
+        if (tank.pulseTimer >= pulseCd) {
           tank.pulseTimer = 0;
-          const pr = tank.radius * (isFinal ? 5.0 : 4.4);
+          const pr = spObj?.radius || (tank.radius * (isFinal ? 5.0 : 4.4));
+          const dmgScale = isMe ? this.getPlayerDmgMult() : 1;
+          const tankDmg = (spObj?.dmg ?? (16 + tank.stats.bodyDmg * 3.6)) * dmgScale;
+          const polyDmg = (spObj?.dmg ? spObj.dmg * 1.35 : (24 + tank.stats.bodyDmg * 6.2)) * dmgScale;
+          const tankKb = spObj?.kb ?? 440;
+          const projKb = spObj?.kb ? spObj.kb * 0.65 : 340;
           this.spawnRingFx(tank.x, tank.y, tank.radius, pr, tank.color);
           this.forEachNear('tanks', tank.x, tank.y, pr, (other) => {
             if (!other.alive || other === tank || (tank.team && other.team === tank.team)) return;
             const d = Math.hypot(other.x - tank.x, other.y - tank.y);
             if (d < pr && d > 1) {
-              other.vx += ((other.x - tank.x) / d) * 440;
-              other.vy += ((other.y - tank.y) / d) * 440;
-              this.damageTank(other, 16 + tank.stats.bodyDmg * 3.6, tank);
+              other.vx += ((other.x - tank.x) / d) * tankKb;
+              other.vy += ((other.y - tank.y) / d) * tankKb;
+              this.damageTank(other, tankDmg, tank);
             }
           });
           this.forEachNear('polys', tank.x, tank.y, pr, (poly) => {
             if (poly.hp <= 0) return;
             const d = Math.hypot(poly.x - tank.x, poly.y - tank.y);
             if (d < pr && d > 1) {
-              this.damagePolygon(poly, 24 + tank.stats.bodyDmg * 6.2, tank);
+              this.damagePolygon(poly, polyDmg, tank);
             }
           });
           this.forEachNear('projs', tank.x, tank.y, pr, (p) => {
             if (p.ownerId === tank.id || (tank.team && p.team === tank.team)) return;
             const d = Math.hypot(p.x - tank.x, p.y - tank.y);
             if (d < pr && d > 1) {
-              p.vx += ((p.x - tank.x) / d) * 340;
-              p.vy += ((p.y - tank.y) / d) * 340;
+              p.vx += ((p.x - tank.x) / d) * projKb;
+              p.vy += ((p.y - tank.y) / d) * projKb;
             }
           });
         }
@@ -5863,8 +5873,8 @@ export class GameEngine {
         const infBoost = (isMe && this.admin.infReload) ? 3.2 : 1;
         const chargeRate = (1 / (bCfg.chargeTime || 2.30)) * reloadHelp * (1 + spBloat * 0.14) * infBoost;
         const drainRate = (1 / (bCfg.drainTime || 1.75)) / (1 + spBloat * 0.16);
-        const emptyMult = (bCfg.emptyMult || 2.05) * (1 + spBloat * 0.04);
-        const burstMult = bCfg.burstMult || 0.34;
+        const emptyMult = (bCfg.emptyMult ?? bCfg.slowMult ?? 2.05) * (1 + spBloat * 0.04);
+        const burstMult = bCfg.burstMult ?? bCfg.fastMult ?? 0.34;
         const prevCharge = clamp(tank.bloatCharge || 0, 0, 1);
 
         if (!wantsFire) {

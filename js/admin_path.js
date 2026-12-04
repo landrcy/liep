@@ -92,7 +92,7 @@ function turretRing(count, offsetR, opts = {}, startDeg = 0) {
 function adm(stage, branch, cfg) {
   const unlockLevel = ADMIN_STAGE_LEVELS[stage] ?? 1;
   const s = stage;
-  return {
+  const out = {
     tier: 'admin',
     adminOnly: true,
     adminStage: s,
@@ -104,8 +104,15 @@ function adm(stage, branch, cfg) {
     speedMult: cfg.speedMult ?? (1.14 + Math.min(0.45, s * 0.018)),
     hpMult: cfg.hpMult ?? (2.2 + s * 0.48),
     bodyDmgMult: cfg.bodyDmgMult ?? (1.8 + s * 0.25),
+    beamRange: cfg.beamRange ?? (520 + s * 32),
     ...cfg,
   };
+  // All Secret Admin shotgun-hybrid tanks carry extra weapon rings (rails, beams, vortex, rockets, clusters):
+  // ensure dualFire: true so their companion barrels fire continuously alongside the charged shotgun!
+  if (out.shotgun && (out.barrels?.length || 0) > 1 && out.shotgun.dualFire === undefined) {
+    out.shotgun = { dualFire: true, ...out.shotgun };
+  }
+  return out;
 }
 
 export function buildAdminPathTanks() {
@@ -1510,7 +1517,7 @@ export function buildAdminPathTanks() {
       baseChainRange: 1200,
       maxDrones: 250,
       necroConvert: 'everything',
-      shotgun: { chargeTime: 0.45, minPellets: 60, maxPellets: 160, coneDeg: 58, pelletKind: 'bouncePellet', splitOnBounce: true, slugCore: true, ringColor: '#facc15' },
+      shotgun: { dualFire: true, chargeTime: 0.45, minPellets: 60, maxPellets: 160, coneDeg: 58, pelletKind: 'bouncePellet', splitOnBounce: true, slugCore: true, ringColor: '#facc15' },
       orbitShields: 36,
       orbitTurretPods: 20,
       meleeDash: { cd: 0.12, power: 2400 },
