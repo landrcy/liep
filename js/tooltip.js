@@ -2,9 +2,9 @@
 // Features live animated drifting Diep polygons (Octagons, Pentagons, Triangles, Squares, Hexagons)
 // behind crisp Diep-themed Classic & Dark Mode cards, plus live stat/Special tradeoff readouts!
 
-import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=28';
-import { TANKS, TIER_LEVELS } from './tanks.js?v=28';
-import { renderTankPreview } from './renderer.js?v=28';
+import { SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost, COLORS, darkenHex } from './config.js?v=29';
+import { TANKS, TIER_LEVELS } from './tanks.js?v=29';
+import { renderTankPreview } from './renderer.js?v=29';
 
 const NECRO_LABELS = {
   square: 'Revives Squares',
@@ -427,7 +427,9 @@ class LiepTooltip {
     } = opts;
 
     const reqLv = def.unlockLevel || (typeof def.tier === 'number' ? (TIER_LEVELS[def.tier] || 1) : null);
-    const tierBadge = def.adminOnly
+    const tierBadge = def.gojo
+      ? '∞ SECRET ADMIN · GOJO PATH'
+      : def.adminOnly
       ? (def.adminStage === 20 ? '★ ADMIN STAGE 20 · GODHEAD' : `★ SECRET ADMIN · S${def.adminStage}/20 · LV ${reqLv || 1}`)
       : (def.megaship || def.tier === 10)
       ? 'FINAL MEGASHIP · LV 200'
@@ -449,13 +451,19 @@ class LiepTooltip {
       ? `TIER ${def.tier} · LV ${reqLv}`
       : (def.branch || 'SPECIAL').toUpperCase();
 
-    const tierCls = def.adminOnly
+    const tierCls = def.gojo
+      ? 'is-mythic'
+      : def.adminOnly
       ? (def.adminStage >= 16 ? 'is-mythic' : 'is-apex')
       : (typeof def.tier === 'number' && def.tier >= 7) ? 'is-mythic' : (def.tier === 5 || def.tier === 6) ? 'is-apex' : '';
     const spDef = def.specialStat ? SPECIAL_STAT_DEFS[def.specialStat] : null;
 
     const traits = [];
-    if (def.adminOnly) {
+    if (def.gojo) {
+      traits.push({ label: '∞ Limitless Infinity (Bullets Stop Before Touching You)', cls: 'is-cyan' });
+      traits.push({ label: 'LMB Blue · RMB Red (Fuse = Purple!) · F/Q Hollow Purple', cls: 'is-violet' });
+      traits.push({ label: 'R/Space Domain: Unlimited Void (Perm Stun + Blue Eyes)', cls: 'is-gold' });
+    } else if (def.adminOnly) {
       traits.push({ label: `Secret Admin Path (Stage ${def.adminStage}/20 · Anti-One-Shot Bypass)`, cls: 'is-gold' });
     }
     if (def.smolBossCore && def.smolLittleGuysOnly) {
@@ -506,6 +514,8 @@ class LiepTooltip {
     const nextNames = (def.upgrades || []).map((cid) => TANKS[cid]?.name).filter(Boolean);
     const nextLine = nextNames.length
       ? `Evolves into: <strong>${esc(nextNames.join(', '))}</strong>`
+      : def.gojo
+      ? '<span class="tt-final-tag">∞ STANDALONE ADMIN PATH · NO UPGRADES</span>'
       : def.tier === 10
       ? '<span class="tt-final-tag">★ MAX LEVEL 200 FINAL MEGASHIP</span>'
       : '';

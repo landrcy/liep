@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Ubuntu:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=28" />
+  <link rel="stylesheet" href="styles.css?v=29" />
 </head>
 <body>
   <!-- Fullscreen Vector Arena Canvas -->
@@ -139,8 +139,15 @@
       <div id="statBars" class="stat-bars"></div>
     </div>
 
-    <!-- Bottom-Center: Player Name + Bloat Pressure Bar + Score & Level Progress Bars -->
+    <!-- Bottom-Center: Gojo Technique Bar + Player Name + Bloat Pressure Bar + Score & Level Progress Bars -->
     <div class="hud-bottom-center">
+      <div id="gojoHud" class="gojo-hud" hidden aria-label="Gojo Cursed Techniques">
+        <span class="gojo-pill gojo-pill--inf" title="Passive Limitless / Infinity: incoming bullets slow down &amp; stop dead before touching you">∞ Infinity</span>
+        <span class="gojo-pill gojo-pill--blue" title="Left-Click: Lapse Blue gravitational singularity orb">Blue <kbd>LMB</kbd></span>
+        <button type="button" id="gojoRedBtn" class="gojo-pill gojo-pill--red" title="Right-Click: Reversal Red shockwave (shoot into Blue to fuse Hollow Purple!)">Red <kbd>RMB</kbd></button>
+        <button type="button" id="gojoPurpleBtn" class="gojo-pill gojo-pill--purple" title="Press F or Q: Imaginary Technique Hollow Purple">Purple <kbd>F</kbd></button>
+        <button type="button" id="gojoDomainBtn" class="gojo-pill gojo-pill--domain" title="Press R or Space: Domain Expansion Unlimited Void (bandana comes off + permanently stuns all enemies inside!)">Domain <kbd>R</kbd></button>
+      </div>
       <div id="hudPlayerName" class="hud-player-name hud-stroked">Player</div>
       <div id="bloatHudWrap" class="bar-track bar-track--bloat" hidden>
         <div id="bloatFill" class="bar-fill bar-fill--bloat"></div>
@@ -224,22 +231,23 @@
       <button type="button" class="admin-tab" data-atab="world">World</button>
     </nav>
 
-    <!-- TAB 1: CLASS SWITCHER (ALL 358 PLAYABLE + 96 SECRET ADMIN 20-TIER + BOSSES) -->
+    <!-- TAB 1: CLASS SWITCHER (ALL 358 PLAYABLE + 96 SECRET ADMIN 20-TIER + GOJO + BOSSES) -->
     <div class="admin-pane is-active" id="adminPane-classes">
       <div class="admin-secret-banner">
         <div class="admin-secret-head">
-          <span class="admin-secret-badge">★ SECRET ADMIN PATH</span>
-          <span class="admin-secret-meta">20 Tiers · 96 OP Classes</span>
+          <span class="admin-secret-badge">★ SECRET ADMIN PATHS</span>
+          <span class="admin-secret-meta">20 Tiers (96) · ∞ Gojo</span>
         </div>
         <div class="admin-secret-actions">
           <button type="button" class="adm-btn adm-btn--gold" data-adm-act="enterAdminPath">Start Stage 1</button>
           <button type="button" class="adm-btn adm-btn--apex" data-adm-act="jumpAdminGodhead">Stage 20 Godhead</button>
           <button type="button" class="adm-btn adm-btn--accent" data-adm-act="openAdminTree">20-Tier Tree</button>
+          <button type="button" class="adm-btn adm-btn--gojo" data-adm-act="equipGojo">∞ Gojo (JJK)</button>
         </div>
       </div>
 
       <div class="admin-search-row">
-        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search 467 tanks (Admin Seed, Shotgun, Megaship...)" />
+        <input type="search" id="adminClassSearch" class="panel-input" placeholder="Search 468 tanks (Gojo, Admin Seed, Shotgun, Megaship...)" />
         <select id="adminTierFilter" class="panel-select" aria-label="Filter by tier">
           <option value="all">All Tiers</option>
           <option value="admin_secret">★ Secret Admin (20T)</option>
@@ -445,8 +453,8 @@
   <div id="liepTooltip" class="liep-tooltip" role="tooltip" hidden></div>
 
   <!-- Bottom-Left Version Indicator -->
-  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v28</div>
+  <div id="versionTag" class="version-tag" aria-label="Game version">liep.io v29</div>
 
-  <script type="module" src="js/main.js?v=28"></script>
+  <script type="module" src="js/main.js?v=29"></script>
 </body>
 </html>

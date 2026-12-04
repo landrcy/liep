@@ -1525,5 +1525,28 @@ export function buildAdminPathTanks() {
       turrets: turretRing(8, 0.72, { size: 0.28, reload: 0.14, dmg: 12.5, pen: 17.5, proj: 'teslaArc', range: 1950 }, 0),
       upgrades: [],
     }),
+
+    // ==================== STANDALONE SECRET ADMIN PATH — GOJO (JJK) ====================
+    admin_gojo: {
+      name: 'Gojo',
+      tier: 'special',
+      adminOnly: true,
+      gojo: true,
+      cap12: true,
+      branch: 'Secret Admin · Gojo Path',
+      body: 'gojo_hull',
+      bodyColor: '#00b2e1',
+      fovMult: 1.52,
+      sizeMult: 1.08,
+      speedMult: 1.50,
+      hpMult: 14.0,
+      bodyDmgMult: 5.5,
+      desc: 'Secret Admin Gojo Path (Standalone · No Upgrades). Limitless Infinity halts incoming attacks right before touching him! [LMB] Lapse: Blue · [RMB] Reversal: Red · [F/Q] Hollow Purple · [R/Space] Domain Expansion: Unlimited Void (bandana off + blue eyes + permanent AoE stun)!',
+      barrels: [
+        b({ length: 1.88, width: 0.84, reload: 0.55, dmg: 4.0, pen: 6.0, spd: 1.45, recoil: 0.25, proj: 'gojoBlue', accent: '#38bdf8' }),
+      ],
+      turrets: [],
+      upgrades: [],
+    },
   };
 }

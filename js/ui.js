@@ -4,13 +4,13 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=28';
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=28';
-import { renderTankPreview } from './renderer.js?v=28';
-import { sfx } from './audio.js?v=28';
-import { ClassTreeView } from './tree.js?v=28';
-import { tooltip } from './tooltip.js?v=28';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=28';
+} from './config.js?v=29';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=29';
+import { renderTankPreview } from './renderer.js?v=29';
+import { sfx } from './audio.js?v=29';
+import { ClassTreeView } from './tree.js?v=29';
+import { tooltip } from './tooltip.js?v=29';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=29';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -88,6 +88,10 @@ export class GameUI {
       statBars: document.getElementById('statBars'),
 
       hudPlayerName: document.getElementById('hudPlayerName'),
+      gojoHud: document.getElementById('gojoHud'),
+      gojoRedBtn: document.getElementById('gojoRedBtn'),
+      gojoPurpleBtn: document.getElementById('gojoPurpleBtn'),
+      gojoDomainBtn: document.getElementById('gojoDomainBtn'),
       bloatHudWrap: document.getElementById('bloatHudWrap'),
       bloatFill: document.getElementById('bloatFill'),
       bloatText: document.getElementById('bloatText'),
@@ -339,6 +343,31 @@ export class GameUI {
     });
     this.el.hudAdminBtn.addEventListener('click', () => {
       if (this.adminPanel) this.adminPanel.toggle();
+    });
+
+    // Clickable Gojo (JJK) Technique HUD buttons
+    this.el.gojoRedBtn?.addEventListener('click', () => {
+      const p = this.engine.player;
+      if (!p || !p.alive || !TANKS[p.classId]?.gojo) return;
+      sfx.ensure();
+      if (!this.net?.isGuest()) this.engine.fireGojoRed(p);
+      this.updateGojoHud();
+    });
+    this.el.gojoPurpleBtn?.addEventListener('click', () => {
+      const p = this.engine.player;
+      if (!p || !p.alive || !TANKS[p.classId]?.gojo) return;
+      sfx.ensure();
+      if (this.net?.isGuest()) this.net.sendAction('gojoPurple');
+      else this.engine.triggerGojoPurple(p);
+      this.updateGojoHud();
+    });
+    this.el.gojoDomainBtn?.addEventListener('click', () => {
+      const p = this.engine.player;
+      if (!p || !p.alive || !TANKS[p.classId]?.gojo) return;
+      sfx.ensure();
+      if (this.net?.isGuest()) this.net.sendAction('gojoDomain');
+      else this.engine.triggerGojoDomain(p);
+      this.updateGojoHud();
     });
 
     // Upgrade Ignore button (skip Lv 15 -> Lv 20 Scavenger/Brawler -> Lv 25 Smol!)
@@ -956,7 +985,47 @@ export class GameUI {
     }
   }
 
+  updateGojoHud() {
+    const hud = this.el.gojoHud;
+    if (!hud) return;
+    const p = this.engine.player;
+    const isGojo = !!(p && p.alive && TANKS[p.classId]?.gojo);
+    if (!isGojo) {
+      if (!hud.hidden) hud.hidden = true;
+      return;
+    }
+    if (hud.hidden) hud.hidden = false;
+
+    const redBtn = this.el.gojoRedBtn;
+    if (redBtn) {
+      const rCd = p.gojoRedCd || 0;
+      redBtn.classList.toggle('is-cd', rCd > 0.05);
+      const html = rCd > 0.05 ? `Red ${rCd.toFixed(1)}s` : 'Red <kbd>RMB</kbd>';
+      if (redBtn._lastHtml !== html) { redBtn._lastHtml = html; redBtn.innerHTML = html; }
+    }
+
+    const pBtn = this.el.gojoPurpleBtn;
+    if (pBtn) {
+      const pChg = p.gojoPurpleCharge || 0;
+      const pCd = p.gojoPurpleCd || 0;
+      pBtn.classList.toggle('is-cd', pCd > 0.05 && pChg <= 0);
+      const html = pChg > 0 ? 'FUSING...' : (pCd > 0.05 ? `Purple ${pCd.toFixed(1)}s` : 'Purple <kbd>F</kbd>');
+      if (pBtn._lastHtml !== html) { pBtn._lastHtml = html; pBtn.innerHTML = html; }
+    }
+
+    const dBtn = this.el.gojoDomainBtn;
+    if (dBtn) {
+      const active = !!p.gojoDomainActive;
+      dBtn.classList.toggle('is-active', active);
+      const html = active
+        ? `∞ VOID ${(p.gojoDomainTimer || 0).toFixed(1)}s`
+        : 'Domain <kbd>R</kbd>';
+      if (dBtn._lastHtml !== html) { dBtn._lastHtml = html; dBtn.innerHTML = html; }
+    }
+  }
+
   updateBloatHud() {
+    this.updateGojoHud();
     const wrap = this.el.bloatHudWrap;
     if (!wrap) return;
     const p = this.engine.player;

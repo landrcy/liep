@@ -2,7 +2,7 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=28';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=29';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;

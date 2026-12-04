@@ -1,13 +1,13 @@
 // liep.io Entry Point — True Delta-Time Fixed-Step Loop, Keyboard/Mouse Input & Module Wiring
 
-import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=28';
-import { TANKS } from './tanks.js?v=28';
-import { GameEngine } from './engine.js?v=28';
-import { ArenaRenderer } from './renderer.js?v=28';
-import { GameUI } from './ui.js?v=28';
-import { AdminPanel } from './admin.js?v=28';
-import { sfx } from './audio.js?v=28';
-import { OnlineSession } from './net.js?v=28';
+import { STAT_DEFS, SPECIAL_STAT_DEFS, MAX_LEVEL, getVisibleStatDefs } from './config.js?v=29';
+import { TANKS } from './tanks.js?v=29';
+import { GameEngine } from './engine.js?v=29';
+import { ArenaRenderer } from './renderer.js?v=29';
+import { GameUI } from './ui.js?v=29';
+import { AdminPanel } from './admin.js?v=29';
+import { sfx } from './audio.js?v=29';
+import { OnlineSession } from './net.js?v=29';
 
 const canvas = document.getElementById('gameCanvas');
 const minimapCanvas = document.getElementById('minimapCanvas');
@@ -131,6 +131,28 @@ window.addEventListener('keydown', (e) => {
       }
       ui.syncQuickChips();
       ui.pushToast(`Smol Anchor Circle: ${nextVis ? 'VISIBLE' : 'HIDDEN'}`);
+      return;
+    }
+  }
+
+  // Gojo (JJK) Secret Admin Path Hotkeys: [F]/[Q] Hollow Purple · [R]/[Space] Domain Expansion: Unlimited Void
+  if ((e.code === 'KeyF' || e.code === 'KeyQ') && !e.repeat) {
+    if (TANKS[p.classId]?.gojo) {
+      e.preventDefault();
+      sfx.ensure();
+      if (net.isGuest()) net.sendAction('gojoPurple');
+      else engine.triggerGojoPurple(p);
+      hudDirty = true;
+      return;
+    }
+  }
+  if ((e.code === 'KeyR' || e.code === 'Space') && !e.repeat) {
+    if (TANKS[p.classId]?.gojo) {
+      e.preventDefault();
+      sfx.ensure();
+      if (net.isGuest()) net.sendAction('gojoDomain');
+      else engine.triggerGojoDomain(p);
+      hudDirty = true;
       return;
     }
   }

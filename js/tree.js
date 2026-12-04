@@ -3,10 +3,10 @@
 // + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
 // Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=28';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=28';
-import { getTankPreviewDataURL } from './renderer.js?v=28';
-import { tooltip } from './tooltip.js?v=28';
+import { SPECIAL_STAT_DEFS } from './config.js?v=29';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=29';
+import { getTankPreviewDataURL } from './renderer.js?v=29';
+import { tooltip } from './tooltip.js?v=29';
 
 export const BRANCH_TABS = [
   { id: 'all',          label: 'Full Tree',             color: '#ffffff' },
@@ -1146,8 +1146,10 @@ export class ClassTreeView {
 
   renderSpecialGrid() {
     this.cancelHydration();
+    const allowAdmin = this.isAdminUnlocked();
     const specials = ALL_TANK_LIST.filter((def) => {
       if (def.tier !== 'special') return false;
+      if (def.adminOnly && !allowAdmin) return false;
       if (!this.query) return true;
       return `${def.name} ${def.branch || ''} ${def.desc || ''}`.toLowerCase().includes(this.query);
     });
@@ -1379,7 +1381,9 @@ export class ClassTreeView {
 
     const top = document.createElement('div');
     top.className = 'tree-insp-top';
-    const tierLabel = def.adminOnly
+    const tierLabel = def.gojo
+      ? '∞ Secret Admin · Gojo Path (Standalone)'
+      : def.adminOnly
       ? (def.adminStage === 20 ? '★ Admin Stage 20 · GODHEAD (Lv 200)' : `★ Admin Stage ${def.adminStage}/20 · Lv ${reqLv}`)
       : def.tier === 10
       ? 'Final Megaship · Lv 200'

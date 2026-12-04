@@ -56,6 +56,18 @@ class SoundEngine {
       osc.frequency.exponentialRampToValueAtTime(340, t + 0.06);
       gain.gain.setValueAtTime(volume * 0.5, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    } else if (kind === 'gojoBlue') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, t);
+      osc.frequency.exponentialRampToValueAtTime(115, t + 0.18);
+      gain.gain.setValueAtTime(volume * 1.15, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+    } else if (kind === 'gojoRed') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(95, t + 0.16);
+      gain.gain.setValueAtTime(volume * 1.25, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
     } else {
       osc.type = 'triangle';
       const base = kind === 'heavy' ? 135 : 220 + Math.random() * 45;
@@ -146,6 +158,57 @@ class SoundEngine {
       gain.connect(ctx.destination);
       osc.start(t);
       osc.stop(t + 0.36);
+    });
+  }
+
+  playGojoPurple() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // Deep imaginary warp + high resonant harmonic discharge
+    [98, 293.66, 587.33].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx === 0 ? 'sawtooth' : 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 44 : freq * 1.45, t + 0.42);
+      gain.gain.setValueAtTime(idx === 0 ? 0.13 : 0.075, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.48);
+    });
+  }
+
+  playDomainExpansion() {
+    const ctx = this.ensure();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    // Iconic crystalline Six Eyes chime + deep cosmic void drop
+    const sub = ctx.createOscillator();
+    const subG = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(110, t);
+    sub.frequency.exponentialRampToValueAtTime(36, t + 0.72);
+    subG.gain.setValueAtTime(0.16, t);
+    subG.gain.exponentialRampToValueAtTime(0.001, t + 0.78);
+    sub.connect(subG);
+    subG.connect(ctx.destination);
+    sub.start(t);
+    sub.stop(t + 0.8);
+
+    [784, 1174.66, 1567.98].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + idx * 0.055);
+      gain.gain.setValueAtTime(0.07, t + idx * 0.055);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.055 + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t + idx * 0.055);
+      osc.stop(t + idx * 0.055 + 0.58);
     });
   }
 }

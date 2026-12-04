@@ -1,10 +1,10 @@
 // L-Key Interactive Admin Panel — Instant 467-Class Switcher (incl. Secret 20-Tier Admin Path),
 // God/Overclock/One-Shot/Aura Powers, Boss Rush & Entity Spawner, Live Physics & World Chaos Tools
 
-import { GAME_MODES, MAX_LEVEL } from './config.js?v=28';
-import { TANKS, ALL_TANK_LIST } from './tanks.js?v=28';
-import { getTankPreviewDataURL } from './renderer.js?v=28';
-import { sfx } from './audio.js?v=28';
+import { GAME_MODES, MAX_LEVEL } from './config.js?v=29';
+import { TANKS, ALL_TANK_LIST } from './tanks.js?v=29';
+import { getTankPreviewDataURL } from './renderer.js?v=29';
+import { sfx } from './audio.js?v=29';
 
 export class AdminPanel {
   constructor(engine, ui) {
@@ -252,7 +252,7 @@ export class AdminPanel {
 
   runAction(act) {
     const needPlayer = [
-      'enterAdminPath', 'jumpAdminGodhead',
+      'enterAdminPath', 'jumpAdminGodhead', 'equipGojo',
       'lvlPlus10', 'lvl15', 'lvl30', 'lvl45', 'lvl60', 'lvl90', 'lvl125', 'lvl150', 'lvl175', 'lvl200',
       'addXp', 'addXp500k', 'maxStats8', 'maxStats15', 'resetStats', 'heal', 'tpCenter', 'tpCursor',
       'cloneAlly', 'cloneRival', 'renamePlayer',
@@ -274,6 +274,12 @@ export class AdminPanel {
         this.engine.setTankClass(p, 'admin_s20_omnipotent');
         this.highlightCurrentClass('admin_s20_omnipotent');
         this.ui.pushToast('★ STAGE 20 GODHEAD UNLOCKED: Admin Omnipotent!', 'is-apex');
+        this.syncFromEngine();
+        break;
+      case 'equipGojo':
+        this.engine.setTankClass(p, 'admin_gojo');
+        this.highlightCurrentClass('admin_gojo');
+        this.ui.pushToast('∞ EQUIPPED GOJO (JJK)! Limitless Passive · [LMB] Blue · [RMB] Red · [F/Q] Hollow Purple · [R/Space] Domain Expansion!', 'is-apex');
         this.syncFromEngine();
         break;
       case 'openAdminTree':
@@ -462,7 +468,7 @@ export class AdminPanel {
       const def = filtered[i];
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `adm-tank-btn${def.id === currentId ? ' is-current' : ''}${def.adminOnly ? ' is-secret-admin' : ''}`;
+      btn.className = `adm-tank-btn${def.id === currentId ? ' is-current' : ''}${def.adminOnly ? ' is-secret-admin' : ''}${def.gojo ? ' is-gojo' : ''}`;
       btn.title = `${def.name} (${def.branch || 'Classic'}) — ${def.desc}`;
 
       const img = document.createElement('img');
@@ -485,7 +491,9 @@ export class AdminPanel {
 
       const tierEl = document.createElement('span');
       tierEl.className = 'adm-tank-tier';
-      tierEl.textContent = def.adminOnly
+      tierEl.textContent = def.gojo
+        ? '∞ GOJO (JJK)'
+        : def.adminOnly
         ? (def.adminStage === 20 ? '★ S20 GODHEAD' : `★ ADMIN S${def.adminStage}`)
         : def.tier === 'special'
         ? (def.isBoss ? 'BOSS' : 'OP')
@@ -511,7 +519,12 @@ export class AdminPanel {
         }
         this.engine.setTankClass(this.engine.player, def.id);
         this.highlightCurrentClass(def.id);
-        this.ui.pushToast(`Admin: Equipped ${def.name}`, def.adminOnly || def.tier >= 5 || def.tier === 'special' ? 'is-apex' : '');
+        this.ui.pushToast(
+          def.gojo
+            ? '∞ EQUIPPED GOJO (JJK)! Limitless Passive · [LMB] Blue · [RMB] Red · [F/Q] Hollow Purple · [R/Space] Domain Expansion!'
+            : `Admin: Equipped ${def.name}`,
+          def.adminOnly || def.tier >= 5 || def.tier === 'special' ? 'is-apex' : '',
+        );
       });
 
       this.classButtons.set(def.id, btn);

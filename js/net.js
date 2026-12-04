@@ -7,8 +7,8 @@
 // resilient hello retries, deterministic earliest-joiner Host election, automatic Host migration,
 // 20Hz viewport-culled snapshots, Guest input streaming, and reliable stat/upgrade/respawn/Smol RPCs.
 
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=28';
-import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=28';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=29';
+import { GAME_MODES, LEVEL_XP, MAX_LEVEL } from './config.js?v=29';
 
 // Permanent app namespace — NEVER tie to patch numbers so cached & fresh tabs always meet in the same lobby!
 const APP_ID = 'landrcy.github.io/liep';
@@ -720,6 +720,10 @@ export class OnlineSession {
         : Math.max(nextTier, tk.ignoredTier);
     } else if (act.kind === 'toggleAnchor') {
       this.engine.toggleSmolAnchor(tk);
+    } else if (act.kind === 'gojoPurple') {
+      this.engine.triggerGojoPurple(tk);
+    } else if (act.kind === 'gojoDomain') {
+      this.engine.triggerGojoDomain(tk);
     } else if (act.kind === 'sandboxLevel' && this.engine.mode.id === 'sandbox') {
       const targetLv = Math.min(MAX_LEVEL, tk.level + (act.delta || 1));
       const needed = Math.max(0, (LEVEL_XP[targetLv] || 0) - tk.xp);

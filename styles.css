@@ -1812,8 +1812,115 @@ body.theme-dark .minimap-canvas {
 
 .admin-secret-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
+}
+
+.adm-btn--gojo {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(168, 85, 247, 0.36));
+  border-color: rgba(125, 211, 252, 0.85);
+  color: #e0f2fe;
+  font-weight: 800;
+  text-shadow: 0 1px 4px rgba(14, 165, 233, 0.65);
+}
+
+.adm-btn--gojo:hover {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.52), rgba(192, 132, 252, 0.52));
+  border-color: #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+
+.adm-tank-btn.is-gojo {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: linear-gradient(180deg, rgba(14, 165, 233, 0.16), rgba(126, 34, 206, 0.18));
+}
+
+.gojo-hud {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 5px;
+  margin-bottom: 3px;
+  pointer-events: auto;
+}
+
+.gojo-hud[hidden] {
+  display: none !important;
+}
+
+.gojo-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1.8px solid rgba(255, 255, 255, 0.25);
+  background: rgba(10, 14, 26, 0.84);
+  color: #f8fafc;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+button.gojo-pill {
+  cursor: pointer;
+}
+
+button.gojo-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.15);
+}
+
+.gojo-pill kbd {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.gojo-pill--inf {
+  border-color: rgba(186, 230, 253, 0.72);
+  color: #e0f2fe;
+}
+
+.gojo-pill--blue {
+  border-color: rgba(56, 189, 248, 0.82);
+  color: #7dd3fc;
+}
+
+.gojo-pill--red {
+  border-color: rgba(248, 113, 113, 0.85);
+  color: #fca5a5;
+}
+
+.gojo-pill--purple {
+  border-color: rgba(192, 132, 252, 0.88);
+  color: #e9d5ff;
+}
+
+.gojo-pill--domain {
+  border-color: rgba(224, 242, 254, 0.88);
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 58, 138, 0.85));
+  color: #e0f2fe;
+}
+
+.gojo-pill--domain.is-active {
+  border-color: #ffffff;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.95), rgba(126, 34, 206, 0.95));
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.85), 0 0 28px rgba(168, 85, 247, 0.55);
+}
+
+.gojo-pill.is-cd {
+  opacity: 0.62;
 }
 
 .tree-btab.is-secret-admin {

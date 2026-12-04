@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=28';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=28';
-import { initBotBrain, updateBotAI } from './ai.js?v=28';
-import { sfx } from './audio.js?v=28';
+} from './config.js?v=29';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES } from './tanks.js?v=29';
+import { initBotBrain, updateBotAI } from './ai.js?v=29';
+import { sfx } from './audio.js?v=29';
 
 let NEXT_ID = 1;
 
@@ -19,6 +19,7 @@ const REVIVED_DRONE_KINDS = new Set(['necroDrone', 'triDrone', 'pentaDrone', 'oc
 const NON_SLOWING_PROJS = new Set([
   'drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion',
   'trap', 'caltropTrap', 'vortexOrb', 'gateNode', 'tripwireNode', 'springMine', 'decoyMine', 'scavHoming',
+  'gojoBlue', 'gojoRed', 'gojoPurple',
 ]);
 const ADMIN_OP_CLASSES = new Set(['admin_hypernova', 'admin_omega_rail', 'arena_closer']);
 const MAX_SHARDS = 340;
@@ -608,6 +609,24 @@ export class GameEngine {
     } else {
       tank.shotgunCharge = 0;
       tank.shotgunCooldown = 0;
+    }
+    if (def.gojo) {
+      tank.gojoRedCd = tank.gojoRedCd || 0;
+      tank.gojoPurpleCd = tank.gojoPurpleCd || 0;
+      tank.gojoPurpleCharge = 0;
+      tank.gojoDomainActive = !!tank.gojoDomainActive;
+      tank.gojoDomainTimer = tank.gojoDomainTimer || 0;
+      tank.gojoDomainRadius = tank.gojoDomainRadius || 0;
+      tank.gojoDomainMaxRadius = 960;
+      tank.gojoBandanaOff = !!tank.gojoDomainActive;
+    } else {
+      tank.gojoRedCd = 0;
+      tank.gojoPurpleCd = 0;
+      tank.gojoPurpleCharge = 0;
+      tank.gojoDomainActive = false;
+      tank.gojoDomainTimer = 0;
+      tank.gojoDomainRadius = 0;
+      tank.gojoBandanaOff = false;
     }
 
     // Swap class-specific Special Stat & refund exact cost per pip if path changed!
@@ -1870,6 +1889,12 @@ export class GameEngine {
       return;
     }
 
+    // Gojo Lapse: Blue (Azure Singularity Orb on Left-Click!)
+    if (barrel.proj === 'gojoBlue') {
+      this.fireGojoBlue(tank, mx, my, angle, dmg, penHp, bSpd);
+      return;
+    }
+
     const lifeMap = {
       bullet: 2.25,
       railSlug: 1.55,
@@ -2307,6 +2332,458 @@ export class GameEngine {
     }
   }
 
+  // ==================== SECRET ADMIN GOJO PATH (JJK: LIMITLESS, BLUE, RED, HOLLOW PURPLE & UNLIMITED VOID) ====================
+  fireGojoBlue(tank, mx, my, angle, dmg, penHp, bSpd) {
+    if (!tank || !tank.alive) return;
+    const speed = Math.max(540, bSpd * 0.96);
+    const orbR = Math.max(22, tank.radius * 0.94);
+    this.projectiles.push({
+      id: NEXT_ID++,
+      kind: 'gojoBlue',
+      ownerId: tank.id,
+      ownerName: tank.name,
+      team: tank.team,
+      color: '#0ea5e9',
+      accent: '#bae6fd',
+      x: mx,
+      y: my,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      angle,
+      radius: orbR,
+      hp: 999999,
+      maxHp: 999999,
+      dmg: dmg * 1.9,
+      kbPower: 0.2,
+      life: 3.6,
+      maxLife: 3.6,
+      alpha: 1,
+      vortexPull: 4.8,
+      hitCooldowns: new Map(),
+      tankHitCooldowns: new Map(),
+      age: 0,
+    });
+    this.spawnRingFx(mx, my, orbR * 0.6, orbR * 2.2, '#38bdf8');
+  }
+
+  fireGojoRed(tank) {
+    if (!tank || !tank.alive) return false;
+    const def = TANKS[tank.classId];
+    if (!def?.gojo) return false;
+    if ((tank.gojoRedCd || 0) > 0) return false;
+
+    const isMe = tank === this.player;
+    const reloadScale = isMe ? ((this.admin.infReload ? 3.5 : 1) * (this.admin.reloadMult || 1)) : 1;
+    tank.gojoRedCd = Math.max(0.16, 0.56 / reloadScale);
+    if (tank.barrelRecoil && tank.barrelRecoil.length) tank.barrelRecoil[0] = 1.0;
+
+    const angle = tank.angle;
+    const dist = tank.radius * 1.95;
+    const mx = tank.x + Math.cos(angle) * dist;
+    const my = tank.y + Math.sin(angle) * dist;
+    const dmgScale = isMe ? this.getPlayerDmgMult() : 1;
+    const redDmg = (8 + (tank.stats?.bulletDmg || 0) * 4.2) * 16.0 * dmgScale;
+    const spd = (1080 + (tank.stats?.bulletSpd || 0) * 65) * (isMe ? (this.admin.bulletSpdMult || 1) : 1);
+    const orbR = Math.max(16, tank.radius * 0.66);
+
+    this.projectiles.push({
+      id: NEXT_ID++,
+      kind: 'gojoRed',
+      ownerId: tank.id,
+      ownerName: tank.name,
+      team: tank.team,
+      color: '#ef4444',
+      accent: '#fecaca',
+      x: mx,
+      y: my,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      angle,
+      radius: orbR,
+      hp: 999999,
+      maxHp: 999999,
+      dmg: redDmg,
+      kbPower: 7.5,
+      life: 1.55,
+      maxLife: 1.55,
+      alpha: 1,
+      age: 0,
+    });
+    this.spawnRingFx(mx, my, orbR * 0.5, orbR * 2.8, '#f87171');
+    if (isMe) sfx.playShot('gojoRed', 0.09);
+    return true;
+  }
+
+  detonateGojoRed(p, owner) {
+    if (!p || p._redDetonated) return;
+    p._redDetonated = true;
+    p.life = 0;
+    p.hp = 0;
+
+    const blastR = 370;
+    this.spawnRingFx(p.x, p.y, p.radius, blastR, '#ef4444');
+    this.spawnRingFx(p.x, p.y, p.radius * 0.5, blastR * 0.65, '#fecaca');
+    if (owner === this.player) sfx.playPop(true);
+
+    // Massive repulsive crimson shockwave blasting tanks, bosses, polygons & enemy bullets flying outward!
+    this.forEachNear('tanks', p.x, p.y, blastR + 90, (other) => {
+      if (!other.alive || other.id === p.ownerId) return;
+      if (p.team && other.team && p.team === other.team) return;
+      const dx = other.x - p.x;
+      const dy = other.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d <= blastR + other.radius) {
+        const falloff = clamp(1 - d / (blastR + other.radius + 40), 0.35, 1);
+        this.damageTank(other, p.dmg * falloff, owner, p.ownerName);
+        if (!other.domainStunned) {
+          const push = 1950 * falloff;
+          other.vx += (dx / d) * push;
+          other.vy += (dy / d) * push;
+        }
+      }
+    });
+
+    this.forEachNear('polys', p.x, p.y, blastR + 90, (poly) => {
+      if (poly.hp <= 0) return;
+      const dx = poly.x - p.x;
+      const dy = poly.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d <= blastR + poly.radius) {
+        this.damagePolygon(poly, p.dmg * 1.4, owner);
+        poly.vx += (dx / d) * 1450;
+        poly.vy += (dy / d) * 1450;
+      }
+    });
+
+    this.forEachNear('projs', p.x, p.y, blastR + 60, (ep) => {
+      if (ep === p || ep.hp <= 0 || ep.life <= 0 || ep.ownerId === p.ownerId) return;
+      if (p.team && ep.team && p.team === ep.team) return;
+      const dx = ep.x - p.x;
+      const dy = ep.y - p.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d <= blastR + (ep.radius || 10)) {
+        ep.vx += (dx / d) * 1650;
+        ep.vy += (dy / d) * 1650;
+        ep.hp -= p.dmg * 0.5;
+      }
+    });
+  }
+
+  triggerGojoPurple(tank) {
+    if (!tank || !tank.alive) return false;
+    const def = TANKS[tank.classId];
+    if (!def?.gojo) return false;
+    if ((tank.gojoPurpleCd || 0) > 0 || (tank.gojoPurpleCharge || 0) > 0) return false;
+
+    const isMe = tank === this.player;
+    const reloadScale = isMe ? ((this.admin.infReload ? 3.5 : 1) * (this.admin.reloadMult || 1)) : 1;
+    tank.gojoPurpleCharge = 0.30;
+    tank.gojoPurpleCd = Math.max(0.65, 2.4 / reloadScale);
+    if (isMe) {
+      sfx.playGojoPurple();
+      this.pushToast('Imaginary Technique: HOLLOW PURPLE!', 'is-apex');
+    }
+    if (this.onHudDirty) this.onHudDirty();
+    return true;
+  }
+
+  launchGojoPurple(tank, originX = null, originY = null, angleOverride = null) {
+    if (!tank || !tank.alive) return;
+    const isMe = tank === this.player;
+    const angle = angleOverride !== null ? angleOverride : tank.angle;
+    const r = Math.max(88, tank.radius * 3.15);
+    const sx = originX !== null ? originX : (tank.x + Math.cos(angle) * (tank.radius + r * 0.85));
+    const sy = originY !== null ? originY : (tank.y + Math.sin(angle) * (tank.radius + r * 0.85));
+    const dmgScale = isMe ? this.getPlayerDmgMult() : 1;
+    const purpleDmg = (8 + (tank.stats?.bulletDmg || 0) * 4.2) * 48.0 * dmgScale;
+    const spd = 720 * (isMe ? (this.admin.bulletSpdMult || 1) : 1);
+
+    if (tank.barrelRecoil && tank.barrelRecoil.length) tank.barrelRecoil[0] = 1.0;
+
+    this.projectiles.push({
+      id: NEXT_ID++,
+      kind: 'gojoPurple',
+      ownerId: tank.id,
+      ownerName: tank.name,
+      team: tank.team,
+      color: '#a855f7',
+      accent: '#f5d0fe',
+      x: sx,
+      y: sy,
+      vx: Math.cos(angle) * spd,
+      vy: Math.sin(angle) * spd,
+      angle,
+      radius: r,
+      hp: 9999999,
+      maxHp: 9999999,
+      dmg: purpleDmg,
+      kbPower: 9.0,
+      life: 3.6,
+      maxLife: 3.6,
+      alpha: 1,
+      hitCooldowns: new Map(),
+      tankHitCooldowns: new Map(),
+      trailTimer: 0,
+      age: 0,
+    });
+    this.spawnRingFx(sx, sy, r * 0.5, r * 2.4, '#c084fc');
+    this.spawnRingFx(sx, sy, r * 0.25, r * 1.7, '#38bdf8');
+    this.spawnRingFx(sx, sy, r * 0.25, r * 1.4, '#f87171');
+  }
+
+  triggerGojoDomain(tank) {
+    if (!tank || !tank.alive) return false;
+    const def = TANKS[tank.classId];
+    if (!def?.gojo) return false;
+
+    const isMe = tank === this.player;
+    if (tank.gojoDomainActive) {
+      // Collapse Unlimited Void early & put Gojo's black bandana back on!
+      tank.gojoDomainActive = false;
+      tank.gojoDomainTimer = 0;
+      tank.gojoDomainRadius = 0;
+      tank.gojoBandanaOff = false;
+      if (isMe) this.pushToast('Unlimited Void collapsed — Bandana back on.');
+      if (this.onHudDirty) this.onHudDirty();
+      return true;
+    }
+
+    tank.gojoDomainActive = true;
+    tank.gojoDomainTimer = 12.0;
+    tank.gojoDomainRadius = tank.radius * 1.6;
+    tank.gojoDomainMaxRadius = 960;
+    tank.gojoBandanaOff = true;
+
+    this.spawnRingFx(tank.x, tank.y, tank.radius, 960, '#e0f2fe');
+    this.spawnRingFx(tank.x, tank.y, tank.radius * 0.8, 620, '#38bdf8');
+    this.spawnRingFx(tank.x, tank.y, tank.radius * 0.5, 360, '#a855f7');
+    if (isMe) {
+      sfx.playDomainExpansion();
+      this.pushToast('∞ DOMAIN EXPANSION: UNLIMITED VOID ∞ — Everyone inside is permanently stunned!', 'is-apex');
+    }
+    if (this.onHudDirty) this.onHudDirty();
+    return true;
+  }
+
+  updateGojoTechniques(tank, dt) {
+    if ((tank.gojoRedCd || 0) > 0) tank.gojoRedCd = Math.max(0, tank.gojoRedCd - dt);
+    if ((tank.gojoPurpleCd || 0) > 0) tank.gojoPurpleCd = Math.max(0, tank.gojoPurpleCd - dt);
+
+    // Right-Click triggers Reversal: Red!
+    if (tank.input.repel && (tank.gojoRedCd || 0) <= 0) {
+      this.fireGojoRed(tank);
+    }
+
+    // Hollow Purple convergence windup -> Unstoppable Launch!
+    if ((tank.gojoPurpleCharge || 0) > 0) {
+      tank.gojoPurpleCharge -= dt;
+      if (tank.gojoPurpleCharge <= 0) {
+        tank.gojoPurpleCharge = 0;
+        this.launchGojoPurple(tank);
+      }
+    }
+
+    // Domain Expansion: Unlimited Void — giant cosmic dome centered on Gojo permanently stuns ALL enemies inside!
+    if (tank.gojoDomainActive) {
+      tank.gojoBandanaOff = true;
+      tank.gojoDomainTimer = Math.max(0, (tank.gojoDomainTimer || 0) - dt);
+      const maxR = tank.gojoDomainMaxRadius || 960;
+      tank.gojoDomainRadius = Math.min(maxR, (tank.gojoDomainRadius || tank.radius) + 2800 * dt);
+
+      // Permanently stun every hostile tank & boss inside the Unlimited Void dome!
+      const domR = tank.gojoDomainRadius;
+      for (let i = 0; i < this.tanks.length; i++) {
+        const other = this.tanks[i];
+        if (!other.alive || other === tank) continue;
+        if (tank.team && other.team && tank.team === other.team) continue;
+        const dx = other.x - tank.x;
+        const dy = other.y - tank.y;
+        const reach = domR + other.radius;
+        if (dx * dx + dy * dy <= reach * reach) {
+          if (!other.domainStunned) {
+            other.domainStunned = true;
+            other.vx = 0;
+            other.vy = 0;
+            this.spawnRingFx(other.x, other.y, other.radius * 0.6, other.radius * 2.4, '#e0f2fe');
+          }
+        }
+      }
+
+      // Also freeze crashers inside Unlimited Void
+      for (let i = 0; i < this.polygons.length; i++) {
+        const poly = this.polygons[i];
+        if (!poly.isCrasher || poly.hp <= 0) continue;
+        const dx = poly.x - tank.x;
+        const dy = poly.y - tank.y;
+        if (dx * dx + dy * dy <= domR * domR) {
+          poly.vx *= 0.5;
+          poly.vy *= 0.5;
+        }
+      }
+
+      if (tank.gojoDomainTimer <= 0) {
+        tank.gojoDomainActive = false;
+        tank.gojoDomainRadius = 0;
+        tank.gojoBandanaOff = false;
+        if (tank === this.player) {
+          this.pushToast('Unlimited Void ended — Bandana back on.');
+          if (this.onHudDirty) this.onHudDirty();
+        }
+      }
+    } else if (tank.gojoBandanaOff) {
+      tank.gojoBandanaOff = false;
+    }
+  }
+
+  // Gojo's Passive Limitless / Infinity: asymptotically slows incoming bullets closer & closer until they STOP dead right before him!
+  updateGojoInfinity(dt) {
+    // Track which projectiles are actively inside any Gojo's Limitless field this tick
+    for (let pi = 0; pi < this.projectiles.length; pi++) {
+      this.projectiles[pi]._infTouched = false;
+    }
+
+    for (let ti = 0; ti < this.tanks.length; ti++) {
+      const gojo = this.tanks[ti];
+      if (!gojo.alive || !TANKS[gojo.classId]?.gojo) continue;
+
+      const stopR = gojo.radius + 16;
+      const infinityR = stopR + 120;
+
+      // 1. Asymptotic Bullet / Drone / Trap deceleration -> Complete Mid-Air Freeze right before Gojo!
+      for (let pi = 0; pi < this.projectiles.length; pi++) {
+        const p = this.projectiles[pi];
+        if (p.hp <= 0 || p.life <= 0 || p.ownerId === gojo.id) continue;
+        if (gojo.team && p.team && gojo.team === p.team) continue;
+        // Rival Gojo's Hollow Purple can pierce Limitless!
+        if (p.kind === 'gojoPurple') continue;
+
+        const dx = p.x - gojo.x;
+        const dy = p.y - gojo.y;
+        const d2 = dx * dx + dy * dy;
+        const pr = p.radius || 8;
+        const outerR = infinityR + pr;
+        if (d2 > outerR * outerR) continue;
+
+        const dist = Math.sqrt(d2) || 0.001;
+        const barrierR = stopR + pr;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        p._infTouched = true;
+        if (!p._infEntrySpd) {
+          p._infEntrySpd = Math.max(260, Math.hypot(p.vx, p.vy));
+        }
+
+        if (dist <= barrierR + 6) {
+          // Completely halted right before touching Gojo!
+          p.vx = 0;
+          p.vy = 0;
+          p.infinityFrozen = true;
+          p.infinitySlowed = true;
+          p.infinityFreezeAge = (p.infinityFreezeAge || 0) + dt;
+          // Keep bullet right outside the Infinity boundary if Gojo walks toward it so it NEVER touches him!
+          if (dist < barrierR + 2) {
+            p.x = gojo.x + nx * (barrierR + 2);
+            p.y = gojo.y + ny * (barrierR + 2);
+          }
+          // Hold suspended dramatically in midair for ~3.5s, then dissolve in a cyan spark
+          if (p.infinityFreezeAge < 3.5 && p.life < 0.85) {
+            p.life = 0.85;
+          } else if (p.infinityFreezeAge >= 3.5) {
+            p.life = 0;
+            this.spawnRingFx(p.x, p.y, Math.max(3, pr * 0.5), pr * 1.9, '#bae6fd');
+          }
+        } else {
+          // Achilles & the Tortoise asymptotic slowdown: the closer a bullet gets, the slower it creeps!
+          const frac = clamp((dist - barrierR) / Math.max(1, infinityR - stopR), 0, 1);
+          const inward = -(p.vx * nx + p.vy * ny);
+          p.infinitySlowed = true;
+          p.infinityFrozen = false;
+          p.infinitySlowAge = (p.infinitySlowAge || 0) + dt;
+          if (p.infinitySlowAge < 4.5 && p.life < 0.9) p.life = 0.9;
+
+          if (inward > 0) {
+            // Smooth asymptotic speed ceiling creeping slower & slower until freezing right at barrierR
+            const targetInward = Math.max(34, p._infEntrySpd * Math.pow(frac, 1.2));
+            if (inward > targetInward) {
+              const shave = inward - targetInward;
+              p.vx += nx * shave;
+              p.vy += ny * shave;
+            }
+          }
+          // Gently damp tangential drift as bullets approach the inner Infinity shell
+          const tx = -ny;
+          const ty = nx;
+          const tang = p.vx * tx + p.vy * ty;
+          const tangKeep = Math.exp(-(1 - frac) * 5.5 * dt);
+          const tangDrop = tang * (1 - tangKeep);
+          p.vx -= tx * tangDrop;
+          p.vy -= ty * tangDrop;
+        }
+      }
+
+      // 2. Halt hostile ramming tanks & crashers right before Gojo's hull!
+      const tankBarrierPad = stopR + 14;
+      for (let oi = 0; oi < this.tanks.length; oi++) {
+        const other = this.tanks[oi];
+        if (!other.alive || other === gojo) continue;
+        if (gojo.team && other.team && gojo.team === other.team) continue;
+        const dx = other.x - gojo.x;
+        const dy = other.y - gojo.y;
+        const minD = tankBarrierPad + other.radius;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < (minD + 55) * (minD + 55) && d2 > 0.01) {
+          const dist = Math.sqrt(d2);
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const inward = -(other.vx * nx + other.vy * ny);
+          if (inward > 0) {
+            const frac = clamp((dist - minD) / 55, 0, 1);
+            const shave = inward * (1 - frac * frac);
+            other.vx += nx * shave;
+            other.vy += ny * shave;
+          }
+          if (dist < minD) {
+            other.x = gojo.x + nx * minD;
+            other.y = gojo.y + ny * minD;
+          }
+        }
+      }
+
+      // 3. Also halt hostile Crashers right outside Limitless!
+      for (let ci = 0; ci < this.polygons.length; ci++) {
+        const poly = this.polygons[ci];
+        if (!poly.isCrasher || poly.hp <= 0) continue;
+        const dx = poly.x - gojo.x;
+        const dy = poly.y - gojo.y;
+        const minD = stopR + poly.radius + 6;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < (minD + 60) * (minD + 60) && d2 > 0.01) {
+          const dist = Math.sqrt(d2);
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const frac = clamp((dist - minD) / 60, 0, 1);
+          poly.vx *= 0.25 + 0.75 * frac;
+          poly.vy *= 0.25 + 0.75 * frac;
+          if (dist < minD) {
+            poly.x = gojo.x + nx * minD;
+            poly.y = gojo.y + ny * minD;
+            poly.vx = 0;
+            poly.vy = 0;
+          }
+        }
+      }
+    }
+
+    // Clear Infinity state for projectiles Gojo walked away from
+    for (let pi = 0; pi < this.projectiles.length; pi++) {
+      const p = this.projectiles[pi];
+      if (!p._infTouched && (p.infinitySlowed || p.infinityFrozen)) {
+        p.infinitySlowed = false;
+        p.infinityFrozen = false;
+      }
+    }
+  }
+
   firePlasmaBeam(tank, sx, sy, angle, dmg, penHp, barrel, width, kbPower = 1) {
     const def = TANKS[tank.classId] || TANKS.tank;
     const maxLen = (def.beamRange || 440) + tank.stats.bulletSpd * 34;
@@ -2427,10 +2904,17 @@ export class GameEngine {
         c.unit.vx += dx * 60 * kbPower;
         c.unit.vy += dy * 60 * kbPower;
       } else if (c.kind === 'tank') {
+        if (TANKS[c.obj.classId]?.gojo) {
+          visualEndDist = Math.min(endDist, Math.max(0, c.entryD - 20));
+          this.spawnRingFx(sx + dx * visualEndDist, sy + dy * visualEndDist, 5, 22, '#bae6fd');
+          break;
+        }
         this.damageTank(c.obj, dealt * 0.78, tank);
         const kb = 50 * kbPower * clamp(26 / Math.max(20, c.obj.radius), 0.38, 1.15) * (c.obj.isBoss ? 0.45 : 1);
-        c.obj.vx += dx * kb;
-        c.obj.vy += dy * kb;
+        if (!c.obj.domainStunned) {
+          c.obj.vx += dx * kb;
+          c.obj.vy += dy * kb;
+        }
       } else if (c.kind === 'shield') {
         // Orbiting shields transmit 25% of normal beam damage instead of 0%!
         this.damageTank(c.obj, dealt * 0.78 * 0.25, tank);
@@ -2604,6 +3088,7 @@ export class GameEngine {
       this.forEachNear('tanks', curX, curY, maxRange, (other) => {
         if (!other.alive || other.id === proj.ownerId || visited.has(other.id)) return;
         if (proj.team && other.team && proj.team === other.team) return;
+        if (TANKS[other.classId]?.gojo) return; // Limitless blocks chain lightning!
         const d = Math.hypot(other.x - curX, other.y - curY);
         if (d <= maxRange && d * 0.85 < bestScore) {
           bestScore = d * 0.85;
@@ -2615,7 +3100,7 @@ export class GameEngine {
       // 2. Enemy projectiles (bullets, drones, traps, missiles!)
       this.forEachNear('projs', curX, curY, maxRange, (ep) => {
         if (ep.hp <= 0 || ep.life <= 0 || ep.ownerId === proj.ownerId || visited.has(ep.id)) return;
-        if (ep.kind === 'vortexOrb') return;
+        if (ep.kind === 'vortexOrb' || ep.kind === 'gojoBlue' || ep.kind === 'gojoRed' || ep.kind === 'gojoPurple') return;
         if (proj.team && ep.team && proj.team === ep.team) return;
         const d = Math.hypot(ep.x - curX, ep.y - curY);
         if (d <= maxRange && d * 0.95 < bestScore) {
@@ -4807,12 +5292,20 @@ export class GameEngine {
     }
   }
 
-  damageTank(victim, amount, attackerTank, sourceName = '', forceSmolKill = false) {
+  damageTank(victim, amount, attackerTank, sourceName = '', forceSmolKill = false, bypassInfinity = false) {
     if (!victim.alive || victim.invuln > 0) return;
     if (victim === this.player && this.admin.godMode) return;
 
     // Route untargeted AoE damage on pure Smol squads to an alive mini-tank so each mini-tank owns its own life!
     const vDef = TANKS[victim.classId];
+    // Gojo's Limitless Infinity makes him invincible against normal attacks!
+    if (vDef?.gojo && !bypassInfinity) {
+      if (!victim._lastInfFx || (this.simTime - victim._lastInfFx) > 0.18) {
+        victim._lastInfFx = this.simTime;
+        this.spawnRingFx(victim.x, victim.y, victim.radius + 14, victim.radius + 32, '#bae6fd');
+      }
+      return;
+    }
     if (!forceSmolKill && vDef?.smol && !vDef.smolBossCore && victim.smolUnits && victim.smolUnits.length) {
       const targetUnit = victim.smolUnits.find((u) => u.alive);
       if (targetUnit) {
@@ -5081,6 +5574,23 @@ export class GameEngine {
         }
       }
 
+      // Gojo Domain Expansion (Unlimited Void): permanently stunned targets cannot move, aim, fire, or act!
+      if (tank.domainStunned) {
+        tank.vx = 0;
+        tank.vy = 0;
+        tank.input.mx = 0;
+        tank.input.my = 0;
+        tank.input.fire = false;
+        tank.input.repel = false;
+        if (tank.smolUnits && tank.smolUnits.length) {
+          for (let ui = 0; ui < tank.smolUnits.length; ui++) {
+            tank.smolUnits[ui].vx = 0;
+            tank.smolUnits[ui].vy = 0;
+          }
+        }
+        continue;
+      }
+
       // Admin Freeze Bots & Bosses toggle
       if (this.admin.freezeBots && !isMe && !tank.isRemotePlayer) {
         tank.vx *= 0.8;
@@ -5151,6 +5661,11 @@ export class GameEngine {
         tank.angle = wrapAngle(tank.angle + diff * aimLerp);
       }
       tank.spinAngle += ((def.body === 'star' || def.body === 'double_star' || def.body === 'phantom_saw' || def.smolUnitBody === 'star' || def.smolUnitBody === 'double_star' || def.smolUnitBody === 'phantom_saw') ? 2.8 : 1.15) * dt;
+
+      // Gojo Cursed Techniques: Reversal Red (RMB), Hollow Purple windup, Domain Expansion: Unlimited Void
+      if (def.gojo) {
+        this.updateGojoTechniques(tank, dt);
+      }
 
       // Active Melee Ram-Dash (with Ram Charge special stat bonus!)
       if (tank.dashTimer > 0) tank.dashTimer = Math.max(0, tank.dashTimer - dt);
@@ -5709,6 +6224,7 @@ export class GameEngine {
 
       if (ALL_DRONE_KINDS.has(p.kind)) {
         if (!owner || !owner.alive) { p.life = 0; continue; }
+        if (owner.domainStunned) { p.vx *= 0.7; p.vy *= 0.7; continue; }
         const baseDroneSpd = p.kind === 'swarm' ? 420
           : p.kind === 'triDrone' ? 335
           : p.kind === 'octaDrone' ? 215
@@ -6017,6 +6533,7 @@ export class GameEngine {
           p.life = 0;
           continue;
         }
+        if (owner.domainStunned) { p.vx *= 0.7; p.vy *= 0.7; continue; }
         const wantsHome = owner.input.fire || (owner === this.player && this.autoFire) || (owner.isRemotePlayer && owner.input.autoFire);
         const topSpd = p.cruiseSpd || 500;
         if (wantsHome) {
@@ -6110,6 +6627,188 @@ export class GameEngine {
             });
           }
         }
+      } else if (p.kind === 'gojoBlue') {
+        // Gojo Lapse: Blue — violent gravitational singularity pulling enemies, polygons, shards & bullets inward!
+        const blueDrag = Math.pow(0.955, dt * 60);
+        p.vx *= blueDrag;
+        p.vy *= blueDrag;
+        p.angle += 6.2 * dt;
+        const pullR = 390;
+        const pullR2 = pullR * pullR;
+        const crushPolyR = p.radius + 85;
+        const crushTankR = p.radius + 95;
+        this.forEachNear('polys', p.x, p.y, pullR + 60, (poly) => {
+          if (poly.hp <= 0) return;
+          const dx = p.x - poly.x;
+          const dy = p.y - poly.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < pullR2) {
+            const d = Math.sqrt(d2) || 1;
+            if (d > 10) {
+              const f = (1 - (d / pullR) * 0.55) * 2800 * dt;
+              poly.vx += (dx / d) * f;
+              poly.vy += (dy / d) * f;
+            }
+            if (d <= crushPolyR + poly.radius && (!p.hitCooldowns || !p.hitCooldowns.has(poly.id))) {
+              this.damagePolygon(poly, p.dmg * 0.85, owner);
+              if (p.hitCooldowns) p.hitCooldowns.set(poly.id, 0.10);
+            }
+          }
+        });
+        this.forEachNear('shards', p.x, p.y, pullR, (sh) => {
+          if (sh.collected || sh.life <= 0) return;
+          const dx = p.x - sh.x;
+          const dy = p.y - sh.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < pullR2 && d2 > 25) {
+            const d = Math.sqrt(d2);
+            const f = (1 - (d / pullR) * 0.5) * 2200 * dt;
+            sh.vx += (dx / d) * f;
+            sh.vy += (dy / d) * f;
+          }
+        });
+        this.forEachNear('tanks', p.x, p.y, pullR + 80, (other) => {
+          if (!other.alive || other.id === p.ownerId) return;
+          if (p.team && other.team && p.team === other.team) return;
+          const dx = p.x - other.x;
+          const dy = p.y - other.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < pullR2) {
+            const d = Math.sqrt(d2) || 1;
+            if (d > 14 && !other.domainStunned && !TANKS[other.classId]?.gojo) {
+              const f = (1 - (d / pullR) * 0.55) * 2650 * dt;
+              other.vx += (dx / d) * f;
+              other.vy += (dy / d) * f;
+            }
+            if (d <= crushTankR + other.radius && (!p.tankHitCooldowns || !p.tankHitCooldowns.has(other.id))) {
+              this.damageTank(other, p.dmg * 0.42, owner, p.ownerName);
+              if (p.tankHitCooldowns) p.tankHitCooldowns.set(other.id, 0.11);
+            }
+          }
+        });
+        this.forEachNear('projs', p.x, p.y, pullR, (ep) => {
+          if (ep === p || ep.hp <= 0 || ep.life <= 0 || ep.ownerId === p.ownerId) return;
+          if (p.team && ep.team && p.team === ep.team) return;
+          if (ep.kind === 'gojoPurple') return;
+          const dx = p.x - ep.x;
+          const dy = p.y - ep.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < pullR2) {
+            const d = Math.sqrt(d2) || 1;
+            const f = (1 - (d / pullR) * 0.5) * 2400 * dt;
+            ep.vx += (dx / d) * f;
+            ep.vy += (dy / d) * f;
+            if (d <= p.radius + (ep.radius || 8) + 26) {
+              ep.hp -= p.dmg * 2.2 * dt;
+            }
+          }
+        });
+        if (p.life <= 0) {
+          this.spawnRingFx(p.x, p.y, p.radius * 2.2, p.radius * 0.25, '#38bdf8');
+        }
+      } else if (p.kind === 'gojoRed') {
+        // Gojo Reversal: Red — scorching crimson repulsion orb (+ Blue+Red fusion into instant Hollow Purple!)
+        const redDrag = Math.pow(0.994, dt * 60);
+        p.vx *= redDrag;
+        p.vy *= redDrag;
+        if (Math.hypot(p.vx, p.vy) > 10) p.angle = Math.atan2(p.vy, p.vx);
+
+        // Signature JJK synergy: hitting your own active Lapse: Blue fuses them into an instant Hollow Purple!
+        let fusedPurple = false;
+        for (let bi = 0; bi < this.projectiles.length; bi++) {
+          const bp = this.projectiles[bi];
+          if (bp === p || bp.kind !== 'gojoBlue' || bp.ownerId !== p.ownerId || bp.hp <= 0 || bp.life <= 0) continue;
+          const fdx = bp.x - p.x;
+          const fdy = bp.y - p.y;
+          const fuseR = p.radius + bp.radius + 32;
+          if (fdx * fdx + fdy * fdy <= fuseR * fuseR) {
+            const fx = (p.x + bp.x) * 0.5;
+            const fy = (p.y + bp.y) * 0.5;
+            bp.life = 0;
+            bp.hp = 0;
+            bp._caught = true;
+            p.life = 0;
+            p.hp = 0;
+            p._redDetonated = true;
+            p._caught = true;
+            if (owner && owner.alive) {
+              this.launchGojoPurple(owner, fx, fy, p.angle);
+              if (owner === this.player) {
+                sfx.playGojoPurple();
+                this.pushToast('Blue + Red Fused → HOLLOW PURPLE!', 'is-apex');
+              }
+            }
+            fusedPurple = true;
+            break;
+          }
+        }
+        if (fusedPurple) continue;
+
+        if (p.life <= 0) {
+          this.detonateGojoRed(p, owner);
+          p._caught = true;
+          continue;
+        }
+      } else if (p.kind === 'gojoPurple') {
+        // Gojo Imaginary Technique: Hollow Purple — gigantic unstoppable sphere erasing bullets, polygons & tanks!
+        p.angle += 7.5 * dt;
+        p.trailTimer = (p.trailTimer || 0) - dt;
+        if (p.trailTimer <= 0) {
+          p.trailTimer = 0.11;
+          this.spawnRingFx(p.x, p.y, p.radius * 0.55, p.radius * 1.65, '#c084fc');
+          this.spawnRingFx(p.x, p.y, p.radius * 0.25, p.radius * 1.15, Math.random() < 0.5 ? '#38bdf8' : '#f87171');
+        }
+        // Erase all hostile projectiles/drones/traps in its path
+        const eraseR = p.radius + 26;
+        for (let ei = 0; ei < this.projectiles.length; ei++) {
+          const ep = this.projectiles[ei];
+          if (ep === p || ep.hp <= 0 || ep.life <= 0 || ep.ownerId === p.ownerId) continue;
+          if (p.team && ep.team && p.team === ep.team) continue;
+          const edx = ep.x - p.x;
+          const edy = ep.y - p.y;
+          const er = eraseR + (ep.radius || 8);
+          if (edx * edx + edy * edy <= er * er) {
+            if (ep.kind === 'gojoPurple') {
+              // Two rival Hollow Purples clash dramatically!
+              ep.hp -= p.dmg * 4 * dt;
+              p.hp -= ep.dmg * 4 * dt;
+            } else {
+              ep.hp = 0;
+              ep.life = 0;
+              ep._caught = true;
+            }
+          }
+        }
+        // Shatter all polygons in its path (including Alpha Pentagons & 4D Tesseracts!)
+        this.forEachNear('polys', p.x, p.y, p.radius + 110, (poly) => {
+          if (poly.hp <= 0) return;
+          const pdx = poly.x - p.x;
+          const pdy = poly.y - p.y;
+          const pr = p.radius + poly.radius + 8;
+          if (pdx * pdx + pdy * pdy <= pr * pr) {
+            if (!p.hitCooldowns || !p.hitCooldowns.has(poly.id)) {
+              this.damagePolygon(poly, p.dmg * 1.6, owner);
+              if (p.hitCooldowns) p.hitCooldowns.set(poly.id, 0.06);
+            }
+          }
+        });
+        // Devastate every hostile tank, Smol unit & boss in its path (bypassing rival Infinity!)
+        this.forEachNear('tanks', p.x, p.y, p.radius + 140, (t) => {
+          if (!t.alive || t.id === p.ownerId) return;
+          if (p.team && t.team && p.team === t.team) return;
+          const hitCircle = this.getTankHitCircle(t, p.x, p.y, p.radius + 10);
+          if (hitCircle) {
+            const cdId = hitCircle.isSmolUnit ? `u:${hitCircle.unit.id}` : t.id;
+            if (!p.tankHitCooldowns || !p.tankHitCooldowns.has(cdId)) {
+              if (hitCircle.isSmolUnit) {
+                this.damageSmolUnit(t, hitCircle.unit, p.dmg * 0.95, owner, p.ownerName);
+              } else {
+                this.damageTank(t, p.dmg * 0.85, owner, p.ownerName, true);
+              }
+              if (p.tankHitCooldowns) p.tankHitCooldowns.set(cdId, 0.08);
+            }
+          }
+        });
       } else {
         // Classic subtle bullet drag
         p.vx *= bulletDrag;
@@ -6121,8 +6820,10 @@ export class GameEngine {
         this.detonateAirburstSlug(p);
       }
 
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+      if (!p.infinityFrozen) {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
 
       const maybeDropBounceCaltrop = () => {
         if (!p.dropCaltropOnBounce) return;
@@ -6179,10 +6880,11 @@ export class GameEngine {
           p.x = clamp(p.x, p.radius, this.arenaW - p.radius);
           p.y = clamp(p.y, p.radius, this.arenaH - p.radius);
         } else if (p.x < 0 || p.x > this.arenaW || p.y < 0 || p.y > this.arenaH) {
+          if (p.kind === 'gojoRed') this.detonateGojoRed(p, owner);
           p.life = 0;
         }
       }
-      if (this.walls.length && p.life > 0) {
+      if (this.walls.length && p.life > 0 && p.kind !== 'gojoPurple') {
         for (const w of this.walls) {
           if (p.x + p.radius > w.x && p.x - p.radius < w.x + w.w && p.y + p.radius > w.y && p.y - p.radius < w.y + w.h) {
             if (p.kind === 'boomerang' || (p.bouncesLeft || 0) > 0) {
@@ -6208,6 +6910,7 @@ export class GameEngine {
               this.resolveCircleWallSingle(p, w);
             } else {
               if (p.kind === 'clusterBomb') this.detonateCluster(p);
+              if (p.kind === 'gojoRed') this.detonateGojoRed(p, owner);
               if (p.airburstSlug && !p._airburstDone) this.detonateAirburstSlug(p);
               p.hp = 0;
               p.life = 0;
@@ -6226,6 +6929,9 @@ export class GameEngine {
     // 4B. Update Electric Gate & Tripwire links + continuous fence / snap triggers!
     this.updateElectricGates(dt, ownerMap);
     this.updateTripwires(dt, ownerMap);
+
+    // 4C. Gojo's Passive Limitless / Infinity — asymptotically decelerates & freezes incoming enemy bullets right before Gojo!
+    this.updateGojoInfinity(dt);
 
     // 5. Spatial-Hash Collisions (Authentic Diep.io Penetration vs Body Damage clashing!)
     this.handleCollisions(dt, ownerMap);
@@ -6342,7 +7048,7 @@ export class GameEngine {
       for (const p of bucket.projs) {
         if (p.hp <= 0 || p.life <= 0) continue;
         const owner = ownerMap.get(p.ownerId);
-        if (p.kind !== 'scavHoming' && p.kind !== 'springMine' && p.kind !== 'decoyMine') {
+        if (p.kind !== 'scavHoming' && p.kind !== 'springMine' && p.kind !== 'decoyMine' && p.kind !== 'gojoPurple') {
           for (const poly of bucket.polys) {
           if (poly.hp <= 0 || poly.alpha < 0.25) continue;
           const pk = pairKey(p, poly);
@@ -6352,17 +7058,21 @@ export class GameEngine {
           const rSum = p.radius + poly.radius;
           if (dx * dx + dy * dy <= rSum * rSum) {
             checkedPairs.add(pk);
+            if (p.kind === 'gojoRed') {
+              this.detonateGojoRed(p, owner);
+              break;
+            }
             if (p.hitCooldowns && p.hitCooldowns.has(poly.id)) continue;
 
             const ratio = clamp(p.hp / Math.max(1, p.maxHp), 0.25, 1);
-            const dealt = p.dmg * ratio * (p.kind === 'vortexOrb' ? dt * 6 : 1);
+            const dealt = p.dmg * ratio * (p.kind === 'vortexOrb' || p.kind === 'gojoBlue' ? dt * 6 : 1);
             this.damagePolygon(poly, dealt, owner);
-            if (p.kind !== 'vortexOrb') {
+            if (p.kind !== 'vortexOrb' && p.kind !== 'gojoBlue') {
               const railDrain = 0.35 * Math.pow(0.88, p.railBonus || 0);
               const drainMult = p.kind === 'railSlug' ? railDrain : p.kind === 'gateNode' ? 0.16 : 0.85;
               p.hp -= poly.bodyDmg * drainMult;
             }
-            if (p.hitCooldowns) p.hitCooldowns.set(poly.id, p.kind === 'vortexOrb' ? 0.14 : 0.22);
+            if (p.hitCooldowns) p.hitCooldowns.set(poly.id, (p.kind === 'vortexOrb' || p.kind === 'gojoBlue') ? 0.14 : 0.22);
 
             // Physics-driven Bullet Knockback on polygons!
             const d = Math.hypot(dx, dy) || 1;
@@ -6404,7 +7114,7 @@ export class GameEngine {
         }
 
         // A2. Projectile vs Collectible Pickups (Shards & Dropped Cannons): shooting a pickup pulls/pushes it TOWARD you!
-        if (this.shards.length && p.kind !== 'vortexOrb' && p.kind !== 'trap' && p.kind !== 'caltropTrap' && p.kind !== 'scavHoming' && p.kind !== 'springMine' && p.kind !== 'decoyMine' && !ALL_DRONE_KINDS.has(p.kind)) {
+        if (this.shards.length && p.kind !== 'vortexOrb' && p.kind !== 'gojoBlue' && p.kind !== 'gojoRed' && p.kind !== 'gojoPurple' && p.kind !== 'trap' && p.kind !== 'caltropTrap' && p.kind !== 'scavHoming' && p.kind !== 'springMine' && p.kind !== 'decoyMine' && !ALL_DRONE_KINDS.has(p.kind)) {
           this.forEachNear('shards', p.x, p.y, p.radius + 32, (sh) => {
             if (sh.collected || sh.life <= 0) return;
             const dx = sh.x - p.x;
@@ -6428,19 +7138,24 @@ export class GameEngine {
 
         // B. Projectile vs Enemy Tank (+ Orbiting Shields + Auto 12 Pods + Smol Mini-Tank Units!)
         const scavHomingActive = p.kind !== 'scavHoming' || !!(owner && owner.alive && (owner.input.fire || (owner === this.player && this.autoFire) || (owner.isRemotePlayer && owner.input.autoFire)));
-        if (scavHomingActive) {
+        if (scavHomingActive && p.kind !== 'gojoPurple' && p.hp > 0 && p.life > 0) {
           for (const t of bucket.tanks) {
             if (!t.alive || t.id === p.ownerId) continue;
             if (p.team && t.team && p.team === t.team) continue;
 
             // Check orbiting shields first — orbiters reduce incoming hits to 25% damage (instead of 0%!)
             let blockedByShield = false;
-            if (t.shields.length && p.kind !== 'vortexOrb') {
+            if (t.shields.length && p.kind !== 'vortexOrb' && p.kind !== 'gojoBlue') {
               for (const sh of t.shields) {
                 const sdx = p.x - sh.x;
                 const sdy = p.y - sh.y;
                 const sr = p.radius + sh.radius;
                 if (sdx * sdx + sdy * sdy <= sr * sr) {
+                  if (p.kind === 'gojoRed') {
+                    this.detonateGojoRed(p, owner);
+                    blockedByShield = true;
+                    break;
+                  }
                   if (!p.tankHitCooldowns || !p.tankHitCooldowns.has(t.id)) {
                     const ratio = clamp(p.hp / Math.max(1, p.maxHp), 0.25, 1);
                     const normalDealt = p.dmg * ratio * 0.68;
@@ -6467,11 +7182,15 @@ export class GameEngine {
             const hitCircle = this.getTankHitCircle(t, p.x, p.y, p.radius);
             if (hitCircle) {
               checkedPairs.add(pk);
+              if (p.kind === 'gojoRed') {
+                this.detonateGojoRed(p, owner);
+                break;
+              }
               const cdId = hitCircle.isSmolUnit ? `u:${hitCircle.unit.id}` : t.id;
               if (p.tankHitCooldowns && p.tankHitCooldowns.has(cdId)) continue;
 
               const ratio = clamp(p.hp / Math.max(1, p.maxHp), 0.25, 1);
-              const dealt = p.dmg * ratio * (p.kind === 'vortexOrb' ? dt * 6 : 1) * 0.68;
+              const dealt = p.dmg * ratio * (p.kind === 'vortexOrb' || p.kind === 'gojoBlue' ? dt * 6 : 1) * 0.68;
               if (hitCircle.isSmolUnit) {
                 this.damageSmolUnit(t, hitCircle.unit, dealt, owner, p.ownerName);
               } else {
@@ -6482,28 +7201,30 @@ export class GameEngine {
               } else if (p.snareSlow) {
                 this.applyTankSlow(t, 0.56, 1.05);
               }
-              if (p.kind !== 'vortexOrb') {
+              if (p.kind !== 'vortexOrb' && p.kind !== 'gojoBlue') {
                 const railDrain = 0.42 * Math.pow(0.88, p.railBonus || 0);
                 const drainMult = p.kind === 'railSlug' ? railDrain : p.kind === 'gateNode' ? 0.35 : 0.72;
                 p.hp -= t.bodyDmg * drainMult;
               }
               if (!p.tankHitCooldowns) p.tankHitCooldowns = new Map();
-              const tankHitCd = p.kind === 'vortexOrb' ? 0.14 : ALL_DRONE_KINDS.has(p.kind) ? 0.18 : 0.30;
+              const tankHitCd = (p.kind === 'vortexOrb' || p.kind === 'gojoBlue') ? 0.14 : ALL_DRONE_KINDS.has(p.kind) ? 0.18 : 0.30;
               p.tankHitCooldowns.set(cdId, tankHitCd);
 
               // Physics-driven Bullet Knockback on enemy tanks / Smol units!
               const dx = hitCircle.x - p.x;
               const dy = hitCircle.y - p.y;
               const d = Math.hypot(dx, dy) || 1;
-              const bSpd = Math.hypot(p.vx, p.vy);
-              const dirX = bSpd > 40 ? (dx / d) * 0.4 + (p.vx / bSpd) * 0.6 : dx / d;
-              const dirY = bSpd > 40 ? (dy / d) * 0.4 + (p.vy / bSpd) * 0.6 : dy / d;
-              const dirLen = Math.hypot(dirX, dirY) || 1;
-              const massResist = clamp(26 / Math.max(20, hitCircle.radius), 0.38, 1.25) * (t.isBoss ? 0.45 : 1);
-              const kb = 108 * (p.kbPower || 1) * massResist;
-              const kbTarget = hitCircle.isSmolUnit ? hitCircle.unit : t;
-              kbTarget.vx += (dirX / dirLen) * kb;
-              kbTarget.vy += (dirY / dirLen) * kb;
+              if (!t.domainStunned && !TANKS[t.classId]?.gojo) {
+                const bSpd = Math.hypot(p.vx, p.vy);
+                const dirX = bSpd > 40 ? (dx / d) * 0.4 + (p.vx / bSpd) * 0.6 : dx / d;
+                const dirY = bSpd > 40 ? (dy / d) * 0.4 + (p.vy / bSpd) * 0.6 : dy / d;
+                const dirLen = Math.hypot(dirX, dirY) || 1;
+                const massResist = clamp(26 / Math.max(20, hitCircle.radius), 0.38, 1.25) * (t.isBoss ? 0.45 : 1);
+                const kb = 108 * (p.kbPower || 1) * massResist;
+                const kbTarget = hitCircle.isSmolUnit ? hitCircle.unit : t;
+                kbTarget.vx += (dirX / dirLen) * kb;
+                kbTarget.vy += (dirY / dirLen) * kb;
+              }
 
               if (p.kind === 'teslaArc') {
                 this.triggerChainLightning(p, hitCircle.x, hitCircle.y, t.id);
@@ -6524,6 +7245,7 @@ export class GameEngine {
         }
 
         // C. Projectile vs Opposing Projectile (Bullet clashing, knockback, piercing slowdown & Electric Bullet-Chaining!)
+        if (p.hp <= 0 || p.life <= 0) continue;
         for (const p2 of bucket.projs) {
           if (p2 === p || p2.hp <= 0 || p2.life <= 0) continue;
           if (p.ownerId === p2.ownerId) {
@@ -6546,6 +7268,7 @@ export class GameEngine {
             continue;
           }
           if (p.team && p2.team && p.team === p2.team) continue;
+          if (p.kind === 'gojoPurple' || p2.kind === 'gojoPurple') continue;
           // Passive scavHoming orbs (when owner is NOT clicking) do NOT attack opposing bullets either!
           if (p.kind === 'scavHoming' && !scavHomingActive) continue;
           if (p2.kind === 'scavHoming') {
@@ -6562,17 +7285,19 @@ export class GameEngine {
             checkedPairs.add(pk);
             const d1 = p.dmg * 0.65;
             const d2 = p2.dmg * 0.65;
-            p.hp -= d2;
-            p2.hp -= d1;
+            const p1Gojo = p.kind === 'gojoBlue' || p.kind === 'gojoRed';
+            const p2Gojo = p2.kind === 'gojoBlue' || p2.kind === 'gojoRed';
+            if (!p1Gojo) p.hp -= d2;
+            if (!p2Gojo) p2.hp -= d1;
 
             const d = Math.hypot(dx, dy) || 1;
             const nx = dx / d;
             const ny = dy / d;
-            if (!((p2.kind === 'gateNode' || p2.kind === 'tripwireNode') && p2.gateState !== 'fly')) {
+            if (!p2Gojo && !p2.infinityFrozen && !((p2.kind === 'gateNode' || p2.kind === 'tripwireNode') && p2.gateState !== 'fly')) {
               p2.vx += nx * 64 * (p.kbPower || 1);
               p2.vy += ny * 64 * (p.kbPower || 1);
             }
-            if (!((p.kind === 'gateNode' || p.kind === 'tripwireNode') && p.gateState !== 'fly')) {
+            if (!p1Gojo && !p.infinityFrozen && !((p.kind === 'gateNode' || p.kind === 'tripwireNode') && p.gateState !== 'fly')) {
               p.vx -= nx * 64 * (p2.kbPower || 1);
               p.vy -= ny * 64 * (p2.kbPower || 1);
             }
@@ -7032,6 +7757,10 @@ export class GameEngine {
         bl: TANKS[t.classId]?.bloated ? r2(t.bloatCharge || 0) : 0,
         sg: TANKS[t.classId]?.shotgun ? r2(t.shotgunCharge || 0) : 0,
         sl: t.slowTimer > 0 ? 1 : 0,
+        ds: t.domainStunned ? 1 : 0,
+        gj: TANKS[t.classId]?.gojo
+          ? [t.gojoDomainActive ? 1 : 0, r1(t.gojoDomainRadius || 0), t.gojoBandanaOff ? 1 : 0, r2(t.gojoPurpleCharge || 0), r2(t.gojoRedCd || 0), r2(t.gojoPurpleCd || 0), r1(t.gojoDomainTimer || 0)]
+          : null,
         sav: t.smolAnchorVisible !== false ? 1 : 0,
         su: t.smolUnits && t.smolUnits.length
           ? t.smolUnits.map((u) => [r1(u.x), r1(u.y), r1(u.radius), r2(u.angle), u.alive ? 1 : 0, r2(u.hp / Math.max(1, u.maxHp)), r2((u.regenCharge || 0) / Math.max(1, u.maxHp)), r2(u.recoil || 0), r2(u.hitFlash || 0), u.bossRole || ''])
@@ -7059,6 +7788,7 @@ export class GameEngine {
         r1(p.x), r1(p.y), r1(p.vx), r1(p.vy), r1(p.radius), r2(p.angle), r2(p.alpha ?? 1),
         p.gateState || null, p.partnerId || 0, r2(p.flashProgress || 0), r2(p.age || 0), r2(p.splitDelay || 2),
         p.isStasis ? 1 : 0, p.decoyShape || null, (p.mineArmed || p.shrapnelArmed) ? 1 : 0,
+        p.infinityFrozen ? 2 : (p.infinitySlowed ? 1 : 0),
       ]);
     }
 
@@ -7192,6 +7922,21 @@ export class GameEngine {
       tk.bloatCharge = st.bl || 0;
       tk.shotgunCharge = st.sg || 0;
       tk.slowTimer = st.sl ? 0.5 : 0;
+      tk.domainStunned = !!st.ds;
+      if (st.gj) {
+        tk.gojoDomainActive = !!st.gj[0];
+        tk.gojoDomainRadius = st.gj[1] || 0;
+        tk.gojoBandanaOff = !!st.gj[2];
+        tk.gojoPurpleCharge = st.gj[3] || 0;
+        tk.gojoRedCd = st.gj[4] || 0;
+        tk.gojoPurpleCd = st.gj[5] || 0;
+        tk.gojoDomainTimer = st.gj[6] || 0;
+      } else {
+        tk.gojoDomainActive = false;
+        tk.gojoDomainRadius = 0;
+        tk.gojoBandanaOff = false;
+        tk.gojoPurpleCharge = 0;
+      }
       if (!isMe || tk.smolAnchorVisible === undefined) tk.smolAnchorVisible = st.sav !== 0;
       tk.smolUnits = st.su
         ? st.su.map((u, idx) => ({
@@ -7258,7 +8003,7 @@ export class GameEngine {
       const prev = prevProjMap.get(a[0]);
       const col = a[3]
         ? (TEAM_COLORS[a[3]] || a[4])
-        : a[1] === 'scavHoming'
+        : (a[1] === 'scavHoming' || a[1] === 'gojoBlue' || a[1] === 'gojoRed' || a[1] === 'gojoPurple')
         ? a[4]
         : (a[2] === myId ? COLORS.player : COLORS.enemy);
       const p = prev || { id: a[0], x: a[6], y: a[7], angle: a[11] };
@@ -7283,6 +8028,8 @@ export class GameEngine {
       p.decoyShape = a[19] || null;
       p.mineArmed = !!a[20];
       p.shrapnelArmed = !!a[20];
+      p.infinitySlowed = (a[21] || 0) >= 1;
+      p.infinityFrozen = (a[21] || 0) >= 2;
       p.hp = 10;
       p.life = 10;
       projById.set(p.id, p);

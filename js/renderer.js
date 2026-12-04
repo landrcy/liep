@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=28';
-import { TANKS } from './tanks.js?v=28';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=29';
+import { TANKS } from './tanks.js?v=29';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -725,6 +725,7 @@ export function drawTankVector(ctx, opts) {
     stomach = null,
     stomachCap = 12,
     bloatCharge = def?.bloated ? 0.55 : 0,
+    bandanaOff = false,
     alpha = 1,
     hitFlash = 0,
     lineWidth = 3,
@@ -1696,6 +1697,203 @@ export function drawTankVector(ctx, opts) {
       ctx.fillStyle = bc >= 0.92 ? lightenHex(acc, 0.35) : acc;
       ctx.fill();
       ctx.restore();
+    } else if (def.body === 'gojo_hull') {
+      // Satoru Gojo (JJK): normal circular Diep tank + black blindfold bandana (comes off during Domain Expansion to show glowing blue Six Eyes!) + bright white spiky hair on top!
+      const lw = Math.max(1.5, lineWidth * 0.78);
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      if (!bandanaOff) {
+        // 1A. Tied fluttering black bandana ribbon tails trailing cleanly off the left edge
+        ctx.fillStyle = '#141824';
+        ctx.strokeStyle = '#090b10';
+        ctx.lineWidth = lw * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.92, -radius * 0.14);
+        ctx.quadraticCurveTo(-radius * 1.18, -radius * 0.26, -radius * 1.36, -radius * 0.12);
+        ctx.lineTo(-radius * 1.24, -radius * 0.01);
+        ctx.quadraticCurveTo(-radius * 1.08, -radius * 0.06, -radius * 0.90, -radius * 0.02);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.92, -radius * 0.02);
+        ctx.quadraticCurveTo(-radius * 1.16, radius * 0.06, -radius * 1.32, radius * 0.22);
+        ctx.lineTo(-radius * 1.16, radius * 0.22);
+        ctx.quadraticCurveTo(-radius * 1.04, radius * 0.10, -radius * 0.88, radius * 0.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 1B. Crisp black blindfold bandana wrapped across the face (clipped neatly to the circular tank!)
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1, radius - lineWidth * 0.3), 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.fillStyle = '#151926';
+        ctx.beginPath();
+        ctx.moveTo(-radius * 1.12, -radius * 0.36);
+        ctx.quadraticCurveTo(0, -radius * 0.29, radius * 1.12, -radius * 0.36);
+        ctx.lineTo(radius * 1.12, radius * 0.16);
+        ctx.quadraticCurveTo(0, radius * 0.23, -radius * 1.12, radius * 0.16);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle dark-slate cloth fold highlight
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = Math.max(1.0, radius * 0.055);
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.96, -radius * 0.14);
+        ctx.quadraticCurveTo(0, -radius * 0.08, radius * 0.96, -radius * 0.14);
+        ctx.stroke();
+
+        // Crisp black bandana rim outlines
+        ctx.strokeStyle = '#090b10';
+        ctx.lineWidth = lw;
+        ctx.beginPath();
+        ctx.moveTo(-radius * 1.08, -radius * 0.36);
+        ctx.quadraticCurveTo(0, -radius * 0.29, radius * 1.08, -radius * 0.36);
+        ctx.moveTo(-radius * 1.08, radius * 0.16);
+        ctx.quadraticCurveTo(0, radius * 0.23, radius * 1.08, radius * 0.16);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        // 1C. Bandana OFF (Domain Expansion: Unlimited Void!) — Piercing Glowing Electric-Blue Six Eyes!
+        const gx = Math.cos(angle) * radius * 0.055;
+        const gy = Math.sin(angle) * radius * 0.04;
+        for (const side of [-1, 1]) {
+          const ex = side * radius * 0.35;
+          const ey = -radius * 0.04;
+          const erx = radius * 0.23;
+          const ery = radius * 0.165;
+
+          // Luminous sky-blue Six Eyes aura halo (reads clearly even zoomed out in Unlimited Void!)
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.52)';
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, erx * 1.50, ery * 1.58, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // White almond eye sclera
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = Math.max(1.2, lw * 0.72);
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, erx, ery, side * -0.08, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Clipped glowing Six Eyes electric-blue iris + crystal inner ring + pupil + glint
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(ex, ey, erx * 0.96, ery * 0.94, side * -0.08, 0, Math.PI * 2);
+          ctx.clip();
+
+          const ix = ex + gx;
+          const iy = ey + gy;
+          const ir = radius * 0.145;
+          ctx.fillStyle = '#0284c7';
+          ctx.beginPath();
+          ctx.arc(ix, iy, ir, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(ix, iy, ir * 0.82, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Icy luminous Six Eyes crystal ring
+          ctx.fillStyle = '#e0f2fe';
+          ctx.beginPath();
+          ctx.arc(ix, iy + ir * 0.18, ir * 0.56, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Deep blue pupil
+          ctx.fillStyle = '#0369a1';
+          ctx.beginPath();
+          ctx.arc(ix, iy, ir * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp anime catchlight sparkle
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(ix - ir * 0.32, iy - ir * 0.32, ir * 0.32, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Sharp anime upper lash line + iconic snowy-white Gojo lashes
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = Math.max(1.5, lw * 0.88);
+          ctx.beginPath();
+          ctx.moveTo(ex - erx * 1.05, ey - ery * 0.12);
+          ctx.quadraticCurveTo(ex, ey - ery * 1.15, ex + erx * 1.05, ey - ery * 0.12);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#f8fafc';
+          ctx.lineWidth = Math.max(1.1, lw * 0.60);
+          ctx.beginPath();
+          ctx.moveTo(ex - erx * 0.85, ey - ery * 1.05);
+          ctx.quadraticCurveTo(ex, ey - ery * 1.38, ex + erx * 0.85, ey - ery * 1.05);
+          ctx.stroke();
+        }
+      }
+
+      // 2. Signature Bright-White Spiky Gojo Hair crowning the top of the tank (cleanly covering the entire upper scalp!)
+      const hairPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(-radius * 0.96, -radius * 0.22);
+        ctx.lineTo(-radius * 1.18, -radius * 0.56);
+        ctx.lineTo(-radius * 0.88, -radius * 0.64);
+        ctx.lineTo(-radius * 0.98, -radius * 1.04);
+        ctx.lineTo(-radius * 0.56, -radius * 0.96);
+        ctx.lineTo(-radius * 0.44, -radius * 1.32);
+        ctx.lineTo(-radius * 0.12, -radius * 1.05);
+        ctx.lineTo(radius * 0.14, -radius * 1.36);
+        ctx.lineTo(radius * 0.34, -radius * 1.04);
+        ctx.lineTo(radius * 0.70, -radius * 1.24);
+        ctx.lineTo(radius * 0.72, -radius * 0.88);
+        ctx.lineTo(radius * 1.06, -radius * 0.94);
+        ctx.lineTo(radius * 0.90, -radius * 0.58);
+        ctx.lineTo(radius * 1.14, -radius * 0.46);
+        ctx.lineTo(radius * 0.96, -radius * 0.20);
+        // Jagged stylish bangs sweeping along the forehead / top of bandana
+        ctx.lineTo(radius * 0.62, -radius * 0.38);
+        ctx.lineTo(radius * 0.44, -radius * 0.22);
+        ctx.lineTo(radius * 0.18, -radius * 0.40);
+        ctx.lineTo(-radius * 0.04, -radius * 0.20);
+        ctx.lineTo(-radius * 0.26, -radius * 0.40);
+        ctx.lineTo(-radius * 0.54, -radius * 0.22);
+        ctx.lineTo(-radius * 0.72, -radius * 0.38);
+        ctx.closePath();
+      };
+
+      ctx.fillStyle = '#f8fafc';
+      hairPath();
+      ctx.fill();
+
+      // Subtle icy-silver inner lock shading for crisp anime volume
+      ctx.save();
+      hairPath();
+      ctx.clip();
+      ctx.fillStyle = '#dbeafe';
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.94, -radius * 0.20);
+      ctx.quadraticCurveTo(0, -radius * 0.60, radius * 0.94, -radius * 0.20);
+      ctx.lineTo(radius * 1.0, -radius * 0.12);
+      ctx.lineTo(-radius * 1.0, -radius * 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Classic Diep vector outline around the spiky white hair!
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = lw;
+      hairPath();
+      ctx.stroke();
+
+      ctx.restore();
     } else if (def.bloated) {
       // Subtle clean pressurized core gauge dot on circular Bloated hulls (Bloated, Geyser, Burst Pod, Rupture, Monsoon, Deluge)
       const bc = Math.max(0, Math.min(1, bloatCharge || 0));
@@ -1873,12 +2071,26 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     return;
   }
 
-  // Fit radius nicely even for long Railguns, Orbiting Shields, Auto 12 Orbiting Hitbox Pods, or giant Megaships
-  let maxReach = def.orbitTurretPods ? 2.85 : def.orbitShields ? 2.45 : def.megaship ? 1.95 : 1.45;
+  // Fit radius nicely even for long Railguns, Orbiting Shields, Auto 12 Orbiting Hitbox Pods, giant Megaships, or Gojo's spiky hair
+  let maxReach = def.orbitTurretPods ? 2.85 : def.orbitShields ? 2.45 : def.megaship ? 1.95 : def.gojo ? 1.82 : 1.45;
   for (const br of def.barrels) {
     maxReach = Math.max(maxReach, br.length + Math.abs(br.offsetX || 0) + 0.15);
   }
   const r = Math.min(w, h) * 0.41 / Math.max(1.35, maxReach * 0.56);
+
+  // Subtle Limitless Infinity ring cue on Gojo's preview card!
+  if (def.gojo) {
+    const ringR = Math.min(w, h) * 0.45;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.52)';
+    ctx.lineWidth = Math.max(1.6, w * 0.024);
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.52, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
 
   // Subtle circular Shotgun charge ring icon cue on Shotgun class previews!
   if (def.shotgun) {
@@ -2124,6 +2336,102 @@ export class ArenaRenderer {
         ctx.fillRect(wall.x, wall.y, wall.w, wall.h);
         ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
       }
+    }
+
+    // 4B. Gojo Domain Expansion: Unlimited Void — giant starry cosmic void dome!
+    for (let ti = 0; ti < engine.tanks.length; ti++) {
+      const gt = engine.tanks[ti];
+      if (!gt.alive || !gt.gojoDomainActive || !((gt.gojoDomainRadius || 0) > 12)) continue;
+      const domR = gt.gojoDomainRadius;
+      if (gt.x + domR < minX || gt.x - domR > maxX || gt.y + domR < minY || gt.y - domR > maxY) continue;
+
+      ctx.save();
+      // Deep cosmic void radial fill (pitch-black center -> midnight indigo -> starry event horizon)
+      const grad = ctx.createRadialGradient(gt.x, gt.y, gt.radius * 0.5, gt.x, gt.y, domR);
+      grad.addColorStop(0, 'rgba(3, 6, 20, 0.90)');
+      grad.addColorStop(0.58, 'rgba(7, 11, 30, 0.86)');
+      grad.addColorStop(0.90, 'rgba(14, 24, 56, 0.80)');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0.42)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(gt.x, gt.y, domR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clipped starry space, luminous spatial rings & cosmic sparkles
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(gt.x, gt.y, domR, 0, Math.PI * 2);
+      ctx.clip();
+
+      // Subtle concentric rotating white-cyan spatial horizon arcs
+      const rings = [0.22, 0.46, 0.72, 0.92];
+      for (let ri = 0; ri < rings.length; ri++) {
+        const rr = domR * rings[ri];
+        const rot = nowSec * (ri % 2 === 0 ? 0.24 : -0.18) + ri * 1.4;
+        ctx.strokeStyle = ri === 0 ? 'rgba(224, 242, 254, 0.28)' : (ri === 2 ? 'rgba(168, 85, 247, 0.24)' : 'rgba(56, 189, 248, 0.22)');
+        ctx.lineWidth = ri === 3 ? 3.2 : 2.0;
+        ctx.setLineDash([42, 26, 12, 22]);
+        ctx.beginPath();
+        ctx.arc(gt.x, gt.y, rr, rot, rot + Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Deterministic twinkling cosmic starfield inside Unlimited Void (zero GC!)
+      const starCount = 68;
+      for (let si = 0; si < starCount; si++) {
+        const sAng = si * 2.3999632 + nowSec * (0.035 + (si % 5) * 0.009) * (si % 2 === 0 ? 1 : -1);
+        const sDist = Math.sqrt((si + 0.5) / starCount) * domR * 0.96;
+        const sx = gt.x + Math.cos(sAng) * sDist;
+        const sy = gt.y + Math.sin(sAng) * sDist;
+        const tw = 0.45 + 0.55 * Math.sin(nowSec * (2.6 + (si % 7) * 0.6) + si * 1.9);
+        const sr = 1.6 + (si % 4) * 1.05;
+        ctx.globalAlpha = 0.35 + tw * 0.60;
+        ctx.fillStyle = si % 5 === 0 ? '#c084fc' : (si % 3 === 0 ? '#7dd3fc' : '#f8fafc');
+        if (si % 6 === 0) {
+          // 4-point cosmic diamond star sparkle
+          const sp = sr * (1.8 + tw * 0.7);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - sp);
+          ctx.lineTo(sx + sr * 0.45, sy - sr * 0.45);
+          ctx.lineTo(sx + sp, sy);
+          ctx.lineTo(sx + sr * 0.45, sy + sr * 0.45);
+          ctx.lineTo(sx, sy + sp);
+          ctx.lineTo(sx - sr * 0.45, sy + sr * 0.45);
+          ctx.lineTo(sx - sp, sy);
+          ctx.lineTo(sx - sr * 0.45, sy - sr * 0.45);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Luminous infinite white-hole glare halo around Gojo at the center of Unlimited Void
+      const corePulse = 0.5 + 0.5 * Math.sin(nowSec * 4.2);
+      ctx.globalAlpha = 0.32 + corePulse * 0.14;
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.arc(gt.x, gt.y, gt.radius * 2.3 + corePulse * 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Blazing white-cyan event-horizon border rim
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.90)';
+      ctx.lineWidth = 5.5;
+      ctx.beginPath();
+      ctx.arc(gt.x, gt.y, domR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 11;
+      ctx.beginPath();
+      ctx.arc(gt.x, gt.y, domR + 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 5. Polygons (Squares, Triangles, Pentagons, Hexagons, Alpha Pentagons, Crashers, Shinies, Rare 3D & Ultra-Rare 4D Shapes!)
@@ -3192,6 +3500,154 @@ export class ArenaRenderer {
           ctx.fill();
           ctx.restore();
         }
+      } else if (p.kind === 'gojoBlue') {
+        // Gojo Lapse: Blue — radiant azure singularity with rotating inward suction vortex arcs!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 12 + p.id);
+        // Translucent gravitational suction field halo
+        ctx.fillStyle = 'rgba(14, 165, 233, 0.16)';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * (2.25 + pulse * 0.25), 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3 spinning inward vortex spiral arcs
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+        ctx.lineWidth = Math.max(2.2, p.radius * 0.13);
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 3; k++) {
+          const sa = p.angle + k * ((Math.PI * 2) / 3);
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius * 1.48, sa, sa + 1.15);
+          ctx.stroke();
+        }
+
+        // Vivid azure core + bright icy-white singularity center
+        ctx.fillStyle = '#0284c7';
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * (0.36 + pulse * 0.08), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'gojoRed') {
+        // Gojo Reversal: Red — blazing hyper-compressed crimson repulsion orb!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 18 + p.id);
+        // Blazing crimson shock halo
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.24)';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * (2.05 + pulse * 0.30), 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(252, 165, 165, 0.88)';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 1.42, -nowSec * 6, -nowSec * 6 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#7f1d1d';
+        ctx.lineWidth = 3.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * (0.38 + pulse * 0.10), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'gojoPurple') {
+        // Gojo Imaginary Technique: Hollow Purple — gigantic unstoppable violet annihilation sphere!
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const pulse = 0.5 + 0.5 * Math.sin(nowSec * 16 + p.id);
+
+        // Massive radiant violet erasure aura
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * (1.38 + pulse * 0.10), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dual counter-spinning Blue & Red cursed energy helix arcs!
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(4, p.radius * 0.07);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 1.16, p.angle, p.angle + 1.8);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 1.16, p.angle + Math.PI, p.angle + Math.PI + 1.8);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 1.09, -p.angle * 1.25, -p.angle * 1.25 + 1.6);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 1.09, -p.angle * 1.25 + Math.PI, -p.angle * 1.25 + Math.PI + 1.6);
+        ctx.stroke();
+
+        // Main Hollow Purple body
+        ctx.fillStyle = '#7e22ce';
+        ctx.strokeStyle = '#3b0764';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#a855f7';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.80, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#e9d5ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * (0.54 + pulse * 0.06), 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * (0.30 + pulse * 0.06), 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crackling violet-white lightning streaks around the sphere rim
+        ctx.strokeStyle = '#f5d0fe';
+        ctx.lineWidth = 2.6;
+        for (let k = 0; k < 6; k++) {
+          const ba = p.angle * 0.9 + (k / 6) * Math.PI * 2;
+          const r1 = p.radius * 0.78;
+          const r2 = p.radius * (1.20 + (k % 2) * 0.14);
+          const midA = ba + 0.18 * (k % 2 === 0 ? 1 : -1);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ba) * r1, Math.sin(ba) * r1);
+          ctx.lineTo(Math.cos(midA) * (r1 + r2) * 0.5, Math.sin(midA) * (r1 + r2) * 0.5);
+          ctx.lineTo(Math.cos(ba + 0.05) * r2, Math.sin(ba + 0.05) * r2);
+          ctx.stroke();
+        }
+        ctx.restore();
       } else {
         // Classic crisp Diep bullet
         ctx.fillStyle = pCol;
@@ -3200,6 +3656,26 @@ export class ArenaRenderer {
         ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+      }
+
+      // Limitless / Infinity cyan spatial freeze refraction ring on slowed or halted enemy projectiles!
+      if (p.infinityFrozen || p.infinitySlowed) {
+        ctx.save();
+        ctx.strokeStyle = p.infinityFrozen ? '#e0f2fe' : 'rgba(125, 211, 252, 0.72)';
+        ctx.lineWidth = p.infinityFrozen ? 2.6 : 1.7;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + (p.infinityFrozen ? 4.2 : 2.5), 0, Math.PI * 2);
+        ctx.stroke();
+        if (p.infinityFrozen) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius + 7.5, nowSec * 3.5, nowSec * 3.5 + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -3496,6 +3972,36 @@ export class ArenaRenderer {
         const bloatRatio = def.bloated ? Math.max(0, Math.min(1, tank.bloatCharge || 0)) : 0;
         const visualRadius = def.bloated ? tank.radius * (1 + bloatRatio * (def.bloated.maxSwell ?? 0.14)) : tank.radius;
         if (visAlpha >= 0.03) {
+          // Gojo Passive Limitless / Infinity shimmering spatial boundary around his hull!
+          if (def.gojo) {
+            const stopR = visualRadius + 16;
+            const outerHintR = stopR + 120;
+            const pulse = 0.5 + 0.5 * Math.sin(nowSec * 4.6 + tank.id);
+            ctx.save();
+            // Subtle outer deceleration field ring
+            ctx.strokeStyle = `rgba(125, 211, 252, ${(0.11 + pulse * 0.05).toFixed(2)})`;
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([12, 14]);
+            ctx.beginPath();
+            ctx.arc(tank.x, tank.y, outerHintR, nowSec * 0.35, nowSec * 0.35 + Math.PI * 2);
+            ctx.stroke();
+
+            // Inner Limitless freeze barrier where bullets stop dead right before touching Gojo!
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.08)';
+            ctx.beginPath();
+            ctx.arc(tank.x, tank.y, stopR, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = `rgba(224, 242, 254, ${(0.42 + pulse * 0.22).toFixed(2)})`;
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([10, 7]);
+            ctx.beginPath();
+            ctx.arc(tank.x, tank.y, stopR, -nowSec * 1.1, -nowSec * 1.1 + Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
           drawTankVector(ctx, {
             def,
             x: tank.x,
@@ -3509,10 +4015,47 @@ export class ArenaRenderer {
             recoilArr: tank.barrelRecoil,
             turretAngles: tank.turretAngles,
             bloatCharge: bloatRatio,
+            bandanaOff: !!tank.gojoBandanaOff,
             alpha: visAlpha,
             hitFlash: tank.hitFlash,
             lineWidth: visualRadius > 42 ? 4 : 3,
           });
+
+          // Gojo Hollow Purple Convergence Windup: Blue & Red orbs spiraling rapidly together in front of Gojo!
+          if (def.gojo && (tank.gojoPurpleCharge || 0) > 0) {
+            const prog = Math.max(0, Math.min(1, 1 - tank.gojoPurpleCharge / 0.30));
+            const fx = tank.x + Math.cos(tank.angle) * (visualRadius * 2.45);
+            const fy = tank.y + Math.sin(tank.angle) * (visualRadius * 2.45);
+            const sep = (1 - prog) * (visualRadius * 1.9 + 24);
+            const spin = nowSec * 18 + prog * 9;
+            const orbR = 13 + prog * 15;
+            ctx.save();
+            // Expanding violet fusion core at midpoint
+            ctx.fillStyle = `rgba(168, 85, 247, ${(0.25 + prog * 0.55).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(fx, fy, 10 + prog * 46, 0, Math.PI * 2);
+            ctx.fill();
+            // Spiraling Lapse: Blue orb
+            const bx = fx + Math.cos(spin) * sep;
+            const by = fy + Math.sin(spin) * sep;
+            ctx.fillStyle = '#38bdf8';
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(bx, by, orbR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            // Spiraling Reversal: Red orb
+            const rx = fx - Math.cos(spin) * sep;
+            const ry = fy - Math.sin(spin) * sep;
+            ctx.fillStyle = '#ef4444';
+            ctx.strokeStyle = '#fecaca';
+            ctx.beginPath();
+            ctx.arc(rx, ry, orbR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
         }
 
         // Shotgun Circular Charge Ring around the tank: fills smoothly 0° → 360° while holding click!
@@ -3672,6 +4215,36 @@ export class ArenaRenderer {
           ctx.stroke();
           ctx.restore();
         }
+      }
+
+      // Unlimited Void Permanent Stun VFX on frozen victims (rings + ∞ STUNNED indicator!)
+      if (tank.domainStunned && visAlpha >= 0.08) {
+        const sr = tank.radius + 9;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+        ctx.lineWidth = 3.0;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(tank.x, tank.y, sr, nowSec * 1.2, nowSec * 1.2 + Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([4, 8]);
+        ctx.beginPath();
+        ctx.arc(tank.x, tank.y, sr + 6, -nowSec * 1.6, -nowSec * 1.6 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.font = '800 11px Ubuntu, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = '#0f172a';
+        ctx.fillStyle = '#e0f2fe';
+        const tagY = tank.y - tank.radius - 33;
+        ctx.strokeText('∞ STUNNED', tank.x, tagY);
+        ctx.fillText('∞ STUNNED', tank.x, tagY);
+        ctx.restore();
       }
 
       // Name, Boss Tag, Online Human Badge, Optional Admin Bot AI Tag, Health Bar & Scavenger Colored Stomach Bar
