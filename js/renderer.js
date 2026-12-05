@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=43';
-import { TANKS, ensureMutantTankDef } from './tanks.js?v=43';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=44';
+import { TANKS, ensureMutantTankDef } from './tanks.js?v=44';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -1707,6 +1707,19 @@ export function drawTankVector(ctx, opts) {
       ctx.restore();
     }
     ctx.restore();
+  } else if (def.body === 'megaship_trickster') {
+    // Trickster Megaship: counter-spinning 8-point jester star collar + beveled diamond ring
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.24, radius * 0.96, 8, spinAngle * 0.45);
+    ctx.fill();
+    ctx.fillStyle = barrelColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.72);
+    drawStarPoly(ctx, 0, 0, radius * 1.14, radius * 0.92, 8, -spinAngle * 0.32);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   } else if (def.body === 'megaship_scavenger') {
     // Devourer Megaship: 14-tooth armored crusher-jaw dreadnought crown
     ctx.save();
@@ -1952,6 +1965,24 @@ export function drawTankVector(ctx, opts) {
     ctx.beginPath();
     ctx.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
     ctx.fillStyle = '#38f2c2';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_trickster') {
+    // Trickster Megaship: 12-sided prismatic hull with counter-rotating diamond core
+    drawRegularPoly(ctx, 0, 0, radius * 1.06, 12, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawStarPoly(ctx, 0, 0, radius * 0.64, radius * 0.34, 4, spinAngle * 0.75);
+    ctx.fillStyle = darkenHex(fillCol, 0.16);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.76);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.20, 0, Math.PI * 2);
+    ctx.fillStyle = '#e879f9';
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -3687,9 +3718,10 @@ export class ArenaRenderer {
       }
     }
 
-    // 6.5 Electric Gate, Stasis Gate & Tripwire Links
+    // 6.5 Electric Gate, Stasis Gate, Tripwire & Trickster Bola Links
     for (const a of engine.projectiles) {
-      if ((a.kind !== 'gateNode' && a.kind !== 'tripwireNode') || a.life <= 0 || a.hp <= 0) continue;
+      const isBolaLink = a.kind === 'amalgamBullet' && (a.amalgamMode === 'bola' || a.trickMode === 'bo');
+      if ((!isBolaLink && a.kind !== 'gateNode' && a.kind !== 'tripwireNode') || a.life <= 0 || a.hp <= 0) continue;
       const b = a._partner;
       if (!b || b.life <= 0 || b.hp <= 0) continue;
       if (b._partner === a && a.id > b.id) continue;
@@ -3705,6 +3737,24 @@ export class ArenaRenderer {
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+
+      if (isBolaLink) {
+        // Spinning glowing plasma-magenta Bola slicing tether!
+        const wireCol = a.accent || '#f472b6';
+        ctx.globalAlpha = alphaLink * 0.34;
+        ctx.strokeStyle = wireCol;
+        ctx.lineWidth = 10.5;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.globalAlpha = alphaLink * 0.92;
+        ctx.strokeStyle = wireCol;
+        ctx.lineWidth = 4.2;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.restore();
+        continue;
+      }
 
       if (a.kind === 'tripwireNode') {
         // Amber laser tripwire line (subtle dashed beam when armed, ready to SNAP!)
@@ -4575,6 +4625,161 @@ export class ArenaRenderer {
           ctx.fill();
           ctx.stroke();
         }
+        ctx.restore();
+      } else if (p.kind === 'scaleBullet') {
+        // Trickster Scaler: Diep-clean bullet with unmistakable size-morphing ring (Grow / Shrink / Pulse)!
+        const mode = p.scaleMode || (p.trickMode === 'g' ? 'grow' : p.trickMode === 's' ? 'shrink' : 'pulse');
+        const accent = p.accent || (mode === 'grow' ? '#34d399' : mode === 'shrink' ? '#fb7185' : '#a855f7');
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        // Subtle outer morph ring showing expansion / compression energy
+        ctx.globalAlpha = (p.alpha ?? 1) * 0.42;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = Math.max(1.8, Math.min(3.4, p.radius * 0.14));
+        if (mode === 'grow') {
+          const ringR = p.radius * (1.20 + 0.16 * ((nowSec * 3.5 + p.id * 0.2) % 1));
+          ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+        } else if (mode === 'shrink') {
+          const ringR = p.radius * (1.40 - 0.28 * ((nowSec * 4.5 + p.id * 0.2) % 1));
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          const ringR = p.radius * (1.18 + 0.14 * Math.sin(nowSec * 9.5 + p.id));
+          ctx.beginPath(); ctx.arc(0, 0, ringR, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.globalAlpha = p.alpha ?? 1;
+        // Core solid Diep bullet + inner contrast ring
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = lightenHex(pCol, 0.32);
+        ctx.lineWidth = Math.max(1.4, p.radius * 0.12);
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(2, p.radius * 0.56), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'stallBullet') {
+        // Trickster Stallshot: Hover-Snap / Hover-Lock / Volley-Hold aiming dart + Blink-Skip warp bolt!
+        const isHover = p.stallPhase === 'hover' || p.trickMode === 'hv';
+        const isSnapped = p.stallPhase === 'snapped' || p.trickMode === 'sn';
+        const isBlink = p.stallMode === 'blink' || p.trickMode === 'bl';
+        const accent = p.accent || (isBlink ? '#22d3ee' : '#38bdf8');
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (isHover) {
+          // Pulsing target reticle + short aim preview line pointing toward snap direction!
+          const pulse = 0.5 + 0.5 * Math.sin(nowSec * 18 + p.id);
+          ctx.save();
+          ctx.globalAlpha = (p.alpha ?? 1) * (0.45 + pulse * 0.40);
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.arc(0, 0, p.radius * (1.35 + pulse * 0.22), 0, Math.PI * 2); ctx.stroke();
+          ctx.rotate(p.angle);
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.moveTo(p.radius * 1.15, 0);
+          ctx.lineTo(p.radius * 3.4, 0);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        } else if (isSnapped || isBlink) {
+          // Crisp speed echo chevron trailing snapped/blinking bullet
+          ctx.save();
+          ctx.rotate(p.angle);
+          ctx.globalAlpha = (p.alpha ?? 1) * 0.34;
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.moveTo(-p.radius * 0.4, 0);
+          ctx.lineTo(-p.radius * 2.3, -p.radius * 0.72);
+          ctx.lineTo(-p.radius * 1.7, 0);
+          ctx.lineTo(-p.radius * 2.3, p.radius * 0.72);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        // Sleek bullet body with pointed directional nose
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.94, Math.PI * 0.35, Math.PI * 1.65);
+        ctx.lineTo(p.radius * 1.38, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Bright inner timing dot
+        ctx.fillStyle = isHover ? '#ffffff' : accent;
+        ctx.beginPath(); ctx.arc(p.radius * 0.14, 0, Math.max(2.2, p.radius * 0.30), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (p.kind === 'amalgamBullet') {
+        // Trickster Amalgam: Layered fusion-weld rings showing merge/devour stacks, or metallic swivel hub on Bola ends!
+        const isBola = p.amalgamMode === 'bola' || p.trickMode === 'bo';
+        const stacks = (p.mergeCount || 0) + (p.gluttonStacks || 0);
+        const accent = p.accent || '#f472b6';
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        if (isBola) {
+          // Grey metallic swivel collar + solid owner-colored bola weight
+          ctx.fillStyle = theme.barrel;
+          ctx.strokeStyle = theme.stroke;
+          ctx.lineWidth = 2.0;
+          drawRegularPoly(ctx, 0, 0, p.radius * 1.18, 6, nowSec * 6.5 + p.id);
+          ctx.fill();
+          ctx.stroke();
+        } else if (stacks > 0) {
+          // Glowing weld-halo pulsing brighter with every fused bullet!
+          ctx.save();
+          ctx.globalAlpha = (p.alpha ?? 1) * Math.min(0.55, 0.22 + stacks * 0.06);
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath(); ctx.arc(0, 0, p.radius * 1.16, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        // Concentric internal fusion-core rings (1 per merge/devour stack, capped at 4)
+        const ringCount = Math.min(4, isBola ? 1 : stacks);
+        for (let rk = 1; rk <= ringCount; rk++) {
+          ctx.strokeStyle = rk === ringCount ? '#ffffff' : accent;
+          ctx.lineWidth = 1.7;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius * (1 - rk * 0.20), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (p.kind === 'helixBullet') {
+        // Trickster Helix: Sleek weaving/orbiting/spiral bullet with curved luminous wake!
+        const isHalo = (p.helixMode === 'halo' && !p.haloReleased) || p.trickMode === 'ha';
+        const accent = p.accent || '#e879f9';
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        // Sleek trailing comet wake
+        ctx.save();
+        ctx.globalAlpha = (p.alpha ?? 1) * 0.34;
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.ellipse(-p.radius * 0.95, 0, p.radius * 1.15, p.radius * 0.54, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        // Outer spinning ring on active Halo orbiter
+        if (isHalo) {
+          ctx.save();
+          ctx.globalAlpha = (p.alpha ?? 1) * 0.55;
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 2.0;
+          ctx.beginPath(); ctx.arc(0, 0, p.radius * 1.24, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.arc(0, 0, p.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = lightenHex(pCol, 0.38);
+        ctx.beginPath(); ctx.arc(p.radius * 0.22, 0, Math.max(2.0, p.radius * 0.34), 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       } else if (p.kind === 'gojoBlue') {
         // Gojo Lapse: Blue — radiant azure singularity with rotating inward suction vortex arcs!

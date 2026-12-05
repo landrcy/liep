@@ -1,7 +1,7 @@
 // liep.io Progression, Achievements, Tank Discovery Tracker, Unlockable Cosmetics & Profile Modal (v33)
 
-import { TANKS } from './tanks.js?v=43';
-import { sfx } from './audio.js?v=43';
+import { TANKS } from './tanks.js?v=44';
+import { sfx } from './audio.js?v=44';
 
 const STORAGE_KEY = 'liep_profile_v1';
 

@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=43';
-import { getSpecialStatCost } from './config.js?v=43';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=44';
+import { getSpecialStatCost } from './config.js?v=44';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -432,6 +432,54 @@ const PATH_ARCHETYPES = [
       ['maelstrom', 'cataclysm'], ['razorstorm', 'armageddon', 'meteor_king'],
       ['flank_t8_broadside', 'mg_t8_breaker'], ['flank_t9_valkyrie', 'mg_t9_artillery'],
       ['megaship_flank', 'megaship_mg'],
+    ],
+  },
+  {
+    name: 'Trickster Scaler Morph',
+    mindsets: ['aggressive', 'farmer', 'greedy'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'knockback', 'regen'],
+    steps: [
+      ['trickster'], ['scaler'], ['grower', 'shrinker', 'pulsar_shot'],
+      ['snowball_cannon', 'needle_press', 'heartbeat'],
+      ['avalanche_gun', 'hyper_needle', 'super_pulsar'],
+      ['colossus_grower', 'singularity_needle', 'cosmic_pulsar'],
+      ['trick_t8_grower', 'trick_t8_shrinker'], ['trick_t9_scaler'], ['megaship_trickster_scaler'],
+    ],
+  },
+  {
+    name: 'Trickster Stallshot Chrono',
+    mindsets: ['aggressive', 'greedy', 'farmer'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'knockback', 'regen'],
+    steps: [
+      ['trickster'], ['stallshot'], ['snap_lock', 'volley_hold', 'skip_blink'],
+      ['ambush_lock', 'firing_squad', 'phase_hopper'],
+      ['deadlock_snap', 'grand_volley', 'quantum_skip'],
+      ['chrono_snipe', 'armada_volley', 'blink_storm'],
+      ['trick_t8_stall', 'trick_t8_blink'], ['trick_t9_chrono'], ['megaship_trickster_stall'],
+    ],
+  },
+  {
+    name: 'Trickster Amalgam Fusion',
+    mindsets: ['aggressive', 'farmer', 'greedy'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'maxHp', 'moveSpd', 'knockback', 'regen'],
+    steps: [
+      ['trickster'], ['amalgam'], ['converger', 'glutton_shot', 'bola_twin'],
+      ['tri_converger', 'feast_cannon', 'chain_whip'],
+      ['forge_matrix', 'abyss_orb', 'cyclone_bola'],
+      ['super_amalgam', 'world_devour_shot', 'reaper_bola'],
+      ['trick_t8_amalgam', 'trick_t8_bola'], ['trick_t9_amalgam'], ['megaship_trickster_amalgam'],
+    ],
+  },
+  {
+    name: 'Trickster Helix Cosmos',
+    mindsets: ['aggressive', 'farmer', 'greedy'],
+    build: ['bulletDmg', 'bulletPen', 'reload', 'bulletSpd', 'moveSpd', 'maxHp', 'knockback', 'regen'],
+    steps: [
+      ['trickster'], ['helix'], ['double_helix', 'halo_ring', 'spiro_arm'],
+      ['dna_cannon', 'saturn_halo', 'galaxy_arm'],
+      ['braid_storm', 'orbital_halo', 'nebula_spiro'],
+      ['serpent_helix', 'celestial_halo', 'quasar_spiro'],
+      ['trick_t8_helix', 'trick_t8_halo'], ['trick_t9_helix'], ['megaship_trickster_helix'],
     ],
   },
 ];

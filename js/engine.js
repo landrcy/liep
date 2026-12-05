@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=43';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=43';
-import { initBotBrain, updateBotAI } from './ai.js?v=43';
-import { sfx } from './audio.js?v=43';
+} from './config.js?v=44';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=44';
+import { initBotBrain, updateBotAI } from './ai.js?v=44';
+import { sfx } from './audio.js?v=44';
 
 let NEXT_ID = 1;
 
@@ -2940,6 +2940,10 @@ export class GameEngine {
       drone: 999,
       necroDrone: 999,
       minion: 999,
+      scaleBullet: barrel.scaleMode === 'grow' ? 2.65 : barrel.scaleMode === 'shrink' ? 2.35 : 2.55,
+      stallBullet: barrel.stallMode === 'hold' ? 6.2 : barrel.stallMode === 'blink' ? 2.45 : 2.85,
+      amalgamBullet: barrel.amalgamMode === 'bola' ? 2.95 : 2.75,
+      helixBullet: barrel.helixMode === 'halo' ? 12.0 : barrel.helixMode === 'spiro' ? 2.95 : 2.65,
     };
 
     const baseRange = def.baseChainRange || 110;
@@ -2987,6 +2991,13 @@ export class GameEngine {
       }
 
       const waveSign = actualKind === 'sidewinderShell' ? (tank._waveFlip = -(tank._waveFlip || 1)) : 1;
+      const initScaleR = actualKind === 'scaleBullet'
+        ? (barrel.scaleMode === 'grow'
+            ? Math.max(4.2, shotSize * (barrel.scaleMin ?? 0.44))
+            : barrel.scaleMode === 'shrink'
+            ? shotSize * (barrel.scaleMax ?? 2.15)
+            : shotSize)
+        : shotSize;
       const proj = {
         id: NEXT_ID++,
         kind: actualKind,
@@ -3007,10 +3018,14 @@ export class GameEngine {
         waveSign,
         cruiseSpd: shotSpd,
         subBarrels: barrel.subBarrels || 2,
-        radius: shotSize,
+        radius: initScaleR,
+        baseRadius: shotSize,
         hp: penHp * bloatPelletDmgScale * bloatChargePower,
         maxHp: penHp * bloatPelletDmgScale * bloatChargePower,
+        baseHp: penHp * bloatPelletDmgScale * bloatChargePower,
         dmg: dmg * bloatPelletDmgScale * bloatChargePower,
+        baseDmg: dmg * bloatPelletDmgScale * bloatChargePower,
+        baseSpd: shotSpd,
         kbPower: kbPower * (spurtCount > 1 ? 0.72 : 1.0),
         life: projLife,
         maxLife: projLife,
@@ -3033,13 +3048,115 @@ export class GameEngine {
         subFireTimer: actualKind === 'trapShell' ? 0.20 : 0.14,
         hitCooldowns: barrel.proj === 'railSlug' || barrel.proj === 'boomerang' || barrel.proj === 'vortexOrb' ? new Map() : null,
         returnPhase: false,
+        // Trickster bullet properties
+        scaleMode: barrel.scaleMode || null,
+        scaleMin: barrel.scaleMin ?? null,
+        scaleMax: barrel.scaleMax ?? null,
+        stallMode: barrel.stallMode || null,
+        stallPhase: actualKind === 'stallBullet' ? (barrel.stallMode === 'blink' ? 'blink' : 'launch') : null,
+        stallTimer: actualKind === 'stallBullet' ? (barrel.stallMode === 'hold' ? (0.18 + Math.random() * 0.14) : 0.22) : 0,
+        blinkTimer: actualKind === 'stallBullet' && barrel.stallMode === 'blink' ? 0.26 : 0,
+        amalgamMode: barrel.amalgamMode || null,
+        maxMerges: barrel.maxMerges || 5,
+        mergeCount: 0,
+        gluttonStacks: 0,
+        bolaSpan: barrel.bolaSpan || 88,
+        helixMode: barrel.helixMode || null,
+        helixAmp: barrel.helixAmp || 235,
+        helixFreq: barrel.helixFreq || 7.6,
+        helixPhase: barrel.helixPhase != null ? barrel.helixPhase : ((tank._helixFlip = !(tank._helixFlip)) ? 0 : Math.PI),
+        haloRadius: barrel.haloRadius || 2.35,
+        haloOrbitAngle: shotAngle,
+        haloReleased: false,
+        spiroTurn: barrel.spiroTurn ?? 1.45,
         age: 0,
       };
+
+      // Volley Hold cap: if holding >= holdCap suspended bullets, snap-release the oldest held shot cleanly!
+      if (actualKind === 'stallBullet' && barrel.stallMode === 'hold' && (barrel.holdCap || 0) > 0) {
+        let heldCount = 0;
+        let oldest = null;
+        for (let hi = 0; hi < this.projectiles.length; hi++) {
+          const hp = this.projectiles[hi];
+          if (hp.ownerId === tank.id && hp.kind === 'stallBullet' && hp.stallMode === 'hold' && hp.stallPhase !== 'snapped' && hp.hp > 0 && hp.life > 0) {
+            heldCount++;
+            if (!oldest || hp.age > oldest.age) oldest = hp;
+          }
+        }
+        if (heldCount >= barrel.holdCap && oldest) {
+          const aimX = tank.input?.aimX ?? (oldest.x + Math.cos(tank.angle) * 300);
+          const aimY = tank.input?.aimY ?? (oldest.y + Math.sin(tank.angle) * 300);
+          const ang = Math.atan2(aimY - oldest.y, aimX - oldest.x);
+          const snapSpd = (oldest.cruiseSpd || 460) * 2.65;
+          oldest.stallPhase = 'snapped';
+          oldest.angle = ang;
+          oldest.vx = Math.cos(ang) * snapSpd;
+          oldest.vy = Math.sin(ang) * snapSpd;
+          oldest.life = Math.min(oldest.life, 1.55);
+        }
+      }
+
+      // Halo Ring cap: if orbiting >= haloCap bullets, slingshot the oldest orbiting bullet outward cleanly!
+      if (actualKind === 'helixBullet' && barrel.helixMode === 'halo' && (barrel.haloCap || 0) > 0) {
+        let orbitCount = 0;
+        let oldest = null;
+        for (let hi = 0; hi < this.projectiles.length; hi++) {
+          const hp = this.projectiles[hi];
+          if (hp.ownerId === tank.id && hp.kind === 'helixBullet' && hp.helixMode === 'halo' && !hp.haloReleased && hp.hp > 0 && hp.life > 0) {
+            orbitCount++;
+            if (!oldest || hp.age > oldest.age) oldest = hp;
+          }
+        }
+        if (orbitCount >= barrel.haloCap && oldest) {
+          const aimX = tank.input?.aimX ?? (oldest.x + Math.cos(tank.angle) * 300);
+          const aimY = tank.input?.aimY ?? (oldest.y + Math.sin(tank.angle) * 300);
+          const ang = Math.atan2(aimY - oldest.y, aimX - oldest.x);
+          const flingSpd = (oldest.cruiseSpd || 480) * 2.2;
+          oldest.haloReleased = true;
+          oldest.angle = ang;
+          oldest.vx = Math.cos(ang) * flingSpd;
+          oldest.vy = Math.sin(ang) * flingSpd;
+          oldest.life = 1.9;
+          oldest.maxLife = 1.9;
+        }
+      }
+
       if (subDt > 0 && !isDroneType) {
         proj.x += proj.vx * subDt;
         proj.y += proj.vy * subDt;
       }
-      this.projectiles.push(proj);
+
+      // Bola Twin Pair: spawn a linked partner ball offset laterally & spinning around their shared center!
+      if (actualKind === 'amalgamBullet' && barrel.amalgamMode === 'bola') {
+        const span = barrel.bolaSpan || 88;
+        const spinDir = (tank._bolaSpinFlip = -(tank._bolaSpinFlip || 1));
+        const px = -Math.sin(shotAngle);
+        const py = Math.cos(shotAngle);
+        const halfOff = Math.min(span * 0.42, tank.radius * 0.85 + 14);
+        const spinKick = 210 * spinDir;
+        proj.x = sx - px * halfOff;
+        proj.y = sy - py * halfOff;
+        proj.vx = Math.cos(shotAngle) * shotSpd - Math.cos(shotAngle) * spinKick * 0.5;
+        proj.vy = Math.sin(shotAngle) * shotSpd - Math.sin(shotAngle) * spinKick * 0.5;
+        proj.bolaSpinDir = spinDir;
+
+        const projB = {
+          ...proj,
+          id: NEXT_ID++,
+          x: sx + px * halfOff,
+          y: sy + py * halfOff,
+          vx: Math.cos(shotAngle) * shotSpd + Math.cos(shotAngle) * spinKick * 0.5,
+          vy: Math.sin(shotAngle) * shotSpd + Math.sin(shotAngle) * spinKick * 0.5,
+          partnerId: proj.id,
+          _partner: proj,
+        };
+        proj.partnerId = projB.id;
+        proj._partner = projB;
+        this.projectiles.push(proj);
+        this.projectiles.push(projB);
+      } else {
+        this.projectiles.push(proj);
+      }
     }
   }
 
@@ -4836,6 +4953,203 @@ export class GameEngine {
           });
         }
       }
+    }
+  }
+
+  growGluttonBullet(p) {
+    if (!p || p.hp <= 0 || p.life <= 0) return;
+    if ((p.gluttonStacks || 0) >= 8) return;
+    p.gluttonStacks = (p.gluttonStacks || 0) + 1;
+    p.radius = Math.min(50, p.radius * 1.13);
+    p.dmg *= 1.18;
+    const bonusHp = (p.maxHp || 12) * 0.28;
+    p.maxHp = (p.maxHp || 12) * 1.18;
+    p.hp = Math.min(p.maxHp, p.hp + bonusHp);
+    p.life = Math.min(p.maxLife + 1.5, p.life + 0.35);
+    this.spawnRingFx(p.x, p.y, p.radius * 0.55, p.radius * 2.0, p.accent || '#fb7185');
+  }
+
+  updateTricksterControls(tank, dt) {
+    if (!tank || !tank.alive) return;
+    if (tank._trickReleaseCd > 0) tank._trickReleaseCd = Math.max(0, tank._trickReleaseCd - dt);
+    const isHuman = tank.isPlayer || tank.isRemotePlayer;
+    let wantRelease = !!(tank.input && tank.input.repel);
+    // Smart bots automatically unleash Volley-Hold walls & Orbital Halos when stocked up near an enemy!
+    if (!isHuman && !(tank._trickReleaseCd > 0)) {
+      let stocked = 0;
+      for (let i = 0; i < this.projectiles.length; i++) {
+        const pr = this.projectiles[i];
+        if (pr.ownerId !== tank.id || pr.hp <= 0 || pr.life <= 0) continue;
+        if ((pr.kind === 'stallBullet' && pr.stallMode === 'hold' && pr.stallPhase === 'hover') ||
+            (pr.kind === 'helixBullet' && pr.helixMode === 'halo' && !pr.haloReleased && pr.age > 0.65)) {
+          stocked++;
+        }
+      }
+      if (stocked >= 6 && tank.input?.fire) wantRelease = true;
+    }
+    if (!wantRelease || (tank._trickReleaseCd > 0)) return;
+
+    const aimX = tank.input?.aimX ?? (tank.x + Math.cos(tank.angle) * 400);
+    const aimY = tank.input?.aimY ?? (tank.y + Math.sin(tank.angle) * 400);
+    let released = 0;
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const p = this.projectiles[i];
+      if (p.ownerId !== tank.id || p.hp <= 0 || p.life <= 0) continue;
+      if (p.kind === 'stallBullet' && p.stallMode === 'hold' && p.stallPhase !== 'snapped') {
+        const ang = Math.atan2(aimY - p.y, aimX - p.x);
+        const snapSpd = (p.cruiseSpd || 460) * 2.70;
+        p.stallPhase = 'snapped';
+        p.angle = ang;
+        p.vx = Math.cos(ang) * snapSpd;
+        p.vy = Math.sin(ang) * snapSpd;
+        p.dmg *= 1.24;
+        p.life = Math.min(p.life, 1.65);
+        this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 2.0, p.accent || '#facc15');
+        released++;
+      } else if (p.kind === 'helixBullet' && p.helixMode === 'halo' && !p.haloReleased) {
+        const ang = Math.atan2(aimY - p.y, aimX - p.x) + (Math.random() - 0.5) * 0.08;
+        const flingSpd = (p.cruiseSpd || 480) * 2.25;
+        p.haloReleased = true;
+        p.angle = ang;
+        p.vx = Math.cos(ang) * flingSpd;
+        p.vy = Math.sin(ang) * flingSpd;
+        p.dmg *= 1.18;
+        p.life = 1.95;
+        p.maxLife = 1.95;
+        this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 1.9, p.accent || '#e879f9');
+        released++;
+      }
+    }
+    if (released > 0) {
+      tank._trickReleaseCd = isHuman ? 0.22 : 1.35;
+      if (tank === this.player) sfx.playShot('railSlug', 0.075);
+    }
+  }
+
+  updateTricksterLinks(dt, ownerMap) {
+    // 1. Amalgam Bullet Merging (friendly merge/glutton bullets magnetically pull & fuse on contact!)
+    const mergeByOwner = new Map();
+    const bolas = [];
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const p = this.projectiles[i];
+      if (p.kind !== 'amalgamBullet' || p.hp <= 0 || p.life <= 0) continue;
+      if (p.amalgamMode === 'bola') {
+        bolas.push(p);
+      } else {
+        let arr = mergeByOwner.get(p.ownerId);
+        if (!arr) { arr = []; mergeByOwner.set(p.ownerId, arr); }
+        arr.push(p);
+      }
+    }
+
+    for (const list of mergeByOwner.values()) {
+      const n = list.length;
+      if (n < 2) continue;
+      for (let i = 0; i < n; i++) {
+        const a = list[i];
+        if (a.hp <= 0 || a.life <= 0) continue;
+        for (let j = i + 1; j < n; j++) {
+          const b = list[j];
+          if (b.hp <= 0 || b.life <= 0) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d2 = dx * dx + dy * dy;
+          const touchR = a.radius + b.radius + 7;
+          const maxM = Math.max(a.maxMerges || 5, b.maxMerges || 5);
+          const totalM = (a.mergeCount || 0) + (b.mergeCount || 0) + 1;
+          if (totalM > maxM) continue;
+          if (d2 <= touchR * touchR && a.age >= 0.06 && b.age >= 0.06) {
+            // FUSE b into a!
+            const wA = a.radius * a.radius;
+            const wB = b.radius * b.radius;
+            const wSum = wA + wB || 1;
+            a.x = (a.x * wA + b.x * wB) / wSum;
+            a.y = (a.y * wA + b.y * wB) / wSum;
+            a.vx = (a.vx * wA + b.vx * wB) / wSum * 1.03;
+            a.vy = (a.vy * wA + b.vy * wB) / wSum * 1.03;
+            a.radius = Math.min(48, Math.hypot(a.radius, b.radius) * 0.96);
+            a.dmg += b.dmg * 0.85;
+            a.hp += b.hp * 0.90;
+            a.maxHp += b.maxHp * 0.90;
+            a.kbPower = Math.min(2.6, (a.kbPower || 0.5) + (b.kbPower || 0.5) * 0.55);
+            a.life = Math.min(a.maxLife + 1.4, Math.max(a.life, b.life) + 0.30);
+            a.mergeCount = totalM;
+            a.gluttonStacks = Math.min(8, (a.gluttonStacks || 0) + (b.gluttonStacks || 0));
+            b.hp = 0;
+            b.life = 0;
+            b._caught = true;
+            this.spawnRingFx(a.x, a.y, a.radius * 0.55, a.radius * 2.1, a.accent || '#f472b6');
+          } else if (d2 < 125 * 125 && d2 > 9) {
+            // Subtle magnetic pull so converging streams fuse cleanly!
+            const d = Math.sqrt(d2);
+            const pull = (1 - d / 125) * 320 * dt;
+            const nx = dx / d;
+            const ny = dy / d;
+            a.vx += nx * pull;
+            a.vy += ny * pull;
+            b.vx -= nx * pull;
+            b.vy -= ny * pull;
+          }
+        }
+      }
+    }
+
+    // 2. Spinning Bola Tether Pairs (spring-linked twin balls + slicing energy wire between them!)
+    for (let i = 0; i < bolas.length; i++) {
+      const a = bolas[i];
+      const b = a._partner;
+      if (!b || b.hp <= 0 || b.life <= 0 || a.id > b.id) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const targetSpan = a.bolaSpan || 88;
+      // Spring-enforce tether length & maintain crisp rotary whip spin
+      const err = dist - targetSpan;
+      const corr = err * 0.42;
+      a.x += nx * corr;
+      a.y += ny * corr;
+      b.x -= nx * corr;
+      b.y -= ny * corr;
+      const relVx = b.vx - a.vx;
+      const relVy = b.vy - a.vy;
+      const radVel = relVx * nx + relVy * ny;
+      a.vx += nx * radVel * 0.45;
+      a.vy += ny * radVel * 0.45;
+      b.vx -= nx * radVel * 0.45;
+      b.vy -= ny * radVel * 0.45;
+      // Tangential spin sustain
+      const spinDir = a.bolaSpinDir || 1;
+      const tx = -ny * spinDir;
+      const ty = nx * spinDir;
+      const curSpin = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
+      const wantSpin = 440;
+      const spinBoost = clamp((wantSpin - curSpin) * 4.5, -240, 240) * dt;
+      a.vx -= tx * spinBoost * 0.5;
+      a.vy -= ty * spinBoost * 0.5;
+      b.vx += tx * spinBoost * 0.5;
+      b.vy += ty * spinBoost * 0.5;
+
+      // Slicing energy wire damage along segment a <-> b!
+      const owner = ownerMap.get(a.ownerId) || null;
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+      const halfSpan = dist * 0.5 + 24;
+      const sliceDps = (a.dmg + b.dmg) * 2.2;
+
+      this.forEachNear('tanks', mx, my, halfSpan + 60, (t) => {
+        if (!t.alive || t.id === a.ownerId || (a.team && t.team === a.team)) return;
+        if (this.pointToSegmentDist(t.x, t.y, a.x, a.y, b.x, b.y) <= t.radius + 7) {
+          this.damageTank(t, sliceDps * dt, owner, a.ownerName);
+        }
+      });
+      this.forEachNear('polys', mx, my, halfSpan + 60, (poly) => {
+        if (poly.hp <= 0 || poly.alpha < 0.25) return;
+        if (this.pointToSegmentDist(poly.x, poly.y, a.x, a.y, b.x, b.y) <= poly.radius + 7) {
+          this.damagePolygon(poly, sliceDps * 1.15 * dt, owner);
+        }
+      });
     }
   }
 
@@ -6841,6 +7155,9 @@ export class GameEngine {
         this.updateGojoTechniques(tank, dt);
       }
 
+      // Trickster Right-Click Controls: Volley-Hold simultaneous snap barrage & Halo Ring slingshot!
+      this.updateTricksterControls(tank, dt);
+
       // Active Melee Ram-Dash (with Ram Charge special stat bonus!)
       if (tank.dashTimer > 0) tank.dashTimer = Math.max(0, tank.dashTimer - dt);
       if (!Number.isFinite(tank.dashTimer)) tank.dashTimer = 0;
@@ -8255,6 +8572,161 @@ export class GameEngine {
             }
           }
         });
+      } else if (p.kind === 'scaleBullet') {
+        // Trickster Scaler: Growing snowballs, Shrinking hyper-needles, or Rhythmic Pulsar orbs!
+        const u = clamp(p.age / Math.max(0.25, p.maxLife), 0, 1);
+        const sMin = p.scaleMin ?? 0.44;
+        const sMax = p.scaleMax ?? 2.60;
+        const baseR = p.baseRadius || p.radius;
+        const baseD = p.baseDmg || p.dmg;
+        const baseH = p.baseHp || p.maxHp;
+        const baseS = p.baseSpd || p.cruiseSpd || 480;
+        let mult = 1;
+        if (p.scaleMode === 'grow') {
+          mult = sMin + (sMax - sMin) * Math.pow(u, 0.85);
+          p.dmg = baseD * (0.58 + mult * 0.44);
+          const prevMax = p.maxHp || baseH;
+          const nextMax = baseH * (0.62 + mult * 0.44);
+          if (nextMax > prevMax) {
+            p.hp += (nextMax - prevMax) * 0.85;
+            p.maxHp = nextMax;
+          }
+          p.vx *= Math.pow(0.992, dt * 60);
+          p.vy *= Math.pow(0.992, dt * 60);
+        } else if (p.scaleMode === 'shrink') {
+          mult = sMax - (sMax - sMin) * Math.pow(u, 0.88);
+          const normShrink = clamp((sMax - mult) / Math.max(0.1, sMax - sMin), 0, 1);
+          const wantSpd = baseS * (0.74 + normShrink * 1.42);
+          const curSpd = Math.hypot(p.vx, p.vy) || 1;
+          p.vx = (p.vx / curSpd) * wantSpd;
+          p.vy = (p.vy / curSpd) * wantSpd;
+          p.dmg = baseD * (0.98 + normShrink * 0.52);
+        } else {
+          // Pulsar: rhythmic breathing expansion/contraction mid-flight!
+          const wave = 0.5 + 0.5 * Math.sin(p.age * 9.5 + (p.helixPhase || 0));
+          mult = sMin + (sMax - sMin) * wave;
+          p.dmg = baseD * (0.70 + wave * 0.72);
+          p.vx *= bulletDrag;
+          p.vy *= bulletDrag;
+        }
+        p.radius = clamp(baseR * mult, 4.2, 54);
+        if (Math.hypot(p.vx, p.vy) > 12) p.angle = Math.atan2(p.vy, p.vx);
+      } else if (p.kind === 'stallBullet') {
+        // Trickster Stallshot: Hover-Snap, Hover-Lock, Right-Click Volley Hold, or Blink-Skip!
+        if (p.stallMode === 'blink') {
+          p.vx *= bulletDrag;
+          p.vy *= bulletDrag;
+          p.blinkTimer = (p.blinkTimer ?? 0.28) - dt;
+          if (p.blinkTimer <= 0) {
+            p.blinkTimer = 0.30;
+            const bSpd = Math.hypot(p.vx, p.vy);
+            const ang = bSpd > 10 ? Math.atan2(p.vy, p.vx) : p.angle;
+            const jumpDist = 118;
+            const nx = clamp(p.x + Math.cos(ang) * jumpDist, p.radius + 4, this.arenaW - p.radius - 4);
+            const ny = clamp(p.y + Math.sin(ang) * jumpDist, p.radius + 4, this.arenaH - p.radius - 4);
+            let blocked = false;
+            for (let wi = 0; wi < this.walls.length; wi++) {
+              const w = this.walls[wi];
+              if (nx + p.radius > w.x && nx - p.radius < w.x + w.w && ny + p.radius > w.y && ny - p.radius < w.y + w.h) {
+                blocked = true;
+                break;
+              }
+            }
+            if (!blocked) {
+              this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || '#22d3ee');
+              p.x = nx;
+              p.y = ny;
+              this.spawnRingFx(p.x, p.y, p.radius * 0.5, p.radius * 1.6, '#ffffff');
+            }
+          }
+        } else if (p.stallPhase === 'launch') {
+          p.stallTimer = (p.stallTimer ?? 0.22) - dt;
+          if (p.stallTimer <= 0) {
+            p.stallPhase = 'hover';
+            p.stallTimer = p.stallMode === 'hold' ? 5.2 : 0.30;
+          }
+        } else if (p.stallPhase === 'hover') {
+          const brake = Math.pow(0.76, dt * 60);
+          p.vx *= brake;
+          p.vy *= brake;
+          p.stallTimer -= dt;
+          if (owner && owner.alive) {
+            let aimX = owner.input?.aimX ?? (p.x + Math.cos(p.angle) * 200);
+            let aimY = owner.input?.aimY ?? (p.y + Math.sin(p.angle) * 200);
+            if (p.stallMode === 'lock') {
+              let bestD = 680;
+              this.forEachNear('tanks', p.x, p.y, 680, (t) => {
+                if (!t.alive || t.id === p.ownerId || (p.team && t.team === p.team) || (t.stealthAlpha ?? 1) < 0.25) return;
+                const d = Math.hypot(t.x - p.x, t.y - p.y);
+                if (d < bestD) { bestD = d; aimX = t.x; aimY = t.y; }
+              });
+            }
+            p.angle = Math.atan2(aimY - p.y, aimX - p.x);
+          }
+          if (p.stallTimer <= 0 || !owner || !owner.alive) {
+            p.stallPhase = 'snapped';
+            const snapSpd = (p.cruiseSpd || 460) * (p.stallMode === 'hold' ? 2.65 : p.stallMode === 'lock' ? 2.55 : 2.45);
+            p.vx = Math.cos(p.angle) * snapSpd;
+            p.vy = Math.sin(p.angle) * snapSpd;
+            p.dmg *= 1.24;
+            p.life = Math.min(p.life, 1.55);
+            this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 2.1, p.accent || '#38bdf8');
+          }
+        } else {
+          p.vx *= Math.pow(0.996, dt * 60);
+          p.vy *= Math.pow(0.996, dt * 60);
+        }
+      } else if (p.kind === 'amalgamBullet') {
+        // Trickster Amalgam: Merge/Glutton shells cruise cleanly; Bola pairs spin via updateTricksterLinks!
+        p.vx *= bulletDrag;
+        p.vy *= bulletDrag;
+        if (Math.hypot(p.vx, p.vy) > 12) p.angle = Math.atan2(p.vy, p.vx);
+      } else if (p.kind === 'helixBullet') {
+        // Trickster Helix: Intertwined Sine-Waves, Spinning Orbital Halo Rings (RMB fling!), or Galaxy Spiro Arms!
+        if (p.helixMode === 'halo') {
+          if (!p.haloReleased && owner && owner.alive) {
+            const orbitR = owner.radius * (p.haloRadius || 2.35);
+            const omega = p.spiroTurn || 3.6;
+            p.haloOrbitAngle = (p.haloOrbitAngle ?? p.baseAngle) + omega * dt;
+            const tx = owner.x + Math.cos(p.haloOrbitAngle) * orbitR;
+            const ty = owner.y + Math.sin(p.haloOrbitAngle) * orbitR;
+            const pull = Math.min(1, dt * 16);
+            p.x += (tx - p.x) * pull;
+            p.y += (ty - p.y) * pull;
+            const tanA = p.haloOrbitAngle + (omega >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+            const tanSpd = Math.abs(omega) * orbitR;
+            p.vx = Math.cos(tanA) * tanSpd;
+            p.vy = Math.sin(tanA) * tanSpd;
+            p.angle = tanA;
+            p.life = Math.max(p.life, 1.2);
+          } else {
+            if (!p.haloReleased) {
+              p.haloReleased = true;
+              const spd = (p.cruiseSpd || 480) * 1.9;
+              p.vx = Math.cos(p.angle) * spd;
+              p.vy = Math.sin(p.angle) * spd;
+              p.life = Math.min(p.life, 1.95);
+            }
+            p.vx *= bulletDrag;
+            p.vy *= bulletDrag;
+          }
+        } else if (p.helixMode === 'spiro') {
+          const curSpd = Math.hypot(p.vx, p.vy) || (p.cruiseSpd || 460);
+          const turn = (p.spiroTurn || 1.45) / (1 + p.age * 0.65);
+          const nextAng = Math.atan2(p.vy, p.vx) + turn * dt;
+          const decayed = curSpd * Math.pow(0.996, dt * 60);
+          p.vx = Math.cos(nextAng) * decayed;
+          p.vy = Math.sin(nextAng) * decayed;
+          p.angle = nextAng;
+        } else {
+          const bAng = p.baseAngle ?? p.angle;
+          const fwd = p.cruiseSpd || 480;
+          const lat = Math.cos(p.age * (p.helixFreq || 7.6) + (p.helixPhase || 0)) * (p.helixAmp || 235);
+          const cf = Math.cos(bAng), sf = Math.sin(bAng);
+          p.vx = cf * fwd - sf * lat;
+          p.vy = sf * fwd + cf * lat;
+          p.angle = Math.atan2(p.vy, p.vx);
+        }
       } else {
         // Classic subtle bullet drag
         p.vx *= bulletDrag;
@@ -8301,6 +8773,8 @@ export class GameEngine {
       // Arena bounds & Maze wall handling (+ Ricochet bouncing!)
       const staysInBounds = p.kind === 'trap' || p.kind === 'caltropTrap' || p.kind === 'springMine' || p.kind === 'decoyMine'
         || p.kind === 'gateNode' || p.kind === 'tripwireNode' || p.kind === 'scavHoming'
+        || (p.kind === 'helixBullet' && p.helixMode === 'halo' && !p.haloReleased)
+        || (p.kind === 'stallBullet' && p.stallMode === 'hold' && p.stallPhase !== 'snapped')
         || p.shrapnelArmed
         || (ALL_DRONE_KINDS.has(p.kind) && p.kind !== 'swarm');
       if (p.x < p.radius || p.x > this.arenaW - p.radius || p.y < p.radius || p.y > this.arenaH - p.radius) {
@@ -8372,9 +8846,10 @@ export class GameEngine {
       }
     }
 
-    // 4B. Update Electric Gate & Tripwire links + continuous fence / snap triggers!
+    // 4B. Update Electric Gate, Tripwire & Trickster Amalgam/Bola links!
     this.updateElectricGates(dt, ownerMap);
     this.updateTripwires(dt, ownerMap);
+    this.updateTricksterLinks(dt, ownerMap);
 
     // 4C. Gojo's Passive Limitless / Infinity — asymptotically decelerates & freezes incoming enemy bullets right before Gojo!
     this.updateGojoInfinity(dt);
@@ -8555,6 +9030,9 @@ export class GameEngine {
             } else if (p.kind === 'bouncePellet' && p.hp > 0 && (p.bouncesLeft || 0) > 0) {
               this.bounceShotgunPellet(p, -dx / d, -dy / d);
               if (p.hitCooldowns) p.hitCooldowns.set(poly.id, 0.16);
+            }
+            if (poly.hp <= 0 && p.hp > 0 && p.kind === 'amalgamBullet' && p.amalgamMode === 'glutton') {
+              this.growGluttonBullet(p);
             }
           }
           }
@@ -8782,6 +9260,8 @@ export class GameEngine {
             if (p2.kind === 'springMine' && p2.hp <= 0) this.detonateSpringMine(p2);
             if (p.kind === 'decoyMine' && p.hp <= 0) this.detonateDecoyMine(p);
             if (p2.kind === 'decoyMine' && p2.hp <= 0) this.detonateDecoyMine(p2);
+            if (p.hp > 0 && p2.hp <= 0 && p.kind === 'amalgamBullet' && p.amalgamMode === 'glutton') this.growGluttonBullet(p);
+            if (p2.hp > 0 && p.hp <= 0 && p2.kind === 'amalgamBullet' && p2.amalgamMode === 'glutton') this.growGluttonBullet(p2);
           }
         }
       }
@@ -9494,6 +9974,17 @@ export class GameEngine {
       if (p.decoyShape) setPex('dc', p.decoyShape);
       if (p.mineArmed || p.shrapnelArmed) setPex('ar', 1);
       if (p.infinityFrozen || p.infinitySlowed) setPex('inf', p.infinityFrozen ? 2 : 1);
+      if (p.kind === 'scaleBullet') {
+        setPex('tm', p.scaleMode === 'grow' ? 'g' : p.scaleMode === 'shrink' ? 's' : 'p');
+      } else if (p.kind === 'stallBullet') {
+        setPex('tm', p.stallPhase === 'hover' ? 'hv' : p.stallPhase === 'snapped' ? 'sn' : p.stallMode === 'blink' ? 'bl' : 'la');
+      } else if (p.kind === 'amalgamBullet') {
+        setPex('tm', p.amalgamMode === 'bola' ? 'bo' : p.amalgamMode === 'glutton' ? 'gl' : 'mg');
+        const mc = (p.mergeCount || 0) + (p.gluttonStacks || 0);
+        if (mc > 0) setPex('mc', mc);
+      } else if (p.kind === 'helixBullet') {
+        setPex('tm', p.helixMode === 'halo' ? (p.haloReleased ? 'hr' : 'ha') : p.helixMode === 'spiro' ? 'sp' : 'wv');
+      }
       if (pex) row.push(pex);
       projsOut.push(row);
     }
@@ -9983,6 +10474,8 @@ export class GameEngine {
         const inf = pex?.inf || 0;
         p.infinitySlowed = inf >= 1;
         p.infinityFrozen = inf >= 2;
+        p.trickMode = pex?.tm || null;
+        p.mergeCount = pex?.mc || 0;
       } else {
         p.alpha = a[12] ?? 1;
         p.gateState = a[13] || null;
