@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=47';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=47';
-import { initBotBrain, updateBotAI } from './ai.js?v=47';
-import { sfx } from './audio.js?v=47';
+} from './config.js?v=48';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=48';
+import { initBotBrain, updateBotAI } from './ai.js?v=48';
+import { sfx } from './audio.js?v=48';
 
 let NEXT_ID = 1;
 
@@ -19,7 +19,7 @@ const REVIVED_DRONE_KINDS = new Set(['necroDrone', 'triDrone', 'pentaDrone', 'oc
 const NON_SLOWING_PROJS = new Set([
   'drone', 'necroDrone', 'triDrone', 'pentaDrone', 'octaDrone', 'swarm', 'minion',
   'trap', 'caltropTrap', 'vortexOrb', 'gateNode', 'tripwireNode', 'springMine', 'decoyMine', 'scavHoming',
-  'gojoBlue', 'gojoRed', 'gojoPurple',
+  'gojoBlue', 'gojoRed', 'gojoPurple', 'hazardZone', 'pinballBullet',
 ]);
 const ADMIN_OP_CLASSES = new Set(['admin_hypernova', 'admin_omega_rail', 'arena_closer']);
 const MAX_SHARDS = 340;
@@ -112,6 +112,7 @@ export class GameEngine {
     this.polygons = [];
     this.shards = [];
     this.projectiles = [];
+    this.pendingEchoes = [];
     this.particles = [];
     this.fx = [];
     this.walls = [];
@@ -323,6 +324,7 @@ export class GameEngine {
     this.polygons = [];
     this.shards = [];
     this.projectiles = [];
+    this.pendingEchoes = [];
     this.particles = [];
     this.fx = [];
     this.killFeed = [];
@@ -2985,6 +2987,12 @@ export class GameEngine {
       stallBullet: barrel.stallMode === 'hold' ? (6.2 + spStall * 0.4) : barrel.stallMode === 'blink' ? 2.45 : 2.85,
       amalgamBullet: barrel.amalgamMode === 'bola' ? 2.95 : 2.75,
       helixBullet: barrel.helixMode === 'halo' ? 12.0 : barrel.helixMode === 'spiro' ? 2.95 : 2.65,
+      sawBullet: 2.85,
+      phaseBullet: 2.35,
+      pinballBullet: 2.65,
+      moonBullet: 2.90,
+      zoneBullet: 1.45,
+      echoBullet: 2.25,
     };
 
     const baseRange = def.baseChainRange || 110;
@@ -3076,12 +3084,12 @@ export class GameEngine {
         kbPower: kbPower * (spurtCount > 1 ? 0.72 : 1.0),
         life: projLife,
         maxLife: projLife,
-        alpha: 1,
+        alpha: actualKind === 'phaseBullet' ? 0.36 : 1,
         clusterCount: (barrel.clusterCount || 6) + spCluster,
         clusterBonus: 1 + spCluster * 0.09,
         splitDelay: barrel.splitDelay || 2.0,
         splitCount: (barrel.splitBase || 2) + spSplit,
-        bouncesLeft: barrel.proj === 'ricochetShell' ? 3 : 0,
+        bouncesLeft: barrel.proj === 'ricochetShell' ? 3 : barrel.proj === 'pinballBullet' ? Math.max(2, barrel.pinballBounces || 2) : 0,
         dropCaltropOnBounce: barrel.proj === 'ricochetShell' && (tank.classId === 'prism_maze' || tank.classId === 'labyrinthine'),
         isStasis: barrel.proj === 'stasisGateShell',
         decoyShape: barrel.proj === 'decoyMine' ? (Math.random() < 0.45 ? 'pentagon' : 'square') : null,
@@ -3098,7 +3106,7 @@ export class GameEngine {
         amalgamBonus: spAmalgam,
         helixBonus: spHelix,
         subFireTimer: actualKind === 'trapShell' ? 0.20 : 0.14,
-        hitCooldowns: barrel.proj === 'railSlug' || barrel.proj === 'boomerang' || barrel.proj === 'vortexOrb' ? new Map() : null,
+        hitCooldowns: (barrel.proj === 'railSlug' || barrel.proj === 'boomerang' || barrel.proj === 'vortexOrb' || barrel.proj === 'sawBullet' || barrel.proj === 'pinballBullet') ? new Map() : null,
         returnPhase: false,
         // Trickster bullet properties
         scaleMode: barrel.scaleMode || null,
@@ -3121,8 +3129,54 @@ export class GameEngine {
         haloOrbitAngle: shotAngle,
         haloReleased: false,
         spiroTurn: (barrel.spiroTurn ?? 1.45) * (1 + spHelix * 0.08),
+        // v48 Diep bullet properties (Sawblade, Phase, Pinball, Satellite, Splash Zone, Echo)
+        sawSpin: 0,
+        sawGrind: 0,
+        phaseCharges: actualKind === 'phaseBullet' ? Math.max(1, barrel.phaseCharges || 1) : 0,
+        phaseCd: 0,
+        pinballBounces: actualKind === 'pinballBullet' ? Math.max(2, barrel.pinballBounces || 2) : 0,
+        moonCount: actualKind === 'moonBullet' ? Math.max(2, barrel.moonCount || 2) : 0,
+        moonOrbitR: actualKind === 'moonBullet' ? (barrel.moonOrbitR || 28) * clamp(shotSize / 12, 0.85, 1.9) : 0,
+        moonAngle: actualKind === 'moonBullet' ? Math.random() * Math.PI * 2 : 0,
+        moonHitCd: actualKind === 'moonBullet' ? new Map() : null,
+        zoneRadius: actualKind === 'zoneBullet' ? (barrel.zoneRadius || 58) * (1 + spTrap * 0.08) : 0,
+        zoneDuration: actualKind === 'zoneBullet' ? (barrel.zoneDuration || 3.2) * (1 + spTrap * 0.16) : 0,
+        zoneSpin: 0,
+        echoIndex: 0,
         age: 0,
       };
+
+      // Afterimage Echo Bullet: queue delayed translucent Diep ghost clones replaying the exact same trajectory!
+      if (actualKind === 'echoBullet' && this.pendingEchoes.length < 220) {
+        const eCount = Math.max(1, Math.min(4, barrel.echoCount || 2));
+        const eDelay = Math.max(0.06, barrel.echoDelay || 0.13);
+        const echoMults = [1, 0.62, 0.48, 0.38, 0.32];
+        for (let ei = 1; ei <= eCount; ei++) {
+          const em = echoMults[ei] || 0.32;
+          this.pendingEchoes.push({
+            timer: eDelay * ei,
+            ownerId: tank.id,
+            ownerName: tank.name,
+            ownerClass: tank.classId,
+            team: tank.team,
+            color: tank.color,
+            x: mx,
+            y: my,
+            vx: proj.vx,
+            vy: proj.vy,
+            angle: shotAngle,
+            cruiseSpd: shotSpd,
+            radius: Math.max(4.5, proj.radius * (1 - ei * 0.05)),
+            hp: Math.max(2, proj.hp * em),
+            maxHp: Math.max(2, proj.maxHp * em),
+            dmg: Math.max(1.5, proj.dmg * em),
+            kbPower: proj.kbPower * 0.65,
+            life: projLife,
+            maxLife: projLife,
+            echoIndex: ei,
+          });
+        }
+      }
 
       // Volley Hold cap: if holding >= effHoldCap suspended bullets, snap-release the oldest held shot cleanly!
       if (actualKind === 'stallBullet' && barrel.stallMode === 'hold' && effHoldCap > 0) {
@@ -3859,7 +3913,7 @@ export class GameEngine {
         if (p.hp <= 0 || p.life <= 0 || p.ownerId === gojo.id) continue;
         if (gojo.team && p.team && gojo.team === p.team) continue;
         // Rival Gojo's Hollow Purple can pierce Limitless!
-        if (p.kind === 'gojoPurple') continue;
+        if (p.kind === 'gojoPurple' || p.kind === 'hazardZone') continue;
 
         const dx = p.x - gojo.x;
         const dy = p.y - gojo.y;
@@ -4029,7 +4083,7 @@ export class GameEngine {
           const p = this.projectiles[pi];
           if (p.hp <= 0 || p.life <= 0 || p.ownerId === tank.id) continue;
           if (tank.team && p.team && tank.team === p.team) continue;
-          if (p.kind === 'gojoPurple') continue;
+          if (p.kind === 'gojoPurple' || p.kind === 'hazardZone') continue;
           if ((p.kind === 'gateNode' || p.kind === 'tripwireNode') && p.gateState !== 'fly') continue;
 
           const pr = p.radius || 8;
@@ -4080,7 +4134,7 @@ export class GameEngine {
           const p = this.projectiles[pi];
           if (p.hp <= 0 || p.life <= 0 || p.ownerId === tank.id || p._reflectCd > 0) continue;
           if (tank.team && p.team && tank.team === p.team) continue;
-          if (p.kind === 'gojoPurple') continue;
+          if (p.kind === 'gojoPurple' || p.kind === 'hazardZone') continue;
           if ((p.kind === 'gateNode' || p.kind === 'tripwireNode') && p.gateState !== 'fly') continue;
 
           const pr = p.radius || 8;
@@ -4113,6 +4167,16 @@ export class GameEngine {
             }
           }
           if (!matchedWall) continue;
+
+          // Ghost Phase Bullet slips straight through the Mirror Wall untouched!
+          if (p.kind === 'phaseBullet' && ((p.phaseCharges || 0) > 0 || (p.phaseCd || 0) > 0)) {
+            if ((p.phaseCd || 0) <= 0) {
+              p.phaseCharges = Math.max(0, (p.phaseCharges || 0) - 1);
+              p.phaseCd = 0.22;
+              this.spawnRingFx(p.x, p.y, Math.max(4, pr * 0.45), pr * 2.2, p.color);
+            }
+            continue;
+          }
 
           const nx = dx / dist;
           const ny = dy / dist;
@@ -4327,6 +4391,276 @@ export class GameEngine {
     }
   }
 
+  // Splash Zone Bullet -> Flat translucent Diep territory hazard pool with spinning mini-traps!
+  spawnHazardZone(p) {
+    if (!p || p._zoneSpawned) return;
+    p._zoneSpawned = true;
+    const zRad = Math.max(36, p.zoneRadius || 58);
+    const zDur = Math.max(1.8, p.zoneDuration || 3.2);
+    // Keep arena hazard zones cleanly bounded for smooth FPS
+    let zoneCount = 0;
+    let oldestZone = null;
+    for (let i = 0; i < this.projectiles.length; i++) {
+      const pr = this.projectiles[i];
+      if (pr.kind === 'hazardZone' && pr.life > 0) {
+        zoneCount++;
+        if (!oldestZone || pr.life < oldestZone.life) oldestZone = pr;
+      }
+    }
+    if (zoneCount >= 48 && oldestZone) oldestZone.life = 0;
+    this.projectiles.push({
+      id: NEXT_ID++,
+      kind: 'hazardZone',
+      ownerId: p.ownerId,
+      ownerName: p.ownerName,
+      ownerClass: p.ownerClass,
+      team: p.team,
+      color: p.color,
+      accent: null,
+      x: clamp(p.x, zRad * 0.4, this.arenaW - zRad * 0.4),
+      y: clamp(p.y, zRad * 0.4, this.arenaH - zRad * 0.4),
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      seed: Math.random() * Math.PI * 2,
+      radius: zRad,
+      baseRadius: zRad,
+      hp: 9999,
+      maxHp: 9999,
+      dmg: Math.max(2.5, (p.dmg || 10) * 0.34),
+      kbPower: 0.1,
+      life: zDur,
+      maxLife: zDur,
+      alpha: 1,
+      hitCooldowns: new Map(),
+      tankHitCooldowns: new Map(),
+      age: 0,
+    });
+    this.spawnRingFx(p.x, p.y, Math.max(8, p.radius || 10), zRad, p.color);
+  }
+
+  // Pinball Ricochet Bullet -> Smart enemy-to-enemy carom bounce accelerating +14% per hit!
+  ricochetPinball(p, skipId, owner, fallbackNx = 0, fallbackNy = 0) {
+    if (!p || (p.pinballBounces || 0) <= 0) return false;
+    p.pinballBounces--;
+    p.bouncesLeft = Math.max(0, p.pinballBounces);
+    const searchR = 480;
+    let bestX = null;
+    let bestY = null;
+    let bestDist = searchR;
+    let foundTank = false;
+
+    // Prefer chaining to nearby enemy tanks first, then nearby polygons!
+    this.forEachNear('tanks', p.x, p.y, searchR, (t) => {
+      if (!t.alive || t.id === p.ownerId || t.id === skipId) return;
+      if (p.team && t.team && p.team === t.team) return;
+      if ((t.stealthAlpha ?? 1) < 0.25) return;
+      if (p.tankHitCooldowns && p.tankHitCooldowns.has(t.id)) return;
+      const d = Math.hypot(t.x - p.x, t.y - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestX = t.x;
+        bestY = t.y;
+        foundTank = true;
+      }
+    });
+
+    if (!foundTank) {
+      this.forEachNear('polys', p.x, p.y, searchR, (poly) => {
+        if (poly.hp <= 0 || poly.id === skipId || poly.alpha < 0.25) return;
+        if (p.hitCooldowns && p.hitCooldowns.has(poly.id)) return;
+        const d = Math.hypot(poly.x - p.x, poly.y - p.y);
+        if (d < bestDist) {
+          bestDist = d;
+          bestX = poly.x;
+          bestY = poly.y;
+        }
+      });
+    }
+
+    const curSpd = Math.max(320, Math.hypot(p.vx, p.vy), p.cruiseSpd || 440);
+    const nextSpd = clamp(curSpd * 1.14, 340, 1220);
+    let nextAng;
+    if (bestX !== null) {
+      nextAng = Math.atan2(bestY - p.y, bestX - p.x);
+    } else if (fallbackNx !== 0 || fallbackNy !== 0) {
+      const dot = p.vx * fallbackNx + p.vy * fallbackNy;
+      nextAng = Math.atan2(p.vy - 2 * dot * fallbackNy, p.vx - 2 * dot * fallbackNx);
+    } else {
+      nextAng = p.angle + Math.PI * 0.72;
+    }
+
+    p.vx = Math.cos(nextAng) * nextSpd;
+    p.vy = Math.sin(nextAng) * nextSpd;
+    p.angle = nextAng;
+    p.cruiseSpd = nextSpd;
+    p.x += Math.cos(nextAng) * Math.max(4, (p.radius || 8) * 0.45);
+    p.y += Math.sin(nextAng) * Math.max(4, (p.radius || 8) * 0.45);
+    p.hp = Math.max(p.hp, (p.maxHp || 12) * 0.48);
+    p.life = Math.max(p.life, 1.35);
+    this.spawnRingFx(p.x, p.y, Math.max(4, (p.radius || 8) * 0.4), Math.max(16, (p.radius || 8) * 2.0), p.color);
+    return true;
+  }
+
+  // Updates v48 Diep bullet specials: delayed Echo clones, Orbiting Satellite mini-bullet hits, and Splash Zone DoT pools!
+  updateNewBulletSpecials(dt, ownerMap) {
+    // 1. Delayed Afterimage Echo clones spawning cleanly along the original muzzle line
+    if (this.pendingEchoes.length) {
+      const keep = [];
+      for (let i = 0; i < this.pendingEchoes.length; i++) {
+        const e = this.pendingEchoes[i];
+        e.timer -= dt;
+        if (e.timer <= 0) {
+          if (this.projectiles.length < 980) {
+            const ghostAlpha = e.echoIndex === 1 ? 0.58 : e.echoIndex === 2 ? 0.38 : 0.28;
+            this.projectiles.push({
+              id: NEXT_ID++,
+              kind: 'echoBullet',
+              ownerId: e.ownerId,
+              ownerName: e.ownerName,
+              ownerClass: e.ownerClass,
+              team: e.team,
+              color: e.color,
+              accent: null,
+              x: e.x,
+              y: e.y,
+              vx: e.vx,
+              vy: e.vy,
+              angle: e.angle,
+              cruiseSpd: e.cruiseSpd,
+              baseSpd: e.cruiseSpd,
+              radius: e.radius,
+              baseRadius: e.radius,
+              hp: e.hp,
+              maxHp: e.maxHp,
+              dmg: e.dmg,
+              kbPower: e.kbPower,
+              life: e.life,
+              maxLife: e.maxLife,
+              alpha: ghostAlpha,
+              echoIndex: e.echoIndex,
+              age: 0,
+            });
+          }
+        } else {
+          keep.push(e);
+        }
+      }
+      this.pendingEchoes = keep;
+    }
+
+    // 2. Orbiting Satellite mini-bullets & Splash Zone floor pools
+    for (let pi = 0; pi < this.projectiles.length; pi++) {
+      const p = this.projectiles[pi];
+      if (p.hp <= 0 || p.life <= 0) continue;
+
+      if (p.kind === 'moonBullet') {
+        const mCount = Math.max(2, p.moonCount || 2);
+        const orbitR = p.moonOrbitR || 28;
+        const miniR = Math.max(4.5, (p.radius || 11) * 0.42);
+        const owner = ownerMap.get(p.ownerId);
+        if (p.moonHitCd) {
+          for (const [k, v] of p.moonHitCd.entries()) {
+            if (v - dt <= 0) p.moonHitCd.delete(k);
+            else p.moonHitCd.set(k, v - dt);
+          }
+        } else {
+          p.moonHitCd = new Map();
+        }
+
+        const moons = [];
+        for (let mi = 0; mi < mCount; mi++) {
+          const ma = (p.moonAngle || 0) + (mi / mCount) * Math.PI * 2;
+          moons.push({ x: p.x + Math.cos(ma) * orbitR, y: p.y + Math.sin(ma) * orbitR });
+        }
+
+        // Mini-moons shred incoming enemy bullets!
+        this.forEachNear('projs', p.x, p.y, orbitR + 30, (ep) => {
+          if (ep === p || ep.hp <= 0 || ep.life <= 0 || ep.ownerId === p.ownerId) return;
+          if (p.team && ep.team && p.team === ep.team) return;
+          if (ep.kind === 'hazardZone' || ep.kind === 'gojoPurple') return;
+          const ck = `p:${ep.id}`;
+          if (p.moonHitCd.has(ck)) return;
+          for (let mi = 0; mi < moons.length; mi++) {
+            const dx = ep.x - moons[mi].x;
+            const dy = ep.y - moons[mi].y;
+            const rr = miniR + (ep.radius || 7);
+            if (dx * dx + dy * dy <= rr * rr) {
+              ep.hp -= p.dmg * 0.42;
+              p.hp -= (ep.dmg || 6) * 0.14;
+              p.moonHitCd.set(ck, 0.14);
+              this.spawnRingFx(moons[mi].x, moons[mi].y, 3, miniR * 1.8, p.color);
+              break;
+            }
+          }
+        });
+
+        // Mini-moons chip polygons!
+        this.forEachNear('polys', p.x, p.y, orbitR + 75, (poly) => {
+          if (poly.hp <= 0 || poly.alpha < 0.25) return;
+          const ck = `y:${poly.id}`;
+          if (p.moonHitCd.has(ck)) return;
+          for (let mi = 0; mi < moons.length; mi++) {
+            const dx = poly.x - moons[mi].x;
+            const dy = poly.y - moons[mi].y;
+            const rr = miniR + poly.radius;
+            if (dx * dx + dy * dy <= rr * rr) {
+              this.damagePolygon(poly, p.dmg * 0.38, owner);
+              p.hp -= poly.bodyDmg * 0.16;
+              p.moonHitCd.set(ck, 0.18);
+              break;
+            }
+          }
+        });
+
+        // Mini-moons clip enemy tanks!
+        this.forEachNear('tanks', p.x, p.y, orbitR + 85, (t) => {
+          if (!t.alive || t.id === p.ownerId) return;
+          if (p.team && t.team && p.team === t.team) return;
+          const ck = `t:${t.id}`;
+          if (p.moonHitCd.has(ck)) return;
+          for (let mi = 0; mi < moons.length; mi++) {
+            const hitC = this.getTankHitCircle(t, moons[mi].x, moons[mi].y, miniR);
+            if (hitC) {
+              if (hitC.isSmolUnit) this.damageSmolUnit(t, hitC.unit, p.dmg * 0.32, owner, p.ownerName);
+              else this.damageTank(t, p.dmg * 0.32, owner, p.ownerName);
+              p.hp -= t.bodyDmg * 0.14;
+              p.moonHitCd.set(ck, 0.20);
+              break;
+            }
+          }
+        });
+      } else if (p.kind === 'hazardZone') {
+        const owner = ownerMap.get(p.ownerId);
+        const zR = p.radius || 58;
+        this.forEachNear('tanks', p.x, p.y, zR + 70, (t) => {
+          if (!t.alive || t.id === p.ownerId) return;
+          if (p.team && t.team && p.team === t.team) return;
+          const hitC = this.getTankHitCircle(t, p.x, p.y, zR);
+          if (!hitC) return;
+          const cdId = hitC.isSmolUnit ? `u:${hitC.unit.id}` : t.id;
+          if (!p.tankHitCooldowns) p.tankHitCooldowns = new Map();
+          if (p.tankHitCooldowns.has(cdId)) return;
+          if (hitC.isSmolUnit) this.damageSmolUnit(t, hitC.unit, p.dmg * 0.72, owner, p.ownerName);
+          else this.damageTank(t, p.dmg * 0.72, owner, p.ownerName);
+          this.applyTankSlow(t, 0.74, 0.45);
+          p.tankHitCooldowns.set(cdId, 0.25);
+        });
+        this.forEachNear('polys', p.x, p.y, zR + 70, (poly) => {
+          if (poly.hp <= 0 || poly.alpha < 0.25) return;
+          const dx = poly.x - p.x;
+          const dy = poly.y - p.y;
+          const rr = zR + poly.radius;
+          if (dx * dx + dy * dy > rr * rr) return;
+          if (!p.hitCooldowns) p.hitCooldowns = new Map();
+          if (p.hitCooldowns.has(poly.id)) return;
+          this.damagePolygon(poly, p.dmg * 0.90, owner);
+          p.hitCooldowns.set(poly.id, 0.25);
+        });
+      }
+    }
+  }
+
   firePlasmaBeam(tank, sx, sy, angle, dmg, penHp, barrel, width, kbPower = 1) {
     const def = TANKS[tank.classId] || TANKS.tank;
     const maxLen = (def.beamRange || 440) + tank.stats.bulletSpd * 34;
@@ -4515,31 +4849,71 @@ export class GameEngine {
     const penHp = (10 + tank.stats.bulletPen * 7.0) * turret.pen;
     const kbPower = 0.78 * (0.42 + (tank.stats.knockback || 0) * 0.38);
 
-    this.projectiles.push({
+    const tKind = turret.proj || 'bullet';
+    const mx = tx + Math.cos(ang) * muzzle;
+    const my = ty + Math.sin(ang) * muzzle;
+    const rad = Math.max(5.5, turret.size * tank.radius * 0.56);
+    const tProj = {
       id: NEXT_ID++,
-      kind: turret.proj || 'bullet',
+      kind: tKind,
       ownerId: tank.id,
       ownerName: tank.name,
       team: tank.team,
       color: tank.color,
       accent: null,
-      x: tx + Math.cos(ang) * muzzle,
-      y: ty + Math.sin(ang) * muzzle,
+      x: mx,
+      y: my,
       vx: Math.cos(ang) * bSpd,
       vy: Math.sin(ang) * bSpd,
       angle: ang,
-      radius: Math.max(5.5, turret.size * tank.radius * 0.56),
+      cruiseSpd: bSpd,
+      baseSpd: bSpd,
+      radius: rad,
+      baseRadius: rad,
       hp: penHp,
       maxHp: penHp,
       dmg,
       kbPower,
       life: 1.9,
       maxLife: 1.9,
-      alpha: 1,
+      alpha: tKind === 'phaseBullet' ? 0.36 : 1,
       chainCount: 2 + Math.floor((spElectric + 1) / 2),
       chainRange: (def.baseChainRange || 125) + spElectric * 48,
+      hitCooldowns: (tKind === 'railSlug' || tKind === 'sawBullet' || tKind === 'pinballBullet') ? new Map() : null,
+      bouncesLeft: tKind === 'pinballBullet' ? 2 : 0,
+      pinballBounces: tKind === 'pinballBullet' ? 2 : 0,
+      phaseCharges: tKind === 'phaseBullet' ? 1 : 0,
+      phaseCd: 0,
+      sawSpin: 0,
+      sawGrind: 0,
+      echoIndex: 0,
       age: 0,
-    });
+    };
+    this.projectiles.push(tProj);
+    if (tKind === 'echoBullet' && this.pendingEchoes.length < 220) {
+      this.pendingEchoes.push({
+        timer: 0.13,
+        ownerId: tank.id,
+        ownerName: tank.name,
+        ownerClass: tank.classId,
+        team: tank.team,
+        color: tank.color,
+        x: mx,
+        y: my,
+        vx: tProj.vx,
+        vy: tProj.vy,
+        angle: ang,
+        cruiseSpd: bSpd,
+        radius: Math.max(4.5, rad * 0.92),
+        hp: penHp * 0.58,
+        maxHp: penHp * 0.58,
+        dmg: dmg * 0.58,
+        kbPower: kbPower * 0.65,
+        life: 1.9,
+        maxLife: 1.9,
+        echoIndex: 1,
+      });
+    }
   }
 
   fireOrbitPodTurret(tank, pod, target) {
@@ -9143,6 +9517,48 @@ export class GameEngine {
           p.vy = sf * fwd + cf * lat;
           p.angle = Math.atan2(p.vy, p.vx);
         }
+      } else if (p.kind === 'sawBullet') {
+        // Sawblade Bullet: spinning grey Spike gear that slows down while grinding, then accelerates cleanly back!
+        p.sawSpin = (p.sawSpin || 0) + dt * ((p.sawGrind || 0) > 0 ? 22 : 12);
+        if (p.sawGrind > 0) p.sawGrind = Math.max(0, p.sawGrind - dt);
+        const curS = Math.hypot(p.vx, p.vy) || 1;
+        const baseS = p.baseSpd || p.cruiseSpd || 420;
+        const wantS = (p.sawGrind || 0) > 0 ? Math.max(78, baseS * 0.28) : baseS * 0.96;
+        const nextS = curS + (wantS - curS) * Math.min(1, dt * 8.5);
+        p.vx = (p.vx / curS) * nextS;
+        p.vy = (p.vy / curS) * nextS;
+      } else if (p.kind === 'phaseBullet') {
+        // Ghost Phase Bullet: Stalker 36% stealth alpha while phased, snapping 100% solid after passing an obstacle!
+        if (p.phaseCd > 0) p.phaseCd = Math.max(0, p.phaseCd - dt);
+        p.vx *= bulletDrag;
+        p.vy *= bulletDrag;
+      } else if (p.kind === 'pinballBullet') {
+        // Pinball Ricochet Bullet: crisp low-drag diamond bolt keeping forward angle synced
+        p.vx *= Math.pow(0.997, dt * 60);
+        p.vy *= Math.pow(0.997, dt * 60);
+        if (Math.hypot(p.vx, p.vy) > 12) p.angle = Math.atan2(p.vy, p.vx);
+      } else if (p.kind === 'moonBullet') {
+        // Orbiting Satellite Bullet: spins orbiting mini-bullets smoothly while cruising
+        p.moonAngle = (p.moonAngle || 0) + dt * 7.2;
+        p.vx *= bulletDrag;
+        p.vy *= bulletDrag;
+      } else if (p.kind === 'zoneBullet') {
+        // Splash Zone Bullet: rotates inner trap emblem and pops into a floor territory pool on max range!
+        p.zoneSpin = (p.zoneSpin || 0) + dt * 5.2;
+        p.vx *= bulletDrag;
+        p.vy *= bulletDrag;
+        if (p.life <= dt * 1.15 && !p._zoneSpawned) {
+          this.spawnHazardZone(p);
+          p.hp = 0;
+          p.life = 0;
+        }
+      } else if (p.kind === 'hazardZone') {
+        // Flat translucent Diep territory pool — stationary on floor!
+        p.vx = 0;
+        p.vy = 0;
+      } else if (p.kind === 'echoBullet') {
+        p.vx *= bulletDrag;
+        p.vy *= bulletDrag;
       } else {
         // Classic subtle bullet drag
         p.vx *= bulletDrag;
@@ -9188,7 +9604,7 @@ export class GameEngine {
 
       // Arena bounds & Maze wall handling (+ Ricochet bouncing!)
       const staysInBounds = p.kind === 'trap' || p.kind === 'caltropTrap' || p.kind === 'springMine' || p.kind === 'decoyMine'
-        || p.kind === 'gateNode' || p.kind === 'tripwireNode' || p.kind === 'scavHoming'
+        || p.kind === 'gateNode' || p.kind === 'tripwireNode' || p.kind === 'scavHoming' || p.kind === 'hazardZone'
         || (p.kind === 'helixBullet' && p.helixMode === 'halo' && !p.haloReleased)
         || (p.kind === 'stallBullet' && p.stallMode === 'hold' && p.stallPhase !== 'snapped')
         || p.shrapnelArmed
@@ -9208,8 +9624,9 @@ export class GameEngine {
             if (nx !== 0) p.vx *= -1;
             if (ny !== 0) p.vy *= -1;
             p.bouncesLeft--;
+            if (p.kind === 'pinballBullet' && p.pinballBounces > 0) p.pinballBounces--;
             p.angle = Math.atan2(p.vy, p.vx);
-            this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || '#34d399');
+            this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || p.color);
             maybeDropBounceCaltrop();
           }
         } else if (staysInBounds) {
@@ -9217,12 +9634,22 @@ export class GameEngine {
           p.y = clamp(p.y, p.radius, this.arenaH - p.radius);
         } else if (p.x < 0 || p.x > this.arenaW || p.y < 0 || p.y > this.arenaH) {
           if (p.kind === 'gojoRed') this.detonateGojoRed(p, owner);
+          if (p.kind === 'zoneBullet') this.spawnHazardZone(p);
           p.life = 0;
         }
       }
-      if (this.walls.length && p.life > 0 && p.kind !== 'gojoPurple') {
+      if (this.walls.length && p.life > 0 && p.kind !== 'gojoPurple' && p.kind !== 'hazardZone') {
         for (const w of this.walls) {
           if (p.x + p.radius > w.x && p.x - p.radius < w.x + w.w && p.y + p.radius > w.y && p.y - p.radius < w.y + w.h) {
+            // Ghost Phase Bullet passes right through Maze Walls untouched!
+            if (p.kind === 'phaseBullet' && ((p.phaseCharges || 0) > 0 || (p.phaseCd || 0) > 0)) {
+              if ((p.phaseCd || 0) <= 0) {
+                p.phaseCharges = Math.max(0, (p.phaseCharges || 0) - 1);
+                p.phaseCd = 0.24;
+                this.spawnRingFx(p.x, p.y, Math.max(4, p.radius * 0.45), p.radius * 2.1, p.color);
+              }
+              break;
+            }
             if (p.kind === 'boomerang' || (p.bouncesLeft || 0) > 0) {
               const cx = clamp(p.x, w.x, w.x + w.w);
               const cy = clamp(p.y, w.y, w.y + w.h);
@@ -9237,8 +9664,9 @@ export class GameEngine {
                 else p.vy *= -1;
                 if ((p.bouncesLeft || 0) > 0) {
                   p.bouncesLeft--;
+                  if (p.kind === 'pinballBullet' && p.pinballBounces > 0) p.pinballBounces--;
                   p.angle = Math.atan2(p.vy, p.vx);
-                  this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || '#34d399');
+                  this.spawnRingFx(p.x, p.y, p.radius * 0.4, p.radius * 1.9, p.accent || p.color);
                   maybeDropBounceCaltrop();
                 }
               }
@@ -9247,6 +9675,7 @@ export class GameEngine {
             } else {
               if (p.kind === 'clusterBomb') this.detonateCluster(p);
               if (p.kind === 'gojoRed') this.detonateGojoRed(p, owner);
+              if (p.kind === 'zoneBullet') this.spawnHazardZone(p);
               if (p.airburstSlug && !p._airburstDone) this.detonateAirburstSlug(p);
               p.hp = 0;
               p.life = 0;
@@ -9256,8 +9685,14 @@ export class GameEngine {
         }
       }
 
-      // Smooth fade-out right before expiration
-      if (p.life < 0.25 && p.maxLife < 500 && p.kind !== 'splitShell' && p.kind !== 'gateShell' && p.kind !== 'stasisGateShell' && p.kind !== 'caltropShell' && p.kind !== 'ricochetShell' && p.kind !== 'tripwireShell') {
+      // Smooth fade-out right before expiration (preserving Stalker-fade on phased bullets & Echo afterimages!)
+      if (p.kind === 'phaseBullet') {
+        const baseA = (p.phaseCharges || 0) > 0 ? 0.36 : 1;
+        p.alpha = p.life < 0.25 ? Math.max(0, (p.life / 0.25) * baseA) : baseA;
+      } else if (p.kind === 'echoBullet' && (p.echoIndex || 0) > 0) {
+        const baseA = p.echoIndex === 1 ? 0.58 : p.echoIndex === 2 ? 0.38 : 0.28;
+        p.alpha = p.life < 0.25 ? Math.max(0, (p.life / 0.25) * baseA) : baseA;
+      } else if (p.life < 0.25 && p.maxLife < 500 && p.kind !== 'splitShell' && p.kind !== 'gateShell' && p.kind !== 'stasisGateShell' && p.kind !== 'caltropShell' && p.kind !== 'ricochetShell' && p.kind !== 'tripwireShell') {
         p.alpha = Math.max(0, p.life / 0.25);
       }
     }
@@ -9271,6 +9706,8 @@ export class GameEngine {
     this.updateGojoInfinity(dt);
     // 4D. Reflecter Path — Infinity-lite bullet-slowing Aura & curved crystalline Mirror Wall reflection!
     this.updateReflecterAurasAndWalls(dt);
+    // 4E. v48 Diep Bullet Specials — delayed Echo clones, Orbiting Satellite mini-moons & Splash Zone DoT pools!
+    this.updateNewBulletSpecials(dt, ownerMap);
 
     // 5. Spatial-Hash Collisions (Authentic Diep.io Penetration vs Body Damage clashing!)
     this.handleCollisions(dt, ownerMap);
@@ -9385,7 +9822,7 @@ export class GameEngine {
       const bucket = active[bi];
       // A. Projectile vs Polygon (Scavenger pink homing orbs hit blocks too when active!)
       for (const p of bucket.projs) {
-        if (p.hp <= 0 || p.life <= 0) continue;
+        if (p.hp <= 0 || p.life <= 0 || p.kind === 'hazardZone') continue;
         const owner = ownerMap.get(p.ownerId);
         const scavHomingActive = p.kind !== 'scavHoming' || !!(owner && owner.alive && (owner.input.fire || (owner === this.player && this.autoFire) || (owner.isRemotePlayer && owner.input.autoFire)));
         if (scavHomingActive && p.kind !== 'springMine' && p.kind !== 'decoyMine' && p.kind !== 'gojoPurple') {
@@ -9405,14 +9842,16 @@ export class GameEngine {
             if (p.hitCooldowns && p.hitCooldowns.has(poly.id)) continue;
 
             const ratio = clamp(p.hp / Math.max(1, p.maxHp), 0.25, 1);
-            const dealt = p.dmg * ratio * (p.kind === 'vortexOrb' || p.kind === 'gojoBlue' ? dt * 6 : 1);
+            const sawTickScale = p.kind === 'sawBullet' ? 0.58 : 1;
+            const dealt = p.dmg * ratio * sawTickScale * (p.kind === 'vortexOrb' || p.kind === 'gojoBlue' ? dt * 6 : 1);
             this.damagePolygon(poly, dealt, owner);
             if (p.kind !== 'vortexOrb' && p.kind !== 'gojoBlue') {
               const railDrain = 0.35 * Math.pow(0.88, p.railBonus || 0);
-              const drainMult = p.kind === 'railSlug' ? railDrain : p.kind === 'gateNode' ? 0.16 : 0.85;
+              const drainMult = p.kind === 'railSlug' ? railDrain : p.kind === 'sawBullet' ? 0.42 : p.kind === 'gateNode' ? 0.16 : 0.85;
               p.hp -= poly.bodyDmg * drainMult;
             }
-            if (p.hitCooldowns) p.hitCooldowns.set(poly.id, (p.kind === 'vortexOrb' || p.kind === 'gojoBlue') ? 0.14 : 0.22);
+            if (p.kind === 'sawBullet') p.sawGrind = 0.16;
+            if (p.hitCooldowns) p.hitCooldowns.set(poly.id, (p.kind === 'sawBullet') ? 0.11 : (p.kind === 'vortexOrb' || p.kind === 'gojoBlue') ? 0.14 : 0.22);
 
             // Physics-driven Bullet Knockback on polygons!
             const d = Math.hypot(dx, dy) || 1;
@@ -9441,6 +9880,12 @@ export class GameEngine {
             if (p.kind === 'teslaArc') {
               this.triggerChainLightning(p, poly.x, poly.y, poly.id);
               p.hp = 0;
+            } else if (p.kind === 'zoneBullet') {
+              this.spawnHazardZone(p);
+              p.hp = 0;
+            } else if (p.kind === 'pinballBullet' && p.hp > 0 && (p.pinballBounces || 0) > 0) {
+              if (p.hitCooldowns) p.hitCooldowns.set(poly.id, 0.24);
+              this.ricochetPinball(p, poly.id, owner, -dx / d, -dy / d);
             } else if (p.kind === 'clusterBomb' && p.hp <= 0) {
               this.detonateCluster(p);
             } else if (p.airburstSlug && !p._airburstDone && p.hp <= 0) {
@@ -9493,6 +9938,15 @@ export class GameEngine {
                 const sdy = p.y - sh.y;
                 const sr = p.radius + sh.radius;
                 if (sdx * sdx + sdy * sdy <= sr * sr) {
+                  // Ghost Phase Bullet slips untouched through orbiting shields!
+                  if (p.kind === 'phaseBullet' && ((p.phaseCharges || 0) > 0 || (p.phaseCd || 0) > 0)) {
+                    if ((p.phaseCd || 0) <= 0) {
+                      p.phaseCharges = Math.max(0, (p.phaseCharges || 0) - 1);
+                      p.phaseCd = 0.20;
+                      this.spawnRingFx(p.x, p.y, Math.max(4, p.radius * 0.45), p.radius * 2.1, p.color);
+                    }
+                    break;
+                  }
                   if (p.kind === 'gojoRed') {
                     this.detonateGojoRed(p, owner);
                     blockedByShield = true;
@@ -9532,7 +9986,8 @@ export class GameEngine {
               if (p.tankHitCooldowns && p.tankHitCooldowns.has(cdId)) continue;
 
               const ratio = clamp(p.hp / Math.max(1, p.maxHp), 0.25, 1);
-              const dealt = p.dmg * ratio * (p.kind === 'vortexOrb' || p.kind === 'gojoBlue' ? dt * 6 : 1) * 0.68;
+              const sawTickScale = p.kind === 'sawBullet' ? 0.58 : 1;
+              const dealt = p.dmg * ratio * sawTickScale * (p.kind === 'vortexOrb' || p.kind === 'gojoBlue' ? dt * 6 : 1) * 0.68;
               if (hitCircle.isSmolUnit) {
                 this.damageSmolUnit(t, hitCircle.unit, dealt, owner, p.ownerName);
               } else {
@@ -9545,11 +10000,12 @@ export class GameEngine {
               }
               if (p.kind !== 'vortexOrb' && p.kind !== 'gojoBlue') {
                 const railDrain = 0.42 * Math.pow(0.88, p.railBonus || 0);
-                const drainMult = p.kind === 'railSlug' ? railDrain : p.kind === 'gateNode' ? 0.35 : 0.72;
+                const drainMult = p.kind === 'railSlug' ? railDrain : p.kind === 'sawBullet' ? 0.40 : p.kind === 'gateNode' ? 0.35 : 0.72;
                 p.hp -= t.bodyDmg * drainMult;
               }
+              if (p.kind === 'sawBullet') p.sawGrind = 0.16;
               if (!p.tankHitCooldowns) p.tankHitCooldowns = new Map();
-              const tankHitCd = (p.kind === 'vortexOrb' || p.kind === 'gojoBlue') ? 0.14 : ALL_DRONE_KINDS.has(p.kind) ? 0.18 : 0.30;
+              const tankHitCd = (p.kind === 'sawBullet') ? 0.13 : (p.kind === 'vortexOrb' || p.kind === 'gojoBlue') ? 0.14 : ALL_DRONE_KINDS.has(p.kind) ? 0.18 : 0.30;
               p.tankHitCooldowns.set(cdId, tankHitCd);
 
               // Physics-driven Bullet Knockback on enemy tanks / Smol units!
@@ -9571,6 +10027,11 @@ export class GameEngine {
               if (p.kind === 'teslaArc') {
                 this.triggerChainLightning(p, hitCircle.x, hitCircle.y, t.id);
                 p.hp = 0;
+              } else if (p.kind === 'zoneBullet') {
+                this.spawnHazardZone(p);
+                p.hp = 0;
+              } else if (p.kind === 'pinballBullet' && p.hp > 0 && (p.pinballBounces || 0) > 0) {
+                this.ricochetPinball(p, t.id, owner, -dx / d, -dy / d);
               } else if (p.kind === 'clusterBomb' && p.hp <= 0) {
                 this.detonateCluster(p);
               } else if (p.airburstSlug && !p._airburstDone && p.hp <= 0) {
@@ -9589,7 +10050,7 @@ export class GameEngine {
         // C. Projectile vs Opposing Projectile (Bullet clashing, knockback, piercing slowdown & Electric Bullet-Chaining!)
         if (p.hp <= 0 || p.life <= 0) continue;
         for (const p2 of bucket.projs) {
-          if (p2 === p || p2.hp <= 0 || p2.life <= 0) continue;
+          if (p2 === p || p2.hp <= 0 || p2.life <= 0 || p2.kind === 'hazardZone') continue;
           if (p.ownerId === p2.ownerId) {
             const isD1 = (ALL_DRONE_KINDS.has(p.kind) && p.kind !== 'swarm') || p.kind === 'scavHoming';
             const isD2 = (ALL_DRONE_KINDS.has(p2.kind) && p2.kind !== 'swarm') || p2.kind === 'scavHoming';
@@ -9625,6 +10086,23 @@ export class GameEngine {
           const rSum = p.radius + p2.radius;
           if (dx * dx + dy * dy <= rSum * rSum) {
             checkedPairs.add(pk);
+            // Ghost Phase Bullet slips untouched through opposing enemy bullets!
+            if (p.kind === 'phaseBullet' && ((p.phaseCharges || 0) > 0 || (p.phaseCd || 0) > 0)) {
+              if ((p.phaseCd || 0) <= 0) {
+                p.phaseCharges = Math.max(0, (p.phaseCharges || 0) - 1);
+                p.phaseCd = 0.16;
+                this.spawnRingFx(p.x, p.y, Math.max(4, p.radius * 0.45), p.radius * 2.0, p.color);
+              }
+              continue;
+            }
+            if (p2.kind === 'phaseBullet' && ((p2.phaseCharges || 0) > 0 || (p2.phaseCd || 0) > 0)) {
+              if ((p2.phaseCd || 0) <= 0) {
+                p2.phaseCharges = Math.max(0, (p2.phaseCharges || 0) - 1);
+                p2.phaseCd = 0.16;
+                this.spawnRingFx(p2.x, p2.y, Math.max(4, p2.radius * 0.45), p2.radius * 2.0, p2.color);
+              }
+              continue;
+            }
             const d1 = p.dmg * 0.65;
             const d2 = p2.dmg * 0.65;
             const p1Gojo = p.kind === 'gojoBlue' || p.kind === 'gojoRed';
@@ -9674,6 +10152,8 @@ export class GameEngine {
 
             if (p.kind === 'clusterBomb' && p.hp <= 0) this.detonateCluster(p);
             if (p2.kind === 'clusterBomb' && p2.hp <= 0) this.detonateCluster(p2);
+            if (p.kind === 'zoneBullet' && p.hp <= 0) this.spawnHazardZone(p);
+            if (p2.kind === 'zoneBullet' && p2.hp <= 0) this.spawnHazardZone(p2);
             if (p.kind === 'springMine' && p.hp <= 0) this.detonateSpringMine(p);
             if (p2.kind === 'springMine' && p2.hp <= 0) this.detonateSpringMine(p2);
             if (p.kind === 'decoyMine' && p.hp <= 0) this.detonateDecoyMine(p);
@@ -10408,6 +10888,20 @@ export class GameEngine {
         if (mc > 0) setPex('mc', mc);
       } else if (p.kind === 'helixBullet') {
         setPex('tm', p.helixMode === 'halo' ? (p.haloReleased ? 'hr' : 'ha') : p.helixMode === 'spiro' ? 'sp' : 'wv');
+      } else if (p.kind === 'phaseBullet') {
+        if ((p.phaseCharges || 0) > 0) setPex('ph', p.phaseCharges);
+      } else if (p.kind === 'moonBullet') {
+        setPex('mc', p.moonCount || 2);
+        setPex('mr', r0(p.moonOrbitR || 28));
+        setPex('ag', r2(p.moonAngle || 0));
+      } else if (p.kind === 'sawBullet') {
+        setPex('ag', r2(p.sawSpin || 0));
+      } else if (p.kind === 'zoneBullet') {
+        setPex('ag', r2(p.zoneSpin || 0));
+      } else if (p.kind === 'hazardZone') {
+        setPex('ag', r2(p.seed || 0));
+      } else if (p.kind === 'echoBullet' && (p.echoIndex || 0) > 0) {
+        setPex('ei', p.echoIndex);
       }
       if (pex) row.push(pex);
       projsOut.push(row);
@@ -10906,6 +11400,14 @@ export class GameEngine {
         p.reflected = !!pex?.rf;
         p.trickMode = pex?.tm || null;
         p.mergeCount = pex?.mc || 0;
+        p.phaseCharges = pex?.ph || 0;
+        p.moonCount = p.kind === 'moonBullet' ? (pex?.mc || 2) : 0;
+        p.moonOrbitR = p.kind === 'moonBullet' ? (pex?.mr || 28) : 0;
+        p.moonAngle = p.kind === 'moonBullet' ? (pex?.ag || 0) : 0;
+        p.sawSpin = p.kind === 'sawBullet' ? (pex?.ag || 0) : 0;
+        p.zoneSpin = p.kind === 'zoneBullet' ? (pex?.ag || 0) : 0;
+        p.seed = p.kind === 'hazardZone' ? (pex?.ag || 0) : 0;
+        p.echoIndex = pex?.ei || 0;
       } else {
         p.alpha = a[12] ?? 1;
         p.gateState = a[13] || null;

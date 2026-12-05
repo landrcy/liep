@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=47';
-import { TANKS, ensureMutantTankDef } from './tanks.js?v=47';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=48';
+import { TANKS, ensureMutantTankDef } from './tanks.js?v=48';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -3990,8 +3990,45 @@ export class ArenaRenderer {
       ctx.restore();
     }
 
+    // 6.8 Flat Diep.io Splash Zone Hazard Pools (drawn cleanly on arena floor under bullets & tanks!)
+    for (const p of engine.projectiles) {
+      if (p.kind !== 'hazardZone') continue;
+      const zR = p.radius || 58;
+      if (p.x < minX - zR || p.x > maxX + zR || p.y < minY - zR || p.y > maxY + zR) continue;
+      const zCol = p.color;
+      const zStroke = darkenHex(zCol, 0.28);
+      const fade = Math.min(1, p.alpha ?? 1);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = hexToRgba(zCol, 0.21);
+      ctx.strokeStyle = zStroke;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, zR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 3 classic miniature team-colored Diep traps slowly orbiting inside the territory circle
+      ctx.fillStyle = zCol;
+      ctx.strokeStyle = zStroke;
+      ctx.lineWidth = 2.0;
+      const seed = p.seed || 0;
+      for (let ti = 0; ti < 3; ti++) {
+        const ta = seed + (ti / 3) * Math.PI * 2 + nowSec * 0.45;
+        const tx = p.x + Math.cos(ta) * zR * 0.48;
+        const ty = p.y + Math.sin(ta) * zR * 0.48;
+        ctx.save();
+        ctx.translate(tx, ty);
+        drawTrapShape(ctx, Math.max(5.5, zR * 0.11), ta);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
     // 7. Projectiles (Bullets, Drones, Minions, Traps, Missiles, Rail Slugs, Vortex Orbs, Boomerangs, Cluster Bombs, Tesla Bolts, Splitters, Electric Gates)
     for (const p of engine.projectiles) {
+      if (p.kind === 'hazardZone') continue;
       if (p.x < minX || p.x > maxX || p.y < minY || p.y > maxY) continue;
       ctx.save();
       ctx.globalAlpha = p.alpha ?? 1;
@@ -5040,8 +5077,136 @@ export class ArenaRenderer {
           ctx.stroke();
         }
         ctx.restore();
+      } else if (p.kind === 'sawBullet') {
+        // Authentic Diep.io Sawblade Bullet: spinning grey Spike/Smasher gear + crisp team-colored circle core
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.save();
+        ctx.rotate(p.sawSpin || (nowSec * 12 + p.id));
+        drawStarPoly(ctx, 0, 0, p.radius * 1.38, p.radius * 0.92, 10, 0);
+        ctx.fillStyle = theme.stroke;
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.88, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'phaseBullet') {
+        // Authentic Diep.io Ghost Phase Bullet: Stalker-opacity circle + subtle dashed ring while phaseCharges remain!
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if ((p.phaseCharges || 0) > 0) {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, (p.alpha ?? 0.36) + 0.16);
+          ctx.strokeStyle = pStroke;
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius + 3.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      } else if (p.kind === 'pinballBullet') {
+        // Authentic Diep.io Pinball Ricochet: sharp kite/diamond drone-bullet with subtle flat team wake
+        const spd = Math.hypot(p.vx, p.vy);
+        if (spd > 60) {
+          const tail = Math.min(26, p.radius * 2.2);
+          ctx.save();
+          ctx.strokeStyle = hexToRgba(pCol, 0.32);
+          ctx.lineWidth = Math.max(2.4, p.radius * 0.36);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - (p.vx / spd) * tail, p.y - (p.vy / spd) * tail);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(p.radius * 1.42, 0);
+        ctx.lineTo(-p.radius * 0.10, -p.radius * 0.86);
+        ctx.lineTo(-p.radius * 1.12, 0);
+        ctx.lineTo(-p.radius * 0.10, p.radius * 0.86);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'moonBullet') {
+        // Authentic Diep.io Orbiting Satellite Bullet: grey stabilizer ring + core bullet + 2-4 orbiting mini-bullets!
+        const orbitR = p.moonOrbitR || 28;
+        const mCount = Math.max(2, p.moonCount || 2);
+        const mAng = p.moonAngle ?? (nowSec * 7.2 + p.id);
+        const miniR = Math.max(4.4, p.radius * 0.42);
+        ctx.save();
+        // Faint dashed grey orbit track
+        ctx.strokeStyle = 'rgba(85, 85, 85, 0.32)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, orbitR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Mechanical grey collar around core
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Core Diep team-colored bullet
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius * 0.86, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Orbiting classic Diep mini-bullets
+        ctx.lineWidth = 2.2;
+        for (let mi = 0; mi < mCount; mi++) {
+          const ma = mAng + (mi / mCount) * Math.PI * 2;
+          const mx = p.x + Math.cos(ma) * orbitR;
+          const my = p.y + Math.sin(ma) * orbitR;
+          ctx.beginPath();
+          ctx.arc(mx, my, miniR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (p.kind === 'zoneBullet') {
+        // Authentic Diep.io Splash Zone Shell: team-colored round shell with inset spinning grey Diep Trap emblem
+        ctx.fillStyle = pCol;
+        ctx.strokeStyle = pStroke;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.fillStyle = theme.barrel;
+        ctx.strokeStyle = theme.stroke;
+        ctx.lineWidth = 1.8;
+        drawTrapShape(ctx, p.radius * 0.52, p.zoneSpin || (nowSec * 5.2 + p.id));
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       } else {
-        // Classic crisp Diep bullet
+        // Classic crisp Diep bullet (also renders Echo Afterimage lead & ghost bullets cleanly via p.alpha!)
         ctx.fillStyle = pCol;
         ctx.strokeStyle = pStroke;
         ctx.beginPath();

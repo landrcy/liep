@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=47';
-import { getSpecialStatCost } from './config.js?v=47';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=48';
+import { getSpecialStatCost } from './config.js?v=48';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -513,6 +513,60 @@ const PATH_ARCHETYPES = [
       ['infinity_veil', 'eclipse_aura'], ['domain_veil', 'astral_mirror'],
       ['true_veil', 'celestial_ward'], ['reflect_t8_infinity'], ['reflect_t9_infinity'],
       ['megaship_reflecter_infinity'],
+    ],
+  },
+  {
+    name: 'Sawgun Buzzsaw',
+    mindsets: ['aggressive', 'farmer'],
+    build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'moveSpd', 'bulletSpd', 'regen', 'knockback'],
+    steps: [
+      ['machine_gun'], ['saw_launcher'], ['twin_saw', 'mega_saw'], ['ripper_king'],
+      ['shredder_storm'], ['buzzsaw_dreadnought'], ['saw_t8_reaper'], ['saw_t9_apex'], ['megaship_saw'],
+    ],
+  },
+  {
+    name: 'Ghost Phase Sniper',
+    mindsets: ['aggressive', 'greedy'],
+    build: ['bulletSpd', 'bulletDmg', 'bulletPen', 'reload', 'moveSpd', 'maxHp', 'regen', 'knockback'],
+    steps: [
+      ['sniper'], ['assassin'], ['phase_sniper'], ['wraith_shot'],
+      ['spectral_lance'], ['phantom_piercer'], ['phase_t8_void'], ['phase_t9_eclipse'], ['megaship_phase'],
+    ],
+  },
+  {
+    name: 'Pinball Ricochet',
+    mindsets: ['aggressive', 'greedy', 'farmer'],
+    build: ['bulletSpd', 'bulletPen', 'bulletDmg', 'reload', 'moveSpd', 'maxHp', 'regen', 'knockback'],
+    steps: [
+      ['flank_guard'], ['pinball'], ['ricochet_twin', 'pinball_sniper'], ['carom_storm'],
+      ['bankshot_ace'], ['pinball_monarch'], ['pinball_t8_cascade'], ['pinball_t9_prism'], ['megaship_pinball'],
+    ],
+  },
+  {
+    name: 'Orbital Satellite',
+    mindsets: ['farmer', 'aggressive'],
+    build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'moveSpd', 'bulletSpd', 'regen', 'knockback'],
+    steps: [
+      ['artificer'], ['satellite'], ['binary_star', 'ring_planet'], ['solar_system'],
+      ['orbital_barrage'], ['cosmos_titan'], ['moon_t8_eclipse'], ['moon_t9_galaxy'], ['megaship_satellite'],
+    ],
+  },
+  {
+    name: 'Splash Zone Strategier',
+    mindsets: ['farmer', 'greedy'],
+    build: ['bulletPen', 'bulletDmg', 'reload', 'maxHp', 'regen', 'moveSpd', 'bulletSpd', 'knockback'],
+    steps: [
+      ['stratagier'], ['zone_layer'], ['zone_spread', 'mega_zone'], ['territory_lord'],
+      ['field_marshal'], ['citadel_zone'], ['zone_t8_bastion'], ['zone_t9_dominion'], ['megaship_zone'],
+    ],
+  },
+  {
+    name: 'Afterimage Echo',
+    mindsets: ['aggressive', 'greedy', 'farmer'],
+    build: ['reload', 'bulletDmg', 'bulletPen', 'bulletSpd', 'moveSpd', 'maxHp', 'regen', 'knockback'],
+    steps: [
+      ['twin'], ['echo_twin'], ['echo_twin_gun', 'echo_burst'], ['reverb_cannon'],
+      ['afterimage_storm'], ['chrono_barrage'], ['echo_t8_cascade'], ['echo_t9_paradox'], ['megaship_echo'],
     ],
   },
 ];

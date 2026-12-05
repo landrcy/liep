@@ -1,10 +1,10 @@
 // liep.io Interactive Custom Tank Builder (v33)
 // Snap Diep barrels, auto-turrets, hulls, modules & mechanical projectile types onto your own tank and deploy live!
 
-import { TANKS } from './tanks.js?v=47';
-import { renderTankPreview } from './renderer.js?v=47';
-import { progression } from './progression.js?v=47';
-import { sfx } from './audio.js?v=47';
+import { TANKS } from './tanks.js?v=48';
+import { renderTankPreview } from './renderer.js?v=48';
+import { progression } from './progression.js?v=48';
+import { sfx } from './audio.js?v=48';
 
 const SAVES_KEY = 'liep_custom_tanks_v1';
 const DEG = Math.PI / 180;
@@ -78,6 +78,12 @@ const PROJ_TYPES = [
   { id: 'boomerang', name: 'Boomerang Blade' },
   { id: 'splitShell', name: 'Splitter Shell' },
   { id: 'ricochetShell', name: 'Ricochet Shell' },
+  { id: 'sawBullet', name: 'Sawblade Bullet (Grinder)' },
+  { id: 'phaseBullet', name: 'Ghost Phase Bullet' },
+  { id: 'pinballBullet', name: 'Pinball Ricochet Bullet' },
+  { id: 'moonBullet', name: 'Orbiting Satellite Bullet' },
+  { id: 'zoneBullet', name: 'Splash Zone Bullet' },
+  { id: 'echoBullet', name: 'Afterimage Echo Bullet' },
   { id: 'trap', name: 'Diep Trap' },
   { id: 'drone', name: 'Control Drone' },
   { id: 'swarm', name: 'Homing Swarm' },
@@ -89,6 +95,10 @@ const TURRET_PROJS = [
   { id: 'railSlug', name: 'Rail Slug' },
   { id: 'teslaArc', name: 'Tesla Arc' },
   { id: 'missile', name: 'Mini Rocket' },
+  { id: 'sawBullet', name: 'Sawblade Bullet' },
+  { id: 'phaseBullet', name: 'Ghost Phase Bullet' },
+  { id: 'pinballBullet', name: 'Pinball Ricochet' },
+  { id: 'echoBullet', name: 'Echo Afterimage' },
 ];
 
 const COLOR_SWATCHES = [

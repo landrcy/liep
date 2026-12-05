@@ -2,11 +2,12 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=47';
-import { applyBranchExpansions } from './tanks_expansions.js?v=47';
-import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=47';
-import { applyTricksterPath } from './tanks_trickster.js?v=47';
-import { applyReflecterPath } from './tanks_reflecter.js?v=47';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=48';
+import { applyBranchExpansions } from './tanks_expansions.js?v=48';
+import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=48';
+import { applyTricksterPath } from './tanks_trickster.js?v=48';
+import { applyReflecterPath } from './tanks_reflecter.js?v=48';
+import { applyNewBulletLines } from './tanks_new_bullets.js?v=48';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;
@@ -29,7 +30,7 @@ function b(o = {}) {
     size: o.size ?? 1.0,
     spread: (o.spread ?? 2) * DEG,
     recoil: o.recoil ?? 1.0,
-    proj: o.proj || 'bullet',   // bullet | drone | necroDrone | swarm | minion | trap | missile | skimmerShell | gliderShell | sidewinderShell | autoShell | trapShell | swarmPod | railSlug | plasmaBeam | vortexOrb | boomerang | clusterBomb | teslaArc | splitShell | gateShell | scaleBullet | stallBullet | amalgamBullet | helixBullet
+    proj: o.proj || 'bullet',   // bullet | drone | necroDrone | swarm | minion | trap | missile | skimmerShell | gliderShell | sidewinderShell | autoShell | trapShell | swarmPod | railSlug | plasmaBeam | vortexOrb | boomerang | clusterBomb | teslaArc | splitShell | gateShell | scaleBullet | stallBullet | amalgamBullet | helixBullet | sawBullet | phaseBullet | pinballBullet | moonBullet | zoneBullet | echoBullet
     subBarrels: o.subBarrels ?? 2,
     maxChildren: o.maxChildren ?? 0,
     accent: o.accent || null,
@@ -56,6 +57,15 @@ function b(o = {}) {
     haloCap: o.haloCap ?? 0,
     haloRadius: o.haloRadius ?? 2.35,
     spiroTurn: o.spiroTurn ?? 1.45,
+    // v48 Diep bullet-type modifiers
+    phaseCharges: o.phaseCharges ?? 0,
+    pinballBounces: o.pinballBounces ?? 0,
+    moonCount: o.moonCount ?? 0,
+    moonOrbitR: o.moonOrbitR ?? 28,
+    zoneRadius: o.zoneRadius ?? 58,
+    zoneDuration: o.zoneDuration ?? 3.2,
+    echoCount: o.echoCount ?? 0,
+    echoDelay: o.echoDelay ?? 0.13,
   };
 }
 
@@ -7301,6 +7311,7 @@ applyBranchExpansions(TANKS, { b, ringBarrels, autoTurret });
 applyHighTierExpansions(TANKS, { b, ringBarrels, autoTurret });
 applyTricksterPath(TANKS, { b, ringBarrels, autoTurret });
 applyReflecterPath(TANKS, { b, ringBarrels, autoTurret });
+applyNewBulletLines(TANKS, { b, ringBarrels, autoTurret });
 applyCanonicalBarrelShapes(TANKS);
 
 // Backfill `id`, `parents`, `cap12`, `baseChainRange`, `specialStat`, and verify every upgrade target exists!
@@ -7442,9 +7453,10 @@ export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
 export const ALL_TANK_LIST = Object.values(TANKS);
 export const BOT_UPGRADE_CLASSES = {
   2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier', 'trickster', 'reflecter', 'scavenger', 'brawler', 'smol'],
-  3: ['triple_shot', 'quad_tank', 'shotgun', 'twin_launcher', 'assassin', 'overseer', 'javelin', 'destroyer', 'bloated', 'launcher', 'tri_angle', 'hexa_tank', 'jet_guard', 'smasher', 'charger', 'vanguard', 'rocket_ram', 'aegis_ram', 'arc_coil', 'prism', 'graviton', 'dynamo', 'propulsor', 'grand_stratagier', 'electric_gate', 'snare_layer', 'sapper', 'tactician', 'scaler', 'stallshot', 'amalgam', 'helix', 'aegis_mirror', 'prism_parry', 'veil_warden', 'gulper', 'recycler', 'siphon', 'combustor', 'harvester', 'smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm'],
+  3: ['triple_shot', 'quad_tank', 'shotgun', 'twin_launcher', 'echo_twin', 'assassin', 'overseer', 'javelin', 'destroyer', 'bloated', 'launcher', 'saw_launcher', 'tri_angle', 'hexa_tank', 'jet_guard', 'pinball', 'smasher', 'charger', 'vanguard', 'rocket_ram', 'aegis_ram', 'arc_coil', 'prism', 'graviton', 'dynamo', 'propulsor', 'satellite', 'grand_stratagier', 'electric_gate', 'snare_layer', 'sapper', 'tactician', 'zone_layer', 'scaler', 'stallshot', 'amalgam', 'helix', 'aegis_mirror', 'prism_parry', 'veil_warden', 'gulper', 'recycler', 'siphon', 'combustor', 'harvester', 'smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm'],
   4: [
     'triplet', 'penta_shot', 'octo_tank', 'ricochet_buck', 'slug_breacher', 'scatter_trap', 'vortex_blast', 'twin_glider', 'twin_auto_shell', 'ranger', 'overlord', 'necromancer', 'annihilator', 'skimmer', 'rocketeer', 'glider', 'sidewinder', 'auto_sheller', 'trap_launcher', 'geyser', 'burst_pod', 'swollen', 'rupture', 'booster', 'fighter', 'auto_triangle', 'auto_quad', 'hexa_auto', 'glider_angle', 'skimmer_flank', 'cruiser_flank', 'spike', 'colossus', 'battering_ram', 'berserker', 'mace_knight', 'jet_rammer', 'auto_spike', 'bulwark', 'paladin', 'tesla', 'helios', 'singularity', 'arc_skimmer', 'beam_glider', 'dynamo_twin', 'ion_carrier', 'railgun', 'boomerang', 'mortar', 'ricochet', 'caltrop', 'volt_cage', 'tether_snare', 'tripwire', 'decoy_mine', 'wall_builder', 'scout_tactician', 'pelican', 'devourer', 'scrap_cannon', 'salvo_hopper', 'vortex_maw', 'swarm_feeder', 'jet_combustor', 'hive_harvester',
+    'twin_saw', 'mega_saw', 'phase_sniper', 'ricochet_twin', 'pinball_sniper', 'binary_star', 'ring_planet', 'zone_spread', 'mega_zone', 'echo_twin_gun', 'echo_burst',
     'grower', 'shrinker', 'pulsar_shot', 'snap_lock', 'volley_hold', 'skip_blink', 'converger', 'glutton_shot', 'bola_twin', 'double_helix', 'halo_ring', 'spiro_arm',
     'twin_mirror', 'fortress_wall', 'split_mirror', 'hyper_parry', 'chrono_veil', 'void_mirror',
     'smol_triple_shot', 'smol_quad_tank', 'smol_twin_flank', 'smol_assassin', 'smol_hunter', 'smol_trapper', 'smol_spark', 'smol_destroyer', 'smol_gunner', 'smol_sprayer', 'smol_rocketeer', 'smol_tri_angle', 'smol_spike', 'smol_landmine', 'smol_vanguard', 'smol_twin_swarm', 'smol_piranha_swarm', 'smol_micro_swarm',
@@ -7455,6 +7467,7 @@ export const BOT_UPGRADE_CLASSES = {
     'minigun', 'vulcan_sprayer', 'monsoon', 'hydro_cannon', 'abscess', 'eruption', 'deluge', 'afterburner', 'valkyrie', 'auto_fighter', 'skimmer_fighter', 'glider_fighter', 'sawblade', 'juggernaut', 'titan', 'reaper', 'mimic', 'dread_ram', 'mach_rammer', 'bastion_knight',
     'tempest', 'hyperion', 'prism_weaver', 'event_horizon', 'gravity_pulsar', 'thunderhead', 'dynamo_quad', 'aero_pulse', 'gauss', 'railcannon', 'chakram', 'cyclone',
     'cluster', 'barrage', 'prism_maze', 'faraday_grid', 'ambush_architect', 'citadel_builder', 'viper_tactician', 'gorger', 'furnace', 'singularity_maw', 'skim_furnace', 'wing_furnace', 'auto_fabricator',
+    'ripper_king', 'wraith_shot', 'carom_storm', 'solar_system', 'territory_lord', 'reverb_cannon',
     'snowball_cannon', 'needle_press', 'heartbeat', 'ambush_lock', 'firing_squad', 'phase_hopper', 'tri_converger', 'feast_cannon', 'chain_whip', 'dna_cannon', 'saturn_halo', 'galaxy_arm',
     'bastion_mirror', 'titan_wall', 'shatter_prism', 'perfect_parry', 'infinity_veil', 'eclipse_aura',
     'smol_triplet', 'smol_octo', 'smol_triple_twin', 'smol_ranger', 'smol_rail', 'smol_fortress', 'smol_storm',
@@ -7465,6 +7478,7 @@ export const BOT_UPGRADE_CLASSES = {
     'warden_bastion', 'titan_annihilator', 'cataclysm_cruiser', 'maelstrom_skimmer', 'strato_glider', 'python_launcher', 'tempest_rotary', 'tsunami', 'leviathan_sac', 'tempest_bloat', 'caldera', 'auto_7', 'auto_10', 'starfighter', 'deca_ring', 'turbine_octo', 'ironclad_colossus', 'comet_ram', 'shield_citadel',
     'phantom_saw', 'storm_archon', 'aurora_spire', 'void_nexus', 'kinetic_nexus', 'solar_wing', 'ascendmancer', 'trimancer', 'ion_lance', 'maelstrom',
     'cataclysm', 'labyrinthine', 'gridlock', 'bastion_painter', 'wing_tactician', 'world_eater', 'abyssal_siphon', 'turbo_furnace', 'auto_foundry',
+    'shredder_storm', 'spectral_lance', 'bankshot_ace', 'orbital_barrage', 'field_marshal', 'afterimage_storm',
     'avalanche_gun', 'hyper_needle', 'super_pulsar', 'deadlock_snap', 'grand_volley', 'quantum_skip', 'forge_matrix', 'abyss_orb', 'cyclone_bola', 'braid_storm', 'orbital_halo', 'nebula_spiro',
     'citadel_mirror', 'great_wall', 'fractal_mirror', 'counter_lance', 'domain_veil', 'astral_mirror',
     'smol_barrage', 'smol_tempest', 'smol_cataclysm', 'smol_glider', 'smol_sentinel', 'smol_hyperion', 'smol_dreadnought', 'smol_legion',
@@ -7476,17 +7490,18 @@ export const BOT_UPGRADE_CLASSES = {
     'leviathan', 'shredder', 'behemoth', 'colossus_prime', 'doppelganger', 'meteor_ram', 'aegis_sovereign', 'golem_fortress',
     'zeus', 'arc_monarch', 'chroma_core', 'solaris', 'hyper_prism', 'black_hole', 'singularity_prime', 'omni_dynamo', 'star_propulsor',
     'bastion_prime', 'citadel', 'aegis_monolith', 'auto_12', 'orbital_nexus', 'grandmaster', 'volt_architect', 'master_tactician', 'grand_wallsmith', 'ouroboros', 'void_gulper', 'prime_harvester', 'star_furnace',
+    'buzzsaw_dreadnought', 'phantom_piercer', 'pinball_monarch', 'cosmos_titan', 'citadel_zone', 'chrono_barrage',
     'colossus_grower', 'singularity_needle', 'cosmic_pulsar', 'chrono_snipe', 'armada_volley', 'blink_storm', 'super_amalgam', 'world_devour_shot', 'reaper_bola', 'serpent_helix', 'celestial_halo', 'quasar_spiro',
     'mirror_sanctum', 'aegis_horizon', 'prism_cascade', 'perfect_counter', 'true_veil', 'celestial_ward',
     'smol_omni_squad', 'smol_rail_storm', 'smol_nova_squad', 'smol_valkyrie_wing', 'smol_saw_titan', 'smol_ultra_swarm', 'smol_rocket_armada', 'smol_swarm_pods',
   ],
   8: [
-    'twin_t8_salvo', 'twin_t8_nova', 'twin_t8_prism', 'twin_t8_carrier', 'twin_t8_flak', 'twin_t8_ricochet', 'twin_t8_dual_armada',
-    'sniper_t8_rail', 'sniper_t8_specter', 'sniper_t8_mancer', 'sniper_t8_factory', 'sniper_t8_bastion', 'sniper_t8_void_stalker', 'sniper_t8_swarm_lord',
-    'mg_t8_breaker', 'mg_t8_gatling', 'mg_t8_deluge', 'mg_t8_nova_sac', 'mg_t8_rocketry', 'mg_t8_mortar_titan', 'mg_t8_geyser',
-    'flank_t8_starjet', 'flank_t8_broadside', 'flank_t8_orbital', 'flank_t8_skymaster', 'flank_t8_autoswarm', 'flank_t8_gyro_blade', 'flank_t8_pulsar_octo',
-    'art_t8_thunder', 'art_t8_solar', 'art_t8_void', 'art_t8_dynamo', 'art_t8_propulsor', 'art_t8_obelisk', 'art_t8_gravity_saw',
-    'strat_t8_labyrinth', 'strat_t8_prism_gate', 'strat_t8_ambush', 'strat_t8_sapper', 'strat_t8_tactician', 'strat_t8_caltrop_king', 'strat_t8_stasis_nexus',
+    'twin_t8_salvo', 'twin_t8_nova', 'twin_t8_prism', 'twin_t8_carrier', 'twin_t8_flak', 'twin_t8_ricochet', 'twin_t8_dual_armada', 'echo_t8_cascade',
+    'sniper_t8_rail', 'sniper_t8_specter', 'sniper_t8_mancer', 'sniper_t8_factory', 'sniper_t8_bastion', 'sniper_t8_void_stalker', 'sniper_t8_swarm_lord', 'phase_t8_void',
+    'mg_t8_breaker', 'mg_t8_gatling', 'mg_t8_deluge', 'mg_t8_nova_sac', 'mg_t8_rocketry', 'mg_t8_mortar_titan', 'mg_t8_geyser', 'saw_t8_reaper',
+    'flank_t8_starjet', 'flank_t8_broadside', 'flank_t8_orbital', 'flank_t8_skymaster', 'flank_t8_autoswarm', 'flank_t8_gyro_blade', 'flank_t8_pulsar_octo', 'pinball_t8_cascade',
+    'art_t8_thunder', 'art_t8_solar', 'art_t8_void', 'art_t8_dynamo', 'art_t8_propulsor', 'art_t8_obelisk', 'art_t8_gravity_saw', 'moon_t8_eclipse',
+    'strat_t8_labyrinth', 'strat_t8_prism_gate', 'strat_t8_ambush', 'strat_t8_sapper', 'strat_t8_tactician', 'strat_t8_caltrop_king', 'strat_t8_stasis_nexus', 'zone_t8_bastion',
     'trick_t8_grower', 'trick_t8_shrinker', 'trick_t8_stall', 'trick_t8_blink', 'trick_t8_amalgam', 'trick_t8_bola', 'trick_t8_helix', 'trick_t8_halo',
     'reflect_t8_fortress', 'reflect_t8_parry', 'reflect_t8_infinity',
     'scav_t8_furnace', 'scav_t8_vortex', 'scav_t8_leviathan', 'scav_t8_combustor', 'scav_t8_harvester', 'scav_t8_plasma_maw', 'scav_t8_scrap_carrier',
@@ -7494,12 +7509,12 @@ export const BOT_UPGRADE_CLASSES = {
     'smol_t8_gunfleet', 'smol_t8_arcfleet', 'smol_t8_ironwing', 'smol_t8_hivecloud', 'smol_t8_prismfleet', 'smol_t8_siegefleet',
   ],
   9: [
-    'twin_t9_tempest', 'twin_t9_prismatic', 'twin_t9_scatter', 'twin_t9_ricochet_nova', 'twin_t9_armada_carrier',
-    'sniper_t9_horizon', 'sniper_t9_hive', 'sniper_t9_citadel', 'sniper_t9_eclipse_rail', 'sniper_t9_overmind',
-    'mg_t9_artillery', 'mg_t9_firestorm', 'mg_t9_leviathan', 'mg_t9_rocket_titan', 'mg_t9_siege_mortar', 'mg_t9_hydra_rockets',
-    'flank_t9_valkyrie', 'flank_t9_constellation', 'flank_t9_tempest', 'flank_t9_hyper_sawjet', 'flank_t9_solar_octo',
-    'art_t9_plasma_storm', 'art_t9_cosmic_well', 'art_t9_radiant', 'art_t9_prism_monolith', 'art_t9_maelstrom_well',
-    'strat_t9_matrix', 'strat_t9_trapsmith', 'strat_t9_citadel', 'strat_t9_bramble_keep', 'strat_t9_prism_labyrinth',
+    'twin_t9_tempest', 'twin_t9_prismatic', 'twin_t9_scatter', 'twin_t9_ricochet_nova', 'twin_t9_armada_carrier', 'echo_t9_paradox',
+    'sniper_t9_horizon', 'sniper_t9_hive', 'sniper_t9_citadel', 'sniper_t9_eclipse_rail', 'sniper_t9_overmind', 'phase_t9_eclipse',
+    'mg_t9_artillery', 'mg_t9_firestorm', 'mg_t9_leviathan', 'mg_t9_rocket_titan', 'mg_t9_siege_mortar', 'mg_t9_hydra_rockets', 'saw_t9_apex',
+    'flank_t9_valkyrie', 'flank_t9_constellation', 'flank_t9_tempest', 'flank_t9_hyper_sawjet', 'flank_t9_solar_octo', 'pinball_t9_prism',
+    'art_t9_plasma_storm', 'art_t9_cosmic_well', 'art_t9_radiant', 'art_t9_prism_monolith', 'art_t9_maelstrom_well', 'moon_t9_galaxy',
+    'strat_t9_matrix', 'strat_t9_trapsmith', 'strat_t9_citadel', 'strat_t9_bramble_keep', 'strat_t9_prism_labyrinth', 'zone_t9_dominion',
     'trick_t9_scaler', 'trick_t9_chrono', 'trick_t9_amalgam', 'trick_t9_helix',
     'reflect_t9_citadel', 'reflect_t9_prism', 'reflect_t9_infinity',
     'scav_t9_behemoth', 'scav_t9_singularity', 'scav_t9_foundry', 'scav_t9_abyss_maw', 'scav_t9_fleet_recycler',
@@ -7507,12 +7522,12 @@ export const BOT_UPGRADE_CLASSES = {
     'smol_t9_vanguard', 'smol_t9_armada', 'smol_t9_starwing', 'smol_t9_siegewing',
   ],
   10: [
-    'megaship_twin', 'megaship_twin_flak', 'megaship_twin_barrage', 'megaship_twin_shotgun', 'megaship_twin_armada',
-    'megaship_sniper', 'megaship_sniper_hive', 'megaship_sniper_rail', 'megaship_sniper_necro', 'megaship_sniper_fortress',
-    'megaship_mg', 'megaship_mg_deluge', 'megaship_mg_vulcan', 'megaship_mg_annihilator', 'megaship_mg_rocketry',
-    'megaship_flank', 'megaship_flank_comet', 'megaship_flank_booster', 'megaship_flank_octo',
-    'megaship_artificer', 'megaship_artificer_void', 'megaship_artificer_tesla', 'megaship_artificer_prism', 'megaship_artificer_gravity',
-    'megaship_stratagier', 'megaship_stratagier_web', 'megaship_stratagier_splitter', 'megaship_stratagier_minefield',
+    'megaship_twin', 'megaship_twin_flak', 'megaship_twin_barrage', 'megaship_twin_shotgun', 'megaship_twin_armada', 'megaship_echo',
+    'megaship_sniper', 'megaship_sniper_hive', 'megaship_sniper_rail', 'megaship_sniper_necro', 'megaship_sniper_fortress', 'megaship_phase',
+    'megaship_mg', 'megaship_mg_deluge', 'megaship_mg_vulcan', 'megaship_mg_annihilator', 'megaship_mg_rocketry', 'megaship_saw',
+    'megaship_flank', 'megaship_flank_comet', 'megaship_flank_booster', 'megaship_flank_octo', 'megaship_pinball',
+    'megaship_artificer', 'megaship_artificer_void', 'megaship_artificer_tesla', 'megaship_artificer_prism', 'megaship_artificer_gravity', 'megaship_satellite',
+    'megaship_stratagier', 'megaship_stratagier_web', 'megaship_stratagier_splitter', 'megaship_stratagier_minefield', 'megaship_zone',
     'megaship_trickster_scaler', 'megaship_trickster_stall', 'megaship_trickster_amalgam', 'megaship_trickster_helix',
     'megaship_reflecter_bastion', 'megaship_reflecter_prism', 'megaship_reflecter_infinity',
     'megaship_scavenger', 'megaship_scavenger_reactor', 'megaship_scavenger_maw', 'megaship_scavenger_carrier',
