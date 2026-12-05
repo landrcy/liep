@@ -3,11 +3,11 @@
 // + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
 // Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=44';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=44';
-import { getTankPreviewDataURL } from './renderer.js?v=44';
-import { tooltip } from './tooltip.js?v=44';
-import { progression } from './progression.js?v=44';
+import { SPECIAL_STAT_DEFS } from './config.js?v=45';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=45';
+import { getTankPreviewDataURL } from './renderer.js?v=45';
+import { tooltip } from './tooltip.js?v=45';
+import { progression } from './progression.js?v=45';
 
 export const BRANCH_TABS = [
   { id: 'all',          label: 'Full Tree',             color: '#ffffff' },
@@ -52,7 +52,7 @@ const BRANCH_LABELS = {
   flank_guard: 'FLANK, TRI-ANGLE & AUTO',
   artificer: 'ARTIFICER & DYNAMO',
   stratagier: 'STRATAGIER & SAPPER',
-  trickster: 'TRICKSTER — SCALER, STALL, AMALGAM & HELIX',
+  trickster: 'TRICKSTER (LV 20) — SCALER, STALL, AMALGAM & HELIX',
   scavenger: 'SCAVENGER & HARVESTER',
   smol: 'SMOL SQUAD (LV 25 SKIP)',
   brawler: 'MELEE & SMASHER (LV 20)',

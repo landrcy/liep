@@ -2,10 +2,10 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=44';
-import { applyBranchExpansions } from './tanks_expansions.js?v=44';
-import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=44';
-import { applyTricksterPath } from './tanks_trickster.js?v=44';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=45';
+import { applyBranchExpansions } from './tanks_expansions.js?v=45';
+import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=45';
+import { applyTricksterPath } from './tanks_trickster.js?v=45';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;
@@ -94,8 +94,8 @@ export const TANKS = {
     branch: 'Core',
     desc: 'Classic balanced starter tank.',
     barrels: [b()],
-    upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier', 'trickster'],
-    ignoreUpgrades: { 20: ['scavenger', 'brawler'], 25: ['smol'] },
+    upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier'],
+    ignoreUpgrades: { 20: ['scavenger', 'brawler', 'trickster'], 25: ['smol'] },
   },
 
   // ==================== TIER 2 (LEVEL 15) ====================

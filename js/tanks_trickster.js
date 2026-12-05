@@ -57,15 +57,20 @@ export function applyTricksterPath(TANKS, { b, ringBarrels, autoTurret }) {
   }
 
   const TRICKSTER_TANKS = {
-    // ==================== TIER 2 (LV 15) ====================
+    // ==================== TIER 2 (LV 20 SKIP-TIER) ====================
     trickster: {
       name: 'Trickster',
       tier: 2,
-      branch: 'Trickster',
+      unlockLevel: 20,
+      branch: 'Trickster (Lv 20)',
       treeBranch: 'trickster',
-      desc: 'Unpredictable bullet-craft starter firing twin gently weaving Trick Bullets. Evolves into Scaler (grow/shrink), Stallshot (hover-snap), Amalgam (fusing bullets), or Helix (spirals & halos)!',
+      hpMult: 1.06,
+      speedMult: 1.04,
+      fovMult: 1.06,
+      desc: 'Skip Lv 15 → Lv 20 Bullet-Craft Specialist! Fires a pulsing center Morph cannon flanked by twin weaving Double-Helix barrels. Evolves into Scaler (grow/shrink), Stallshot (hover-snap), Amalgam (fusing bullets), or Helix (spirals & halos)!',
       barrels: [
-        ...helixPair(0, { offsetY: 0.34, helixAmp: 155, helixFreq: 6.4, dmg: 0.70, pen: 0.90, reload: 0.96, accent: '#e879f9' }),
+        ...helixPair(0, { offsetY: 0.44, helixAmp: 170, helixFreq: 6.8, dmg: 0.78, pen: 0.96, reload: 0.88, accent: '#e879f9' }),
+        b({ length: 2.08, width: 0.76, delay: 0.25, reload: 0.86, dmg: 0.96, pen: 1.08, spd: 1.05, size: 0.96, proj: 'scaleBullet', scaleMode: 'pulse', scaleMin: 0.62, scaleMax: 1.85, accent: '#a855f7', recoil: 0.42 }),
       ],
       upgrades: ['scaler', 'stallshot', 'amalgam', 'helix'],
     },
@@ -1160,6 +1165,30 @@ export function applyTricksterPath(TANKS, { b, ringBarrels, autoTurret }) {
       upgrades: [],
     },
   };
+
+  // Lv 20 Skip-Tier Trickster Power Buff: reward skipping Lv 15 with punchier bullet damage, penetration, reload, speed & agility!
+  for (const def of Object.values(TRICKSTER_TANKS)) {
+    def.hpMult = +((def.hpMult ?? 1.0) * 1.10).toFixed(3);
+    def.speedMult = +((def.speedMult ?? 1.0) * 1.05).toFixed(3);
+    def.fovMult = +Math.max(def.fovMult ?? 1.0, 1.06).toFixed(3);
+    if (Array.isArray(def.barrels)) {
+      for (const br of def.barrels) {
+        if (!br || br.decorative) continue;
+        br.dmg = +((br.dmg ?? 1.0) * 1.24).toFixed(3);
+        br.pen = +((br.pen ?? 1.0) * 1.24).toFixed(3);
+        br.reload = +((br.reload ?? 1.0) * 0.88).toFixed(3);
+        br.spd = +((br.spd ?? 1.0) * 1.06).toFixed(3);
+      }
+    }
+    if (Array.isArray(def.turrets)) {
+      for (const tu of def.turrets) {
+        if (!tu) continue;
+        tu.dmg = +((tu.dmg ?? 0.65) * 1.22).toFixed(3);
+        tu.pen = +((tu.pen ?? 0.75) * 1.22).toFixed(3);
+        tu.reload = +((tu.reload ?? 0.95) * 0.88).toFixed(3);
+      }
+    }
+  }
 
   Object.assign(TANKS, TRICKSTER_TANKS);
 }

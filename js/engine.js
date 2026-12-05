@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=44';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=44';
-import { initBotBrain, updateBotAI } from './ai.js?v=44';
-import { sfx } from './audio.js?v=44';
+} from './config.js?v=45';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=45';
+import { initBotBrain, updateBotAI } from './ai.js?v=45';
+import { sfx } from './audio.js?v=45';
 
 let NEXT_ID = 1;
 
@@ -4958,14 +4958,14 @@ export class GameEngine {
 
   growGluttonBullet(p) {
     if (!p || p.hp <= 0 || p.life <= 0) return;
-    if ((p.gluttonStacks || 0) >= 8) return;
+    if ((p.gluttonStacks || 0) >= 10) return;
     p.gluttonStacks = (p.gluttonStacks || 0) + 1;
-    p.radius = Math.min(50, p.radius * 1.13);
-    p.dmg *= 1.18;
-    const bonusHp = (p.maxHp || 12) * 0.28;
-    p.maxHp = (p.maxHp || 12) * 1.18;
+    p.radius = Math.min(54, p.radius * 1.15);
+    p.dmg *= 1.24;
+    const bonusHp = (p.maxHp || 12) * 0.38;
+    p.maxHp = (p.maxHp || 12) * 1.24;
     p.hp = Math.min(p.maxHp, p.hp + bonusHp);
-    p.life = Math.min(p.maxLife + 1.5, p.life + 0.35);
+    p.life = Math.min(p.maxLife + 1.8, p.life + 0.45);
     this.spawnRingFx(p.x, p.y, p.radius * 0.55, p.radius * 2.0, p.accent || '#fb7185');
   }
 
@@ -4997,31 +4997,31 @@ export class GameEngine {
       if (p.ownerId !== tank.id || p.hp <= 0 || p.life <= 0) continue;
       if (p.kind === 'stallBullet' && p.stallMode === 'hold' && p.stallPhase !== 'snapped') {
         const ang = Math.atan2(aimY - p.y, aimX - p.x);
-        const snapSpd = (p.cruiseSpd || 460) * 2.70;
+        const snapSpd = (p.cruiseSpd || 460) * 2.85;
         p.stallPhase = 'snapped';
         p.angle = ang;
         p.vx = Math.cos(ang) * snapSpd;
         p.vy = Math.sin(ang) * snapSpd;
-        p.dmg *= 1.24;
-        p.life = Math.min(p.life, 1.65);
+        p.dmg *= 1.40;
+        p.life = Math.min(p.life, 1.75);
         this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 2.0, p.accent || '#facc15');
         released++;
       } else if (p.kind === 'helixBullet' && p.helixMode === 'halo' && !p.haloReleased) {
         const ang = Math.atan2(aimY - p.y, aimX - p.x) + (Math.random() - 0.5) * 0.08;
-        const flingSpd = (p.cruiseSpd || 480) * 2.25;
+        const flingSpd = (p.cruiseSpd || 480) * 2.45;
         p.haloReleased = true;
         p.angle = ang;
         p.vx = Math.cos(ang) * flingSpd;
         p.vy = Math.sin(ang) * flingSpd;
-        p.dmg *= 1.18;
-        p.life = 1.95;
-        p.maxLife = 1.95;
+        p.dmg *= 1.35;
+        p.life = 2.10;
+        p.maxLife = 2.10;
         this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 1.9, p.accent || '#e879f9');
         released++;
       }
     }
     if (released > 0) {
-      tank._trickReleaseCd = isHuman ? 0.22 : 1.35;
+      tank._trickReleaseCd = isHuman ? 0.20 : 1.25;
       if (tank === this.player) sfx.playShot('railSlug', 0.075);
     }
   }
@@ -5054,35 +5054,35 @@ export class GameEngine {
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const d2 = dx * dx + dy * dy;
-          const touchR = a.radius + b.radius + 7;
+          const touchR = a.radius + b.radius + 9;
           const maxM = Math.max(a.maxMerges || 5, b.maxMerges || 5);
           const totalM = (a.mergeCount || 0) + (b.mergeCount || 0) + 1;
           if (totalM > maxM) continue;
-          if (d2 <= touchR * touchR && a.age >= 0.06 && b.age >= 0.06) {
-            // FUSE b into a!
+          if (d2 <= touchR * touchR && a.age >= 0.05 && b.age >= 0.05) {
+            // FUSE b into a (preserving 95% dmg + 100% HP!)
             const wA = a.radius * a.radius;
             const wB = b.radius * b.radius;
             const wSum = wA + wB || 1;
             a.x = (a.x * wA + b.x * wB) / wSum;
             a.y = (a.y * wA + b.y * wB) / wSum;
-            a.vx = (a.vx * wA + b.vx * wB) / wSum * 1.03;
-            a.vy = (a.vy * wA + b.vy * wB) / wSum * 1.03;
-            a.radius = Math.min(48, Math.hypot(a.radius, b.radius) * 0.96);
-            a.dmg += b.dmg * 0.85;
-            a.hp += b.hp * 0.90;
-            a.maxHp += b.maxHp * 0.90;
-            a.kbPower = Math.min(2.6, (a.kbPower || 0.5) + (b.kbPower || 0.5) * 0.55);
-            a.life = Math.min(a.maxLife + 1.4, Math.max(a.life, b.life) + 0.30);
+            a.vx = (a.vx * wA + b.vx * wB) / wSum * 1.05;
+            a.vy = (a.vy * wA + b.vy * wB) / wSum * 1.05;
+            a.radius = Math.min(52, Math.hypot(a.radius, b.radius) * 0.97);
+            a.dmg += b.dmg * 0.95;
+            a.hp += b.hp;
+            a.maxHp += b.maxHp;
+            a.kbPower = Math.min(2.8, (a.kbPower || 0.5) + (b.kbPower || 0.5) * 0.60);
+            a.life = Math.min(a.maxLife + 1.6, Math.max(a.life, b.life) + 0.38);
             a.mergeCount = totalM;
-            a.gluttonStacks = Math.min(8, (a.gluttonStacks || 0) + (b.gluttonStacks || 0));
+            a.gluttonStacks = Math.min(10, (a.gluttonStacks || 0) + (b.gluttonStacks || 0));
             b.hp = 0;
             b.life = 0;
             b._caught = true;
             this.spawnRingFx(a.x, a.y, a.radius * 0.55, a.radius * 2.1, a.accent || '#f472b6');
-          } else if (d2 < 125 * 125 && d2 > 9) {
-            // Subtle magnetic pull so converging streams fuse cleanly!
+          } else if (d2 < 155 * 155 && d2 > 9) {
+            // Magnetic convergence pull so converging streams weld cleanly!
             const d = Math.sqrt(d2);
-            const pull = (1 - d / 125) * 320 * dt;
+            const pull = (1 - d / 155) * 460 * dt;
             const nx = dx / d;
             const ny = dy / d;
             a.vx += nx * pull;
@@ -5094,7 +5094,7 @@ export class GameEngine {
       }
     }
 
-    // 2. Spinning Bola Tether Pairs (spring-linked twin balls + slicing energy wire between them!)
+    // 2. Spinning Bola Tether Pairs (spring-linked twin balls + high-power slicing energy wire!)
     for (let i = 0; i < bolas.length; i++) {
       const a = bolas[i];
       const b = a._partner;
@@ -5124,8 +5124,8 @@ export class GameEngine {
       const tx = -ny * spinDir;
       const ty = nx * spinDir;
       const curSpin = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
-      const wantSpin = 440;
-      const spinBoost = clamp((wantSpin - curSpin) * 4.5, -240, 240) * dt;
+      const wantSpin = 470;
+      const spinBoost = clamp((wantSpin - curSpin) * 4.5, -260, 260) * dt;
       a.vx -= tx * spinBoost * 0.5;
       a.vy -= ty * spinBoost * 0.5;
       b.vx += tx * spinBoost * 0.5;
@@ -5135,19 +5135,19 @@ export class GameEngine {
       const owner = ownerMap.get(a.ownerId) || null;
       const mx = (a.x + b.x) * 0.5;
       const my = (a.y + b.y) * 0.5;
-      const halfSpan = dist * 0.5 + 24;
-      const sliceDps = (a.dmg + b.dmg) * 2.2;
+      const halfSpan = dist * 0.5 + 26;
+      const sliceDps = (a.dmg + b.dmg) * 3.4;
 
       this.forEachNear('tanks', mx, my, halfSpan + 60, (t) => {
         if (!t.alive || t.id === a.ownerId || (a.team && t.team === a.team)) return;
-        if (this.pointToSegmentDist(t.x, t.y, a.x, a.y, b.x, b.y) <= t.radius + 7) {
+        if (this.pointToSegmentDist(t.x, t.y, a.x, a.y, b.x, b.y) <= t.radius + 10) {
           this.damageTank(t, sliceDps * dt, owner, a.ownerName);
         }
       });
       this.forEachNear('polys', mx, my, halfSpan + 60, (poly) => {
         if (poly.hp <= 0 || poly.alpha < 0.25) return;
-        if (this.pointToSegmentDist(poly.x, poly.y, a.x, a.y, b.x, b.y) <= poly.radius + 7) {
-          this.damagePolygon(poly, sliceDps * 1.15 * dt, owner);
+        if (this.pointToSegmentDist(poly.x, poly.y, a.x, a.y, b.x, b.y) <= poly.radius + 10) {
+          this.damagePolygon(poly, sliceDps * 1.25 * dt, owner);
         }
       });
     }
@@ -8583,45 +8583,45 @@ export class GameEngine {
         const baseS = p.baseSpd || p.cruiseSpd || 480;
         let mult = 1;
         if (p.scaleMode === 'grow') {
-          mult = sMin + (sMax - sMin) * Math.pow(u, 0.85);
-          p.dmg = baseD * (0.58 + mult * 0.44);
+          mult = sMin + (sMax - sMin) * Math.pow(u, 0.72);
+          p.dmg = baseD * (0.74 + mult * 0.54);
           const prevMax = p.maxHp || baseH;
-          const nextMax = baseH * (0.62 + mult * 0.44);
+          const nextMax = baseH * (0.78 + mult * 0.54);
           if (nextMax > prevMax) {
-            p.hp += (nextMax - prevMax) * 0.85;
+            p.hp += (nextMax - prevMax) * 0.92;
             p.maxHp = nextMax;
           }
-          p.vx *= Math.pow(0.992, dt * 60);
-          p.vy *= Math.pow(0.992, dt * 60);
+          p.vx *= Math.pow(0.994, dt * 60);
+          p.vy *= Math.pow(0.994, dt * 60);
         } else if (p.scaleMode === 'shrink') {
-          mult = sMax - (sMax - sMin) * Math.pow(u, 0.88);
+          mult = sMax - (sMax - sMin) * Math.pow(u, 0.85);
           const normShrink = clamp((sMax - mult) / Math.max(0.1, sMax - sMin), 0, 1);
-          const wantSpd = baseS * (0.74 + normShrink * 1.42);
+          const wantSpd = baseS * (0.84 + normShrink * 1.56);
           const curSpd = Math.hypot(p.vx, p.vy) || 1;
           p.vx = (p.vx / curSpd) * wantSpd;
           p.vy = (p.vy / curSpd) * wantSpd;
-          p.dmg = baseD * (0.98 + normShrink * 0.52);
+          p.dmg = baseD * (1.14 + normShrink * 0.68);
         } else {
           // Pulsar: rhythmic breathing expansion/contraction mid-flight!
           const wave = 0.5 + 0.5 * Math.sin(p.age * 9.5 + (p.helixPhase || 0));
           mult = sMin + (sMax - sMin) * wave;
-          p.dmg = baseD * (0.70 + wave * 0.72);
+          p.dmg = baseD * (0.88 + wave * 0.86);
           p.vx *= bulletDrag;
           p.vy *= bulletDrag;
         }
-        p.radius = clamp(baseR * mult, 4.2, 54);
+        p.radius = clamp(baseR * mult, 4.4, 58);
         if (Math.hypot(p.vx, p.vy) > 12) p.angle = Math.atan2(p.vy, p.vx);
       } else if (p.kind === 'stallBullet') {
         // Trickster Stallshot: Hover-Snap, Hover-Lock, Right-Click Volley Hold, or Blink-Skip!
         if (p.stallMode === 'blink') {
           p.vx *= bulletDrag;
           p.vy *= bulletDrag;
-          p.blinkTimer = (p.blinkTimer ?? 0.28) - dt;
+          p.blinkTimer = (p.blinkTimer ?? 0.24) - dt;
           if (p.blinkTimer <= 0) {
-            p.blinkTimer = 0.30;
+            p.blinkTimer = 0.25;
             const bSpd = Math.hypot(p.vx, p.vy);
             const ang = bSpd > 10 ? Math.atan2(p.vy, p.vx) : p.angle;
-            const jumpDist = 118;
+            const jumpDist = 132;
             const nx = clamp(p.x + Math.cos(ang) * jumpDist, p.radius + 4, this.arenaW - p.radius - 4);
             const ny = clamp(p.y + Math.sin(ang) * jumpDist, p.radius + 4, this.arenaH - p.radius - 4);
             let blocked = false;
@@ -8640,13 +8640,13 @@ export class GameEngine {
             }
           }
         } else if (p.stallPhase === 'launch') {
-          p.stallTimer = (p.stallTimer ?? 0.22) - dt;
+          p.stallTimer = (p.stallTimer ?? 0.18) - dt;
           if (p.stallTimer <= 0) {
             p.stallPhase = 'hover';
-            p.stallTimer = p.stallMode === 'hold' ? 5.2 : 0.30;
+            p.stallTimer = p.stallMode === 'hold' ? 5.6 : 0.22;
           }
         } else if (p.stallPhase === 'hover') {
-          const brake = Math.pow(0.76, dt * 60);
+          const brake = Math.pow(0.74, dt * 60);
           p.vx *= brake;
           p.vy *= brake;
           p.stallTimer -= dt;
@@ -8654,8 +8654,8 @@ export class GameEngine {
             let aimX = owner.input?.aimX ?? (p.x + Math.cos(p.angle) * 200);
             let aimY = owner.input?.aimY ?? (p.y + Math.sin(p.angle) * 200);
             if (p.stallMode === 'lock') {
-              let bestD = 680;
-              this.forEachNear('tanks', p.x, p.y, 680, (t) => {
+              let bestD = 780;
+              this.forEachNear('tanks', p.x, p.y, 780, (t) => {
                 if (!t.alive || t.id === p.ownerId || (p.team && t.team === p.team) || (t.stealthAlpha ?? 1) < 0.25) return;
                 const d = Math.hypot(t.x - p.x, t.y - p.y);
                 if (d < bestD) { bestD = d; aimX = t.x; aimY = t.y; }
@@ -8665,11 +8665,11 @@ export class GameEngine {
           }
           if (p.stallTimer <= 0 || !owner || !owner.alive) {
             p.stallPhase = 'snapped';
-            const snapSpd = (p.cruiseSpd || 460) * (p.stallMode === 'hold' ? 2.65 : p.stallMode === 'lock' ? 2.55 : 2.45);
+            const snapSpd = (p.cruiseSpd || 460) * (p.stallMode === 'hold' ? 2.85 : p.stallMode === 'lock' ? 2.75 : 2.65);
             p.vx = Math.cos(p.angle) * snapSpd;
             p.vy = Math.sin(p.angle) * snapSpd;
-            p.dmg *= 1.24;
-            p.life = Math.min(p.life, 1.55);
+            p.dmg *= 1.38;
+            p.life = Math.min(p.life, 1.65);
             this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 2.1, p.accent || '#38bdf8');
           }
         } else {

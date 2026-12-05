@@ -4,14 +4,14 @@ import {
   GAME_MODES, STAT_DEFS, ALL_STAT_DEFS, SMASHER_BLOCKED_STATS, SCAVENGER_BLOCKED_STATS, SCAVENGER_ONLY_STATS,
   SPECIAL_STAT_DEFS, SPECIAL_STAT_COST, getSpecialStatCost,
   UPGRADE_CARD_COLORS, TEAM_COLORS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL,
-} from './config.js?v=44';
-import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=44';
-import { renderTankPreview } from './renderer.js?v=44';
-import { sfx } from './audio.js?v=44';
-import { ClassTreeView } from './tree.js?v=44';
-import { tooltip } from './tooltip.js?v=44';
-import { sanitizeRoomCode, generateRoomCode } from './net.js?v=44';
-import { progression } from './progression.js?v=44';
+} from './config.js?v=45';
+import { TANKS, TIER_LEVELS, getAvailableUpgrades } from './tanks.js?v=45';
+import { renderTankPreview } from './renderer.js?v=45';
+import { sfx } from './audio.js?v=45';
+import { ClassTreeView } from './tree.js?v=45';
+import { tooltip } from './tooltip.js?v=45';
+import { sanitizeRoomCode, generateRoomCode } from './net.js?v=45';
+import { progression } from './progression.js?v=45';
 
 export function formatScore(n) {
   const v = Math.round(n || 0);
@@ -452,7 +452,7 @@ export class GameUI {
       if (this.net?.isGuest()) {
         this.net.sendAction('ignoreUpgrade');
         if (p.classId === 'tank' && p.ignoredTier < 2) {
-          this.pushToast('Lv 15 upgrades skipped — reach Lv 20 for Scavenger / Brawler, or Lv 25 for Smol!');
+          this.pushToast('Lv 15 upgrades skipped — reach Lv 20 for Scavenger / Brawler / Trickster, or Lv 25 for Smol!');
         } else if (p.classId === 'tank' && p.ignoredTier === 2) {
           this.pushToast('Lv 20 upgrades skipped — reach Lv 25 as Basic Tank to unlock Smol!');
         }
@@ -473,7 +473,7 @@ export class GameUI {
       this.upgradeSig = '';
       this.updateUpgrades();
       if (p.classId === 'tank' && p.ignoredTier === 2) {
-        this.pushToast('Lv 15 upgrades skipped — reach Lv 20 for Scavenger / Brawler, or Lv 25 for Smol!');
+        this.pushToast('Lv 15 upgrades skipped — reach Lv 20 for Scavenger / Brawler / Trickster, or Lv 25 for Smol!');
       } else if (p.classId === 'tank' && p.ignoredTier === 3) {
         this.pushToast('Lv 20 upgrades skipped — reach Lv 25 as Basic Tank to unlock Smol!');
       }
