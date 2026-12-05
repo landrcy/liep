@@ -2,10 +2,10 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=45';
-import { applyBranchExpansions } from './tanks_expansions.js?v=45';
-import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=45';
-import { applyTricksterPath } from './tanks_trickster.js?v=45';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=46';
+import { applyBranchExpansions } from './tanks_expansions.js?v=46';
+import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=46';
+import { applyTricksterPath } from './tanks_trickster.js?v=46';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;
@@ -7324,6 +7324,20 @@ for (const [id, def] of Object.entries(TANKS)) {
 
   // Auto-assign path-specific Special Stat for every tank after Tier 1
   if (def.specialStat === undefined && id !== 'tank') {
+    const RAPID_FIRE_IDS = new Set([
+      'machine_gun', 'gunner', 'sprayer', 'streamliner', 'minigun', 'vulcan_sprayer',
+      'tempest_rotary', 'gatling_titan', 'hurricane', 'mg_t8_gatling', 'mg_t9_firestorm',
+      'megaship_mg_vulcan', 'dominator_gunner',
+    ]);
+    const FAN_BARRAGE_IDS = new Set([
+      'triple_shot', 'penta_shot', 'spread_shot', 'deca_shot', 'starburst',
+      'bullet_nova', 'sovereign_barrage', 'twin_t8_nova', 'twin_t9_tempest', 'boss_fallen_penta',
+    ]);
+    const RING_STORM_IDS = new Set([
+      'flank_guard', 'quad_tank', 'twin_flank', 'octo_tank', 'triple_twin', 'quad_twin',
+      'hexa_tank', 'hexa_twin', 'dodeca_tank', 'storm_octo', 'cyclone_octo', 'deca_ring',
+      'dodeca_storm', 'supernova_ring', 'boss_fallen_octo',
+    ]);
     const projs = new Set([
       ...def.barrels.map((br) => br.proj),
       ...def.turrets.map((tr) => tr.proj),
@@ -7332,6 +7346,10 @@ for (const [id, def] of Object.entries(TANKS)) {
     else if (def.shotgun) def.specialStat = 'shotgunChoke';
     else if (def.bloated) def.specialStat = 'bloatReservoir';
     else if (def.necroConvert) def.specialStat = 'necroCap';
+    else if (projs.has('stallBullet')) def.specialStat = 'stallTempo';
+    else if (projs.has('amalgamBullet')) def.specialStat = 'amalgamFusion';
+    else if (projs.has('scaleBullet')) def.specialStat = 'scaleMorph';
+    else if (projs.has('helixBullet')) def.specialStat = 'helixOrbit';
     else if (projs.has('plasmaBeam')) def.specialStat = 'prismPierce';
     else if (projs.has('teslaArc')) def.specialStat = 'electricRange';
     else if (projs.has('vortexOrb')) def.specialStat = 'vortexPull';
@@ -7342,11 +7360,14 @@ for (const [id, def] of Object.entries(TANKS)) {
     else if (projs.has('trap') || projs.has('trapShell')) def.specialStat = 'trapLife';
     else if (def.maxDrones || projs.has('drone') || projs.has('minion') || projs.has('swarm') || projs.has('swarmPod')) def.specialStat = 'droneCap';
     else if (projs.has('autoShell')) def.specialStat = 'turretLock';
-    else if (projs.has('missile') || projs.has('skimmerShell') || projs.has('gliderShell') || projs.has('sidewinderShell')) def.specialStat = 'shellMass';
+    else if (projs.has('missile') || projs.has('skimmerShell') || projs.has('gliderShell') || projs.has('sidewinderShell')) def.specialStat = 'rocketSalvo';
     else if (THRUSTER_IDS.has(id)) def.specialStat = 'thrusterBoost';
     else if (HEAVY_SHELL_IDS.has(id)) def.specialStat = 'shellMass';
     else if (SNIPER_OPTICS_IDS.has(id)) def.specialStat = 'sniperZoom';
-    else if (AUTO_TURRET_IDS.has(id)) def.specialStat = 'turretLock';
+    else if (AUTO_TURRET_IDS.has(id) || (def.turrets.length > 0 && !RAPID_FIRE_IDS.has(id) && !FAN_BARRAGE_IDS.has(id) && !RING_STORM_IDS.has(id) && id.includes('auto'))) def.specialStat = 'turretLock';
+    else if (RAPID_FIRE_IDS.has(id)) def.specialStat = 'rapidFire';
+    else if (FAN_BARRAGE_IDS.has(id)) def.specialStat = 'fanBarrage';
+    else if (RING_STORM_IDS.has(id)) def.specialStat = 'ringStorm';
     else def.specialStat = 'bulletSpread';
   }
 }

@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=45';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=45';
-import { initBotBrain, updateBotAI } from './ai.js?v=45';
-import { sfx } from './audio.js?v=45';
+} from './config.js?v=46';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=46';
+import { initBotBrain, updateBotAI } from './ai.js?v=46';
+import { sfx } from './audio.js?v=46';
 
 let NEXT_ID = 1;
 
@@ -1768,7 +1768,7 @@ export class GameEngine {
     tank.radius = 22 * lvScale * def.sizeMult * sizeMod;
     const baseFullHp = (95 + (tank.level - 1) * 3.2 + tank.stats.maxHp * 48) * def.hpMult * specialHpMult;
     tank.bodyDmg = (14 + tank.stats.bodyDmg * 5.8) * def.bodyDmgMult * smolScale * (isMe ? this.getPlayerDmgMult() : 1);
-    tank.stomachCap = 12 + (scavCfg.stomachBonus || 0) + (tank.stats.stomachSize || 0) * 8;
+    tank.stomachCap = 12 + (scavCfg.stomachBonus || 0) + (tank.stats.stomachSize || 0) * 8 + this.getSpecialLevel(tank, 'stomachCap') * 8;
     tank.vacuumRange = (108 + (tank.stats.vacuumRange || 0) * 22) * (scavCfg.vacLenMult || 1);
 
     if (def.smol && !def.smolBossCore) {
@@ -2818,6 +2818,16 @@ export class GameEngine {
     const spElectric = this.getSpecialLevel(tank, 'electricRange');
     const spThrust = this.getSpecialLevel(tank, 'thrusterBoost');
     const spSplit = this.getSpecialLevel(tank, 'splitterCount');
+    const spMorph = this.getSpecialLevel(tank, 'scaleMorph');
+    const spStall = this.getSpecialLevel(tank, 'stallTempo');
+    const spAmalgam = this.getSpecialLevel(tank, 'amalgamFusion');
+    const spHelix = this.getSpecialLevel(tank, 'helixOrbit');
+    const spRapid = this.getSpecialLevel(tank, 'rapidFire');
+    const spFan = this.getSpecialLevel(tank, 'fanBarrage');
+    const spRing = this.getSpecialLevel(tank, 'ringStorm');
+    const spRocket = this.getSpecialLevel(tank, 'rocketSalvo');
+    const spBSize = this.getSpecialLevel(tank, 'bulletSize');
+    const spBVel = this.getSpecialLevel(tank, 'bulletVelocity');
 
     const spurtCount = (bloatShot && !isDroneType && barrel.proj !== 'plasmaBeam')
       ? Math.max(1, bloatShot.spurtCount || 1)
@@ -2825,7 +2835,7 @@ export class GameEngine {
     const bCharge = bloatShot ? clamp(bloatShot.charge || 0, 0, 1) : 0;
     const bCfg = bloatShot ? (bloatShot.cfg || {}) : null;
 
-    const effSpread = barrel.spread * Math.pow(0.76, spSpread);
+    const effSpread = barrel.spread * Math.pow(0.76, spSpread) * (1 + spRapid * 0.12);
     const baseAimAngle = tank.angle + barrel.angle;
     const angle = baseAimAngle + (Math.random() - 0.5) * effSpread;
     const cosA = Math.cos(baseAimAngle);
@@ -2845,8 +2855,9 @@ export class GameEngine {
       const isRearJet = Math.abs(wrapAngle(barrel.angle)) > Math.PI * 0.55;
       const thrustMult = isRearJet ? (1 + spThrust * 0.20) : 1;
       const railRecoil = (spRail > 0 && barrel.proj === 'railSlug') ? (1 + spRail * 0.12) : 1;
+      const velRecoil = spBVel > 0 ? (1 + spBVel * 0.08) : 1;
       const spurtRecoil = spurtCount > 1 ? (1 + Math.min(0.65, (spurtCount - 1) * 0.16)) : 1;
-      const kick = (barrel.recoil * 58 * recoilScale * thrustMult * railRecoil * spurtRecoil) / Math.max(0.7, tank.radius / 22);
+      const kick = (barrel.recoil * 58 * recoilScale * thrustMult * railRecoil * velRecoil * spurtRecoil) / Math.max(0.7, tank.radius / 22);
       tank.vx -= Math.cos(angle) * kick;
       tank.vy -= Math.sin(angle) * kick;
     }
@@ -2883,6 +2894,36 @@ export class GameEngine {
     if (spSpread > 0) {
       bSpd *= 1 + spSpread * 0.045;
       penHp *= 1 + spSpread * 0.06;
+    }
+    if (spRapid > 0) {
+      bSpd *= 1 + spRapid * 0.05;
+      dmg *= Math.pow(0.97, spRapid);
+    }
+    if (spFan > 0) {
+      penHp *= 1 + spFan * 0.10;
+      bSize *= 1 + spFan * 0.08;
+      bSpd *= 1 + spFan * 0.06;
+    }
+    if (spRing > 0) {
+      penHp *= 1 + spRing * 0.09;
+    }
+    if (spBSize > 0 && !isDroneType) {
+      bSize *= 1 + spBSize * 0.11;
+      penHp *= 1 + spBSize * 0.10;
+      dmg *= 1 + spBSize * 0.08;
+    }
+    if (spBVel > 0) {
+      bSpd *= 1 + spBVel * 0.12;
+      penHp *= 1 + spBVel * 0.08;
+    }
+    if (spStall > 0 && barrel.proj === 'stallBullet') {
+      bSpd *= Math.pow(0.97, spStall);
+    }
+    if (spAmalgam > 0 && barrel.proj === 'amalgamBullet') {
+      bSpd *= Math.pow(0.97, spAmalgam);
+    }
+    if (spHelix > 0 && barrel.proj === 'helixBullet') {
+      penHp *= 1 + spHelix * 0.10;
     }
     if (spBlade > 0 && barrel.proj === 'boomerang') {
       penHp *= 1 + spBlade * 0.18;
@@ -2928,10 +2969,10 @@ export class GameEngine {
       mineShell: 12.0,
       decoyMine: 14.0,
       vortexOrb: tank.isBoss ? 2.15 : 3.8,
-      missile: 2.75,
-      skimmerShell: 3.15,
-      gliderShell: 3.10,
-      sidewinderShell: 3.25,
+      missile: 2.75 * (1 + spRocket * 0.10),
+      skimmerShell: 3.15 * (1 + spRocket * 0.10),
+      gliderShell: 3.10 * (1 + spRocket * 0.10),
+      sidewinderShell: 3.25 * (1 + spRocket * 0.10),
       autoShell: 3.35,
       trapShell: 3.10,
       swarmPod: 3.15,
@@ -2941,13 +2982,17 @@ export class GameEngine {
       necroDrone: 999,
       minion: 999,
       scaleBullet: barrel.scaleMode === 'grow' ? 2.65 : barrel.scaleMode === 'shrink' ? 2.35 : 2.55,
-      stallBullet: barrel.stallMode === 'hold' ? 6.2 : barrel.stallMode === 'blink' ? 2.45 : 2.85,
+      stallBullet: barrel.stallMode === 'hold' ? (6.2 + spStall * 0.4) : barrel.stallMode === 'blink' ? 2.45 : 2.85,
       amalgamBullet: barrel.amalgamMode === 'bola' ? 2.95 : 2.75,
       helixBullet: barrel.helixMode === 'halo' ? 12.0 : barrel.helixMode === 'spiro' ? 2.95 : 2.65,
     };
 
     const baseRange = def.baseChainRange || 110;
-    const projLife = lifeMap[barrel.proj] || 2.3;
+    let projLife = lifeMap[barrel.proj] || 2.3;
+    if (!isDroneType && projLife < 500) {
+      if (spRing > 0) projLife *= 1 + spRing * 0.14;
+      if (spBVel > 0) projLife *= 1 + spBVel * 0.10;
+    }
     const actualKind = barrel.proj === 'mineShell' ? 'springMine' : barrel.proj;
 
     // Balanced per-pellet scaling for multi-pellet Bloated cluster spurts (punchy burst while pressurized, slow trickle when empty — not 8x OP!)
@@ -2995,9 +3040,11 @@ export class GameEngine {
         ? (barrel.scaleMode === 'grow'
             ? Math.max(4.2, shotSize * (barrel.scaleMin ?? 0.44))
             : barrel.scaleMode === 'shrink'
-            ? shotSize * (barrel.scaleMax ?? 2.15)
+            ? shotSize * (barrel.scaleMax ?? 2.15) * (1 + spMorph * 0.14)
             : shotSize)
         : shotSize;
+      const effHoldCap = (barrel.holdCap || 0) + spStall * 4;
+      const effHaloCap = (barrel.haloCap || 0) + spHelix * 5;
       const proj = {
         id: NEXT_ID++,
         kind: actualKind,
@@ -3045,6 +3092,11 @@ export class GameEngine {
         vortexRadiusMult: 1 + spVortex * 0.15,
         bladeBonus: spBlade,
         railBonus: spRail,
+        rocketBonus: spRocket,
+        morphBonus: spMorph,
+        stallBonus: spStall,
+        amalgamBonus: spAmalgam,
+        helixBonus: spHelix,
         subFireTimer: actualKind === 'trapShell' ? 0.20 : 0.14,
         hitCooldowns: barrel.proj === 'railSlug' || barrel.proj === 'boomerang' || barrel.proj === 'vortexOrb' ? new Map() : null,
         returnPhase: false,
@@ -3054,26 +3106,26 @@ export class GameEngine {
         scaleMax: barrel.scaleMax ?? null,
         stallMode: barrel.stallMode || null,
         stallPhase: actualKind === 'stallBullet' ? (barrel.stallMode === 'blink' ? 'blink' : 'launch') : null,
-        stallTimer: actualKind === 'stallBullet' ? (barrel.stallMode === 'hold' ? (0.18 + Math.random() * 0.14) : 0.22) : 0,
-        blinkTimer: actualKind === 'stallBullet' && barrel.stallMode === 'blink' ? 0.26 : 0,
+        stallTimer: actualKind === 'stallBullet' ? (barrel.stallMode === 'hold' ? (0.18 + Math.random() * 0.14) : 0.18) : 0,
+        blinkTimer: actualKind === 'stallBullet' && barrel.stallMode === 'blink' ? 0.24 : 0,
         amalgamMode: barrel.amalgamMode || null,
-        maxMerges: barrel.maxMerges || 5,
+        maxMerges: (barrel.maxMerges || 5) + spAmalgam,
         mergeCount: 0,
         gluttonStacks: 0,
         bolaSpan: barrel.bolaSpan || 88,
         helixMode: barrel.helixMode || null,
-        helixAmp: barrel.helixAmp || 235,
-        helixFreq: barrel.helixFreq || 7.6,
+        helixAmp: (barrel.helixAmp || 235) * (1 + spHelix * 0.12),
+        helixFreq: (barrel.helixFreq || 7.6) * (1 + spHelix * 0.06),
         helixPhase: barrel.helixPhase != null ? barrel.helixPhase : ((tank._helixFlip = !(tank._helixFlip)) ? 0 : Math.PI),
         haloRadius: barrel.haloRadius || 2.35,
         haloOrbitAngle: shotAngle,
         haloReleased: false,
-        spiroTurn: barrel.spiroTurn ?? 1.45,
+        spiroTurn: (barrel.spiroTurn ?? 1.45) * (1 + spHelix * 0.08),
         age: 0,
       };
 
-      // Volley Hold cap: if holding >= holdCap suspended bullets, snap-release the oldest held shot cleanly!
-      if (actualKind === 'stallBullet' && barrel.stallMode === 'hold' && (barrel.holdCap || 0) > 0) {
+      // Volley Hold cap: if holding >= effHoldCap suspended bullets, snap-release the oldest held shot cleanly!
+      if (actualKind === 'stallBullet' && barrel.stallMode === 'hold' && effHoldCap > 0) {
         let heldCount = 0;
         let oldest = null;
         for (let hi = 0; hi < this.projectiles.length; hi++) {
@@ -3083,21 +3135,21 @@ export class GameEngine {
             if (!oldest || hp.age > oldest.age) oldest = hp;
           }
         }
-        if (heldCount >= barrel.holdCap && oldest) {
+        if (heldCount >= effHoldCap && oldest) {
           const aimX = tank.input?.aimX ?? (oldest.x + Math.cos(tank.angle) * 300);
           const aimY = tank.input?.aimY ?? (oldest.y + Math.sin(tank.angle) * 300);
           const ang = Math.atan2(aimY - oldest.y, aimX - oldest.x);
-          const snapSpd = (oldest.cruiseSpd || 460) * 2.65;
+          const snapSpd = (oldest.cruiseSpd || 460) * 2.85 * (1 + (oldest.stallBonus || 0) * 0.14);
           oldest.stallPhase = 'snapped';
           oldest.angle = ang;
           oldest.vx = Math.cos(ang) * snapSpd;
           oldest.vy = Math.sin(ang) * snapSpd;
-          oldest.life = Math.min(oldest.life, 1.55);
+          oldest.life = Math.min(oldest.life, 1.65);
         }
       }
 
-      // Halo Ring cap: if orbiting >= haloCap bullets, slingshot the oldest orbiting bullet outward cleanly!
-      if (actualKind === 'helixBullet' && barrel.helixMode === 'halo' && (barrel.haloCap || 0) > 0) {
+      // Halo Ring cap: if orbiting >= effHaloCap bullets, slingshot the oldest orbiting bullet outward cleanly!
+      if (actualKind === 'helixBullet' && barrel.helixMode === 'halo' && effHaloCap > 0) {
         let orbitCount = 0;
         let oldest = null;
         for (let hi = 0; hi < this.projectiles.length; hi++) {
@@ -3107,17 +3159,17 @@ export class GameEngine {
             if (!oldest || hp.age > oldest.age) oldest = hp;
           }
         }
-        if (orbitCount >= barrel.haloCap && oldest) {
+        if (orbitCount >= effHaloCap && oldest) {
           const aimX = tank.input?.aimX ?? (oldest.x + Math.cos(tank.angle) * 300);
           const aimY = tank.input?.aimY ?? (oldest.y + Math.sin(tank.angle) * 300);
           const ang = Math.atan2(aimY - oldest.y, aimX - oldest.x);
-          const flingSpd = (oldest.cruiseSpd || 480) * 2.2;
+          const flingSpd = (oldest.cruiseSpd || 480) * 2.45 * (1 + (oldest.helixBonus || 0) * 0.10);
           oldest.haloReleased = true;
           oldest.angle = ang;
           oldest.vx = Math.cos(ang) * flingSpd;
           oldest.vy = Math.sin(ang) * flingSpd;
-          oldest.life = 1.9;
-          oldest.maxLife = 1.9;
+          oldest.life = 2.0;
+          oldest.maxLife = 2.0;
         }
       }
 
@@ -4958,12 +5010,14 @@ export class GameEngine {
 
   growGluttonBullet(p) {
     if (!p || p.hp <= 0 || p.life <= 0) return;
-    if ((p.gluttonStacks || 0) >= 10) return;
+    const aB = p.amalgamBonus || 0;
+    const maxStacks = 10 + aB;
+    if ((p.gluttonStacks || 0) >= maxStacks) return;
     p.gluttonStacks = (p.gluttonStacks || 0) + 1;
-    p.radius = Math.min(54, p.radius * 1.15);
-    p.dmg *= 1.24;
+    p.radius = Math.min(58, p.radius * 1.15);
+    p.dmg *= 1.24 + aB * 0.03;
     const bonusHp = (p.maxHp || 12) * 0.38;
-    p.maxHp = (p.maxHp || 12) * 1.24;
+    p.maxHp = (p.maxHp || 12) * (1.24 + aB * 0.03);
     p.hp = Math.min(p.maxHp, p.hp + bonusHp);
     p.life = Math.min(p.maxLife + 1.8, p.life + 0.45);
     this.spawnRingFx(p.x, p.y, p.radius * 0.55, p.radius * 2.0, p.accent || '#fb7185');
@@ -4996,24 +5050,26 @@ export class GameEngine {
       const p = this.projectiles[i];
       if (p.ownerId !== tank.id || p.hp <= 0 || p.life <= 0) continue;
       if (p.kind === 'stallBullet' && p.stallMode === 'hold' && p.stallPhase !== 'snapped') {
+        const sB = p.stallBonus || 0;
         const ang = Math.atan2(aimY - p.y, aimX - p.x);
-        const snapSpd = (p.cruiseSpd || 460) * 2.85;
+        const snapSpd = (p.cruiseSpd || 460) * 2.85 * (1 + sB * 0.14);
         p.stallPhase = 'snapped';
         p.angle = ang;
         p.vx = Math.cos(ang) * snapSpd;
         p.vy = Math.sin(ang) * snapSpd;
-        p.dmg *= 1.40;
+        p.dmg *= 1.40 * (1 + sB * 0.14);
         p.life = Math.min(p.life, 1.75);
         this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 2.0, p.accent || '#facc15');
         released++;
       } else if (p.kind === 'helixBullet' && p.helixMode === 'halo' && !p.haloReleased) {
+        const hB = p.helixBonus || 0;
         const ang = Math.atan2(aimY - p.y, aimX - p.x) + (Math.random() - 0.5) * 0.08;
-        const flingSpd = (p.cruiseSpd || 480) * 2.45;
+        const flingSpd = (p.cruiseSpd || 480) * 2.45 * (1 + hB * 0.10);
         p.haloReleased = true;
         p.angle = ang;
         p.vx = Math.cos(ang) * flingSpd;
         p.vy = Math.sin(ang) * flingSpd;
-        p.dmg *= 1.35;
+        p.dmg *= 1.35 * (1 + hB * 0.12);
         p.life = 2.10;
         p.maxLife = 2.10;
         this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 1.9, p.accent || '#e879f9');
@@ -5054,12 +5110,14 @@ export class GameEngine {
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const d2 = dx * dx + dy * dy;
-          const touchR = a.radius + b.radius + 9;
+          const aB = Math.max(a.amalgamBonus || 0, b.amalgamBonus || 0);
+          const touchR = a.radius + b.radius + 9 + aB * 1.5;
           const maxM = Math.max(a.maxMerges || 5, b.maxMerges || 5);
           const totalM = (a.mergeCount || 0) + (b.mergeCount || 0) + 1;
           if (totalM > maxM) continue;
+          const pullR = 155 + aB * 24;
           if (d2 <= touchR * touchR && a.age >= 0.05 && b.age >= 0.05) {
-            // FUSE b into a (preserving 95% dmg + 100% HP!)
+            // FUSE b into a (preserving 95%+ dmg & 100% HP!)
             const wA = a.radius * a.radius;
             const wB = b.radius * b.radius;
             const wSum = wA + wB || 1;
@@ -5067,22 +5125,22 @@ export class GameEngine {
             a.y = (a.y * wA + b.y * wB) / wSum;
             a.vx = (a.vx * wA + b.vx * wB) / wSum * 1.05;
             a.vy = (a.vy * wA + b.vy * wB) / wSum * 1.05;
-            a.radius = Math.min(52, Math.hypot(a.radius, b.radius) * 0.97);
-            a.dmg += b.dmg * 0.95;
+            a.radius = Math.min(56, Math.hypot(a.radius, b.radius) * 0.97);
+            a.dmg += b.dmg * (0.95 + aB * 0.08);
             a.hp += b.hp;
             a.maxHp += b.maxHp;
             a.kbPower = Math.min(2.8, (a.kbPower || 0.5) + (b.kbPower || 0.5) * 0.60);
             a.life = Math.min(a.maxLife + 1.6, Math.max(a.life, b.life) + 0.38);
             a.mergeCount = totalM;
-            a.gluttonStacks = Math.min(10, (a.gluttonStacks || 0) + (b.gluttonStacks || 0));
+            a.gluttonStacks = Math.min(10 + aB, (a.gluttonStacks || 0) + (b.gluttonStacks || 0));
             b.hp = 0;
             b.life = 0;
             b._caught = true;
             this.spawnRingFx(a.x, a.y, a.radius * 0.55, a.radius * 2.1, a.accent || '#f472b6');
-          } else if (d2 < 155 * 155 && d2 > 9) {
+          } else if (d2 < pullR * pullR && d2 > 9) {
             // Magnetic convergence pull so converging streams weld cleanly!
             const d = Math.sqrt(d2);
-            const pull = (1 - d / 155) * 460 * dt;
+            const pull = (1 - d / pullR) * (460 * (1 + aB * 0.22)) * dt;
             const nx = dx / d;
             const ny = dy / d;
             a.vx += nx * pull;
@@ -5099,12 +5157,13 @@ export class GameEngine {
       const a = bolas[i];
       const b = a._partner;
       if (!b || b.hp <= 0 || b.life <= 0 || a.id > b.id) continue;
+      const aB = Math.max(a.amalgamBonus || 0, b.amalgamBonus || 0);
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const dist = Math.hypot(dx, dy) || 1;
       const nx = dx / dist;
       const ny = dy / dist;
-      const targetSpan = a.bolaSpan || 88;
+      const targetSpan = (a.bolaSpan || 88) + aB * 14;
       // Spring-enforce tether length & maintain crisp rotary whip spin
       const err = dist - targetSpan;
       const corr = err * 0.42;
@@ -5124,7 +5183,7 @@ export class GameEngine {
       const tx = -ny * spinDir;
       const ty = nx * spinDir;
       const curSpin = (b.vx - a.vx) * tx + (b.vy - a.vy) * ty;
-      const wantSpin = 470;
+      const wantSpin = 470 + aB * 35;
       const spinBoost = clamp((wantSpin - curSpin) * 4.5, -260, 260) * dt;
       a.vx -= tx * spinBoost * 0.5;
       a.vy -= ty * spinBoost * 0.5;
@@ -5136,7 +5195,7 @@ export class GameEngine {
       const mx = (a.x + b.x) * 0.5;
       const my = (a.y + b.y) * 0.5;
       const halfSpan = dist * 0.5 + 26;
-      const sliceDps = (a.dmg + b.dmg) * 3.4;
+      const sliceDps = (a.dmg + b.dmg) * 3.4 * (1 + aB * 0.18);
 
       this.forEachNear('tanks', mx, my, halfSpan + 60, (t) => {
         if (!t.alive || t.id === a.ownerId || (a.team && t.team === a.team)) return;
@@ -5992,7 +6051,7 @@ export class GameEngine {
 
     // 2. Stomach Digestion: active slots = 3 + class bonus + Eat Count [0] (extra stored items wait in queue!)
     if (tank.stomach && tank.stomach.length > 0) {
-      const ratePerItem = (0.275 + eatLv * 0.14) * (cfg.eatSpeedMult || 1.0);
+      const ratePerItem = (0.275 + eatLv * 0.14) * (cfg.eatSpeedMult || 1.0) * (1 + this.getSpecialLevel(tank, 'stomachCap') * 0.12);
       const activeCount = Math.min(this.getScavengerEatSlots(tank), tank.stomach.length);
       let anyFinished = false;
       for (let i = 0; i < activeCount; i++) {
@@ -7071,7 +7130,9 @@ export class GameEngine {
       const spSniper = this.getSpecialLevel(tank, 'sniperZoom');
       const spSwarmWeight = this.getSpecialLevel(tank, 'necroCap') + this.getSpecialLevel(tank, 'droneCap');
       const spBloatWeight = this.getSpecialLevel(tank, 'bloatReservoir');
-      const specialSpdMult = (1 + spThrust * 0.05) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight);
+      const spRingSpd = this.getSpecialLevel(tank, 'ringStorm');
+      const spFanWeight = this.getSpecialLevel(tank, 'fanBarrage');
+      const specialSpdMult = (1 + spThrust * 0.05 + spRingSpd * 0.06) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight) * Math.pow(0.965, spFanWeight);
       const lvSlow = Math.max(0.76, 1 - (tank.level - 1) * 0.0020);
       if (tank.slowTimer > 0) {
         tank.slowTimer = Math.max(0, tank.slowTimer - dt);
@@ -7310,8 +7371,10 @@ export class GameEngine {
         * Math.pow(1.058, this.getSpecialLevel(tank, 'clusterYield'))
         * Math.pow(1.052, this.getSpecialLevel(tank, 'railPierce') + this.getSpecialLevel(tank, 'splitterCount'))
         * Math.pow(1.047, this.getSpecialLevel(tank, 'electricRange'))
-        * Math.pow(1.042, this.getSpecialLevel(tank, 'vortexPull') + this.getSpecialLevel(tank, 'bladeArc') + this.getSpecialLevel(tank, 'trapLife'))
-        * Math.pow(1.036, this.getSpecialLevel(tank, 'prismPierce'));
+        * Math.pow(1.042, this.getSpecialLevel(tank, 'vortexPull') + this.getSpecialLevel(tank, 'bladeArc') + this.getSpecialLevel(tank, 'trapLife') + this.getSpecialLevel(tank, 'rocketSalvo') + this.getSpecialLevel(tank, 'bulletSize'))
+        * Math.pow(1.036, this.getSpecialLevel(tank, 'prismPierce') + this.getSpecialLevel(tank, 'ringStorm'))
+        * Math.pow(1.031, this.getSpecialLevel(tank, 'scaleMorph') + this.getSpecialLevel(tank, 'helixOrbit'))
+        * Math.pow(0.915, this.getSpecialLevel(tank, 'rapidFire'));
       const basePeriod = (0.56 * Math.pow(0.915, tank.stats.reload) * specialReloadMult)
         / (isMe ? (this.admin.infReload ? 3.5 : 1) * this.admin.reloadMult : 1);
 
@@ -7899,7 +7962,9 @@ export class GameEngine {
         }
         p.subFireTimer -= dt;
         if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
-          p.subFireTimer = 0.15;
+          const rB = p.rocketBonus || 0;
+          const rPow = 1 + rB * 0.14;
+          p.subFireTimer = 0.15 / (1 + rB * 0.16);
           const back = p.angle + Math.PI + (Math.random() - 0.5) * 0.34;
           this.projectiles.push({
             id: NEXT_ID++,
@@ -7915,9 +7980,9 @@ export class GameEngine {
             vy: Math.sin(back) * 270,
             angle: back,
             radius: Math.max(4.5, p.radius * 0.42),
-            hp: p.maxHp * 0.22,
-            maxHp: p.maxHp * 0.22,
-            dmg: p.dmg * 0.28,
+            hp: p.maxHp * 0.22 * rPow,
+            maxHp: p.maxHp * 0.22 * rPow,
+            dmg: p.dmg * 0.28 * rPow,
             kbPower: (p.kbPower || 1) * 0.42,
             life: 0.72,
             maxLife: 0.72,
@@ -7934,7 +7999,9 @@ export class GameEngine {
         p.angle = p.spinAngle;
         p.subFireTimer -= dt;
         if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
-          p.subFireTimer = nB >= 4 ? 0.19 : nB >= 3 ? 0.17 : 0.14;
+          const rB = p.rocketBonus || 0;
+          const rPow = 1 + rB * 0.14;
+          p.subFireTimer = (nB >= 4 ? 0.19 : nB >= 3 ? 0.17 : 0.14) / (1 + rB * 0.16);
           for (let sb = 0; sb < nB; sb++) {
             const ba = p.spinAngle + (sb * Math.PI * 2) / nB;
             const c = Math.cos(ba), s = Math.sin(ba);
@@ -7952,9 +8019,9 @@ export class GameEngine {
               vy: p.vy * 0.28 + s * 330,
               angle: ba,
               radius: Math.max(4.5, p.radius * 0.40),
-              hp: p.maxHp * 0.22,
-              maxHp: p.maxHp * 0.22,
-              dmg: p.dmg * 0.26,
+              hp: p.maxHp * 0.22 * rPow,
+              maxHp: p.maxHp * 0.22 * rPow,
+              dmg: p.dmg * 0.26 * rPow,
               kbPower: (p.kbPower || 1) * 0.36,
               life: 0.72,
               maxLife: 0.72,
@@ -7973,7 +8040,9 @@ export class GameEngine {
         }
         p.subFireTimer -= dt;
         if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
-          p.subFireTimer = 0.16;
+          const rB = p.rocketBonus || 0;
+          const rPow = 1 + rB * 0.14;
+          p.subFireTimer = 0.16 / (1 + rB * 0.16);
           for (const side of [-1, 1]) {
             const ba = p.angle + side * 2.48; // ±142° classic Glider angled thrusters
             const c = Math.cos(ba), s = Math.sin(ba);
@@ -7991,9 +8060,9 @@ export class GameEngine {
               vy: s * 310,
               angle: ba,
               radius: Math.max(4.5, p.radius * 0.38),
-              hp: p.maxHp * 0.20,
-              maxHp: p.maxHp * 0.20,
-              dmg: p.dmg * 0.25,
+              hp: p.maxHp * 0.20 * rPow,
+              maxHp: p.maxHp * 0.20 * rPow,
+              dmg: p.dmg * 0.25 * rPow,
               kbPower: (p.kbPower || 1) * 0.36,
               life: 0.76,
               maxLife: 0.76,
@@ -8013,7 +8082,9 @@ export class GameEngine {
         p.angle = Math.atan2(p.vy, p.vx);
         p.subFireTimer -= dt;
         if (p.subFireTimer <= 0 && this.projectiles.length < 950) {
-          p.subFireTimer = 0.15;
+          const rB = p.rocketBonus || 0;
+          const rPow = 1 + rB * 0.14;
+          p.subFireTimer = 0.15 / (1 + rB * 0.16);
           const back = p.angle + Math.PI + (Math.random() - 0.5) * 0.22;
           this.projectiles.push({
             id: NEXT_ID++,
@@ -8029,9 +8100,9 @@ export class GameEngine {
             vy: Math.sin(back) * 250,
             angle: back,
             radius: Math.max(4.5, p.radius * 0.40),
-            hp: p.maxHp * 0.21,
-            maxHp: p.maxHp * 0.21,
-            dmg: p.dmg * 0.26,
+            hp: p.maxHp * 0.21 * rPow,
+            maxHp: p.maxHp * 0.21 * rPow,
+            dmg: p.dmg * 0.26 * rPow,
             kbPower: (p.kbPower || 1) * 0.40,
             life: 0.68,
             maxLife: 0.68,
@@ -8574,9 +8645,12 @@ export class GameEngine {
         });
       } else if (p.kind === 'scaleBullet') {
         // Trickster Scaler: Growing snowballs, Shrinking hyper-needles, or Rhythmic Pulsar orbs!
-        const u = clamp(p.age / Math.max(0.25, p.maxLife), 0, 1);
-        const sMin = p.scaleMin ?? 0.44;
-        const sMax = p.scaleMax ?? 2.60;
+        const mB = p.morphBonus || 0;
+        const morphRate = 1 + mB * 0.10;
+        const u = clamp((p.age * morphRate) / Math.max(0.25, p.maxLife), 0, 1);
+        const sMin = (p.scaleMin ?? 0.44) * Math.pow(0.92, mB);
+        const sMax = (p.scaleMax ?? 2.60) * (1 + mB * 0.14);
+        const mDmgMult = 1 + mB * 0.12;
         const baseR = p.baseRadius || p.radius;
         const baseD = p.baseDmg || p.dmg;
         const baseH = p.baseHp || p.maxHp;
@@ -8584,9 +8658,9 @@ export class GameEngine {
         let mult = 1;
         if (p.scaleMode === 'grow') {
           mult = sMin + (sMax - sMin) * Math.pow(u, 0.72);
-          p.dmg = baseD * (0.74 + mult * 0.54);
+          p.dmg = baseD * (0.74 + mult * 0.54) * mDmgMult;
           const prevMax = p.maxHp || baseH;
-          const nextMax = baseH * (0.78 + mult * 0.54);
+          const nextMax = baseH * (0.78 + mult * 0.54) * (1 + mB * 0.08);
           if (nextMax > prevMax) {
             p.hp += (nextMax - prevMax) * 0.92;
             p.maxHp = nextMax;
@@ -8596,32 +8670,33 @@ export class GameEngine {
         } else if (p.scaleMode === 'shrink') {
           mult = sMax - (sMax - sMin) * Math.pow(u, 0.85);
           const normShrink = clamp((sMax - mult) / Math.max(0.1, sMax - sMin), 0, 1);
-          const wantSpd = baseS * (0.84 + normShrink * 1.56);
+          const wantSpd = baseS * (0.84 + normShrink * (1.56 + mB * 0.16));
           const curSpd = Math.hypot(p.vx, p.vy) || 1;
           p.vx = (p.vx / curSpd) * wantSpd;
           p.vy = (p.vy / curSpd) * wantSpd;
-          p.dmg = baseD * (1.14 + normShrink * 0.68);
+          p.dmg = baseD * (1.14 + normShrink * 0.68) * mDmgMult;
         } else {
           // Pulsar: rhythmic breathing expansion/contraction mid-flight!
-          const wave = 0.5 + 0.5 * Math.sin(p.age * 9.5 + (p.helixPhase || 0));
+          const wave = 0.5 + 0.5 * Math.sin(p.age * (9.5 + mB * 0.9) + (p.helixPhase || 0));
           mult = sMin + (sMax - sMin) * wave;
-          p.dmg = baseD * (0.88 + wave * 0.86);
+          p.dmg = baseD * (0.88 + wave * 0.86) * mDmgMult;
           p.vx *= bulletDrag;
           p.vy *= bulletDrag;
         }
-        p.radius = clamp(baseR * mult, 4.4, 58);
+        p.radius = clamp(baseR * mult, 3.8, 66);
         if (Math.hypot(p.vx, p.vy) > 12) p.angle = Math.atan2(p.vy, p.vx);
       } else if (p.kind === 'stallBullet') {
         // Trickster Stallshot: Hover-Snap, Hover-Lock, Right-Click Volley Hold, or Blink-Skip!
+        const sB = p.stallBonus || 0;
         if (p.stallMode === 'blink') {
           p.vx *= bulletDrag;
           p.vy *= bulletDrag;
           p.blinkTimer = (p.blinkTimer ?? 0.24) - dt;
           if (p.blinkTimer <= 0) {
-            p.blinkTimer = 0.25;
+            p.blinkTimer = Math.max(0.16, 0.25 - sB * 0.015);
             const bSpd = Math.hypot(p.vx, p.vy);
             const ang = bSpd > 10 ? Math.atan2(p.vy, p.vx) : p.angle;
-            const jumpDist = 132;
+            const jumpDist = 132 + sB * 22;
             const nx = clamp(p.x + Math.cos(ang) * jumpDist, p.radius + 4, this.arenaW - p.radius - 4);
             const ny = clamp(p.y + Math.sin(ang) * jumpDist, p.radius + 4, this.arenaH - p.radius - 4);
             let blocked = false;
@@ -8643,7 +8718,7 @@ export class GameEngine {
           p.stallTimer = (p.stallTimer ?? 0.18) - dt;
           if (p.stallTimer <= 0) {
             p.stallPhase = 'hover';
-            p.stallTimer = p.stallMode === 'hold' ? 5.6 : 0.22;
+            p.stallTimer = p.stallMode === 'hold' ? (5.6 + sB * 0.4) : Math.max(0.14, 0.22 - sB * 0.014);
           }
         } else if (p.stallPhase === 'hover') {
           const brake = Math.pow(0.74, dt * 60);
@@ -8654,8 +8729,9 @@ export class GameEngine {
             let aimX = owner.input?.aimX ?? (p.x + Math.cos(p.angle) * 200);
             let aimY = owner.input?.aimY ?? (p.y + Math.sin(p.angle) * 200);
             if (p.stallMode === 'lock') {
-              let bestD = 780;
-              this.forEachNear('tanks', p.x, p.y, 780, (t) => {
+              const lockR = 780 + sB * 90;
+              let bestD = lockR;
+              this.forEachNear('tanks', p.x, p.y, lockR, (t) => {
                 if (!t.alive || t.id === p.ownerId || (p.team && t.team === p.team) || (t.stealthAlpha ?? 1) < 0.25) return;
                 const d = Math.hypot(t.x - p.x, t.y - p.y);
                 if (d < bestD) { bestD = d; aimX = t.x; aimY = t.y; }
@@ -8665,10 +8741,10 @@ export class GameEngine {
           }
           if (p.stallTimer <= 0 || !owner || !owner.alive) {
             p.stallPhase = 'snapped';
-            const snapSpd = (p.cruiseSpd || 460) * (p.stallMode === 'hold' ? 2.85 : p.stallMode === 'lock' ? 2.75 : 2.65);
+            const snapSpd = (p.cruiseSpd || 460) * (p.stallMode === 'hold' ? 2.85 : p.stallMode === 'lock' ? 2.75 : 2.65) * (1 + sB * 0.14);
             p.vx = Math.cos(p.angle) * snapSpd;
             p.vy = Math.sin(p.angle) * snapSpd;
-            p.dmg *= 1.38;
+            p.dmg *= 1.38 * (1 + sB * 0.14);
             p.life = Math.min(p.life, 1.65);
             this.spawnRingFx(p.x, p.y, p.radius * 0.45, p.radius * 2.1, p.accent || '#38bdf8');
           }
@@ -10055,7 +10131,9 @@ export class GameEngine {
     const spSniper = this.getSpecialLevel(tank, 'sniperZoom');
     const spSwarmWeight = this.getSpecialLevel(tank, 'necroCap') + this.getSpecialLevel(tank, 'droneCap');
     const spBloatWeight = this.getSpecialLevel(tank, 'bloatReservoir');
-    const specialSpdMult = (1 + spThrust * 0.05) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight);
+    const spRingSpd = this.getSpecialLevel(tank, 'ringStorm');
+    const spFanWeight = this.getSpecialLevel(tank, 'fanBarrage');
+    const specialSpdMult = (1 + spThrust * 0.05 + spRingSpd * 0.06) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight) * Math.pow(0.965, spFanWeight);
     const lvSlow = Math.max(0.76, 1 - ((tank.level || 1) - 1) * 0.0020);
     const slowMult = (tank.slowTimer || 0) > 0 ? clamp(tank.slowFactor || 0.55, 0.25, 1) : 1;
     const moveSpd = tank.stats?.moveSpd || 0;

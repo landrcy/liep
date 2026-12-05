@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=45';
-import { getSpecialStatCost } from './config.js?v=45';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=46';
+import { getSpecialStatCost } from './config.js?v=46';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -629,8 +629,10 @@ export function updateBotAI(tank, engine, dt) {
         const spDesired = Math.min(spCap, sk.id === 'god' || sk.id === 'expert' ? 5 : sk.id === 'high' ? 4 : 3);
         const spPriority = tank.specialKey === 'eatCount' ? 0.52
           : tank.specialKey === 'moreMinions' ? 0.45
-          : (tank.specialKey === 'prismPierce' || tank.specialKey === 'electricRange' || tank.specialKey === 'splitterCount') ? 0.38
-          : 0.24;
+          : (tank.specialKey === 'prismPierce' || tank.specialKey === 'electricRange' || tank.specialKey === 'splitterCount'
+            || tank.specialKey === 'scaleMorph' || tank.specialKey === 'stallTempo' || tank.specialKey === 'amalgamFusion'
+            || tank.specialKey === 'helixOrbit' || tank.specialKey === 'rapidFire' || tank.specialKey === 'rocketSalvo') ? 0.38
+          : 0.28;
         const wantSpecial = tank.specialKey
           && tank.skillPoints >= spCost
           && (tank.specialLevel || 0) < spDesired

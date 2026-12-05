@@ -1,10 +1,10 @@
 // L-Key Interactive Admin Panel — Instant 467-Class Switcher (incl. Secret 20-Tier Admin Path),
 // God/Overclock/One-Shot/Aura Powers, Boss Rush & Entity Spawner, Live Physics & World Chaos Tools
 
-import { GAME_MODES, MAX_LEVEL } from './config.js?v=45';
-import { TANKS, ALL_TANK_LIST } from './tanks.js?v=45';
-import { getTankPreviewDataURL } from './renderer.js?v=45';
-import { sfx } from './audio.js?v=45';
+import { GAME_MODES, MAX_LEVEL } from './config.js?v=46';
+import { TANKS, ALL_TANK_LIST } from './tanks.js?v=46';
+import { getTankPreviewDataURL } from './renderer.js?v=46';
+import { sfx } from './audio.js?v=46';
 
 export class AdminPanel {
   constructor(engine, ui) {
