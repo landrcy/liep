@@ -7,10 +7,10 @@ import {
   SPECIAL_STAT_DEFS, SPECIAL_STAT_MAX, SPECIAL_STAT_COST, getSpecialStatCost,
   GAME_MODES, ARENA_EVENT_DEFS, POLYGON_DEFS, LEVEL_XP, MAX_LEVEL, SKILL_CAP_LEVEL, BOT_NAMES,
   skillPointsForLevel, levelFromXp, lightenHex,
-} from './config.js?v=46';
-import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=46';
-import { initBotBrain, updateBotAI } from './ai.js?v=46';
-import { sfx } from './audio.js?v=46';
+} from './config.js?v=47';
+import { TANKS, getAvailableUpgrades, BOT_UPGRADE_CLASSES, createRandomMutantClassId, ensureMutantTankDef } from './tanks.js?v=47';
+import { initBotBrain, updateBotAI } from './ai.js?v=47';
+import { sfx } from './audio.js?v=47';
 
 let NEXT_ID = 1;
 
@@ -3988,6 +3988,345 @@ export class GameEngine {
     }
   }
 
+  // Reflecter Path Mechanics:
+  //   1. Infinity-lite Aura Field — smoothly slows incoming enemy bullets as they get closer (bullet-time, never permanently frozen!)
+  //   2. Curved Mirror Wall(s)    — reflects hostile bullets back cleanly (starting weaker at Lv 20, scaling stronger / aimed / splitting on higher tiers!)
+  updateReflecterAurasAndWalls(dt) {
+    const reflecters = [];
+    for (let ti = 0; ti < this.tanks.length; ti++) {
+      const t = this.tanks[ti];
+      if (t.wallFlash > 0) t.wallFlash = Math.max(0, t.wallFlash - dt * 3.8);
+      if (t._reflectSfxCd > 0) t._reflectSfxCd = Math.max(0, t._reflectSfxCd - dt);
+      if (!t.alive) continue;
+      const def = TANKS[t.classId];
+      if (def && (def.reflectWall || def.reflectAura)) {
+        reflecters.push({ tank: t, def });
+      }
+    }
+
+    for (let pi = 0; pi < this.projectiles.length; pi++) {
+      const p = this.projectiles[pi];
+      p._auraTouched = false;
+      if (p._reflectCd > 0) p._reflectCd = Math.max(0, p._reflectCd - dt);
+      if (p.auraSlowed > 0) p.auraSlowed = Math.max(0, p.auraSlowed - dt);
+    }
+
+    const extraReflected = [];
+    const DEG_TO_RAD = Math.PI / 180;
+
+    for (let ri = 0; ri < reflecters.length; ri++) {
+      const { tank, def } = reflecters[ri];
+      const spRef = this.getSpecialLevel(tank, 'reflectPower');
+
+      // --- A. Infinity-lite Bullet-Slowing Aura ---
+      const auraCfg = def.reflectAura;
+      if (auraCfg && !auraCfg.visualOnly) {
+        const auraR = (auraCfg.radius + spRef * 32) * clamp(tank.radius / 25, 0.90, 1.50);
+        const minSlow = clamp(auraCfg.minSlow - spRef * 0.03, 0.10, 0.85);
+        const dampK = 1 - Math.exp(-11.5 * dt);
+
+        for (let pi = 0; pi < this.projectiles.length; pi++) {
+          const p = this.projectiles[pi];
+          if (p.hp <= 0 || p.life <= 0 || p.ownerId === tank.id) continue;
+          if (tank.team && p.team && tank.team === p.team) continue;
+          if (p.kind === 'gojoPurple') continue;
+          if ((p.kind === 'gateNode' || p.kind === 'tripwireNode') && p.gateState !== 'fly') continue;
+
+          const pr = p.radius || 8;
+          const maxD = auraR + pr;
+          const dx = p.x - tank.x;
+          const dy = p.y - tank.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 > maxD * maxD) continue;
+
+          const curSpd = Math.hypot(p.vx, p.vy);
+          if (curSpd <= 22) continue;
+
+          const dist = Math.sqrt(d2);
+          p._auraOrigSpd = Math.max(p._auraOrigSpd || 0, curSpd);
+          const u = clamp(1 - dist / Math.max(1, maxD), 0, 1);
+          const slowFactor = 1 - (1 - minSlow) * Math.pow(u, 1.25);
+          const wantSpd = Math.max(38, p._auraOrigSpd * slowFactor);
+          if (curSpd > wantSpd) {
+            const nextSpd = curSpd + (wantSpd - curSpd) * dampK;
+            const scale = nextSpd / curSpd;
+            p.vx *= scale;
+            p.vy *= scale;
+          }
+          p._auraTouched = true;
+          p.auraSlowed = 0.24;
+          // Extend lifetime modestly while slowed so bullets linger visibly in dramatic bullet-time
+          if ((p._auraLifeBonus || 0) < 1.8 && p.life < 1.1) {
+            const add = Math.min(dt * 0.85, 1.8 - (p._auraLifeBonus || 0));
+            p.life += add;
+            p._auraLifeBonus = (p._auraLifeBonus || 0) + add;
+          }
+        }
+      }
+
+      // --- B. Curved Crystalline Mirror Wall Reflection ---
+      const wCfg = def.reflectWall;
+      if (wCfg && Array.isArray(wCfg.walls) && wCfg.walls.length) {
+        const wallR = tank.radius * (wCfg.distMult || 2.15) + 8;
+        const halfArc = Math.min(Math.PI, ((wCfg.arcDeg || 108) + spRef * 10) * 0.5 * DEG_TO_RAD);
+        const band = Math.max(14, tank.radius * 0.42);
+        const totalMult = (wCfg.powerMult ?? 0.62) * (1 + spRef * 0.12);
+        const splits = Math.max(1, wCfg.splitCount || 1);
+        const shardMult = splits > 1 ? totalMult / Math.pow(splits, 0.55) : totalMult;
+        const spdMult = wCfg.spdMult || 1.05;
+        const mirrorColor = wCfg.color || '#67e8f9';
+
+        for (let pi = 0; pi < this.projectiles.length; pi++) {
+          const p = this.projectiles[pi];
+          if (p.hp <= 0 || p.life <= 0 || p.ownerId === tank.id || p._reflectCd > 0) continue;
+          if (tank.team && p.team && tank.team === p.team) continue;
+          if (p.kind === 'gojoPurple') continue;
+          if ((p.kind === 'gateNode' || p.kind === 'tripwireNode') && p.gateState !== 'fly') continue;
+
+          const pr = p.radius || 8;
+          const minHitR = Math.max(tank.radius * 0.85, wallR - band - pr);
+          const maxHitR = wallR + band + pr;
+
+          // Check current position + half-tick swept midpoint so high-velocity sniper/rail shots never tunnel through!
+          let hitX = p.x;
+          let hitY = p.y;
+          let dx = hitX - tank.x;
+          let dy = hitY - tank.y;
+          let dist = Math.hypot(dx, dy);
+          if (dist < minHitR || dist > maxHitR) {
+            const mx = p.x - p.vx * dt * 0.5;
+            const my = p.y - p.vy * dt * 0.5;
+            const mdx = mx - tank.x;
+            const mdy = my - tank.y;
+            const mdist = Math.hypot(mdx, mdy);
+            if (mdist < minHitR || mdist > maxHitR) continue;
+            hitX = mx; hitY = my; dx = mdx; dy = mdy; dist = mdist;
+          }
+
+          if (dist < 0.001) continue;
+          const ang = Math.atan2(dy, dx);
+          let matchedWall = false;
+          for (let wi = 0; wi < wCfg.walls.length; wi++) {
+            if (Math.abs(wrapAngle(ang - (tank.angle + wCfg.walls[wi]))) <= halfArc) {
+              matchedWall = true;
+              break;
+            }
+          }
+          if (!matchedWall) continue;
+
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const radialVel = p.vx * nx + p.vy * ny;
+          if (radialVel > 95) continue; // Already flying sharply outward away from the mirror
+
+          // Push cleanly outside the reflective crystal face
+          const outR = wallR + band * 0.55 + pr + 2;
+          p.x = tank.x + nx * outR;
+          p.y = tank.y + ny * outR;
+
+          // Restore full speed (clearing any Aura slowdown) and apply reflection speed multiplier
+          const rawSpd = Math.max(p._auraOrigSpd || 0, Math.hypot(p.vx, p.vy), p.cruiseSpd || 0, 340);
+          const outSpd = clamp(rawSpd * spdMult, 320, 1650);
+
+          // Compute reflected heading: cursor-aimed Parry OR true curved specular bounce!
+          let baseAngle;
+          if (wCfg.aimReflect) {
+            const aimDx = (tank.input?.aimX ?? (tank.x + Math.cos(tank.angle) * 200)) - p.x;
+            const aimDy = (tank.input?.aimY ?? (tank.y + Math.sin(tank.angle) * 200)) - p.y;
+            baseAngle = (aimDx * aimDx + aimDy * aimDy > 36 * 36) ? Math.atan2(aimDy, aimDx) : tank.angle;
+          } else {
+            let rvx = p.vx - 2 * radialVel * nx;
+            let rvy = p.vy - 2 * radialVel * ny;
+            const rLen = Math.hypot(rvx, rvy) || 1;
+            const outDot = (rvx * nx + rvy * ny) / rLen;
+            if (outDot < 0.42) {
+              rvx = rvx / rLen + nx * 0.9;
+              rvy = rvy / rLen + ny * 0.9;
+            }
+            baseAngle = Math.atan2(rvy, rvx);
+          }
+
+          // Convert AI-guided minions/drones into clean high-speed reflected bolts so they don't snap back to their old master
+          if (p.kind === 'drone' || p.kind === 'necroDrone' || p.kind === 'swarm' || p.kind === 'minion' || p.kind === 'decoyMine' || p.kind === 'trap' || p.kind === 'gateNode' || p.kind === 'tripwireNode') {
+            p.kind = 'bullet';
+          }
+          if (p.kind === 'stallBullet') {
+            p.stallPhase = 'snapped';
+            p.stallTimer = 0;
+          }
+          if (p.kind === 'helixBullet' && p.helixMode === 'halo') {
+            p.haloReleased = true;
+          }
+
+          const newDmg = Math.max(1.5, (p.dmg || 8) * shardMult);
+          const newHp = Math.max(2, (p.hp || 10) * shardMult);
+          const newMaxHp = Math.max(newHp, (p.maxHp || newHp) * shardMult);
+          const spreadStep = splits > 1 ? 13 * DEG_TO_RAD : 0;
+          const startAng = baseAngle - spreadStep * (splits - 1) * 0.5;
+
+          // Update primary projectile (slot 0)
+          p.ownerId = tank.id;
+          p.ownerName = tank.name;
+          p.ownerClass = tank.classId;
+          p.team = tank.team;
+          p.color = tank.color;
+          p.accent = mirrorColor;
+          p.dmg = newDmg;
+          p.baseDmg = newDmg;
+          p.hp = newHp;
+          p.maxHp = newMaxHp;
+          p.baseHp = newMaxHp;
+          p.vx = Math.cos(startAng) * outSpd;
+          p.vy = Math.sin(startAng) * outSpd;
+          p.angle = startAng;
+          p.cruiseSpd = outSpd;
+          p.baseSpd = outSpd;
+          p._auraOrigSpd = 0;
+          p._auraTouched = false;
+          p.auraSlowed = 0;
+          p.infinitySlowed = false;
+          p.infinityFrozen = false;
+          p.reflected = true;
+          p._reflectCd = 0.20;
+          p.life = Math.max(p.life, 1.75);
+          p.maxLife = Math.max(p.maxLife || 1.75, p.life);
+          p.alpha = 1;
+          if (p.hitCooldowns) p.hitCooldowns.clear();
+
+          // Spawn additional Kaleidoscope / Prism split shards (slots 1..splits-1)
+          for (let si = 1; si < splits && this.projectiles.length + extraReflected.length < 950; si++) {
+            const sAng = startAng + spreadStep * si;
+            extraReflected.push({
+              id: NEXT_ID++,
+              kind: 'bullet',
+              ownerId: tank.id,
+              ownerName: tank.name,
+              ownerClass: tank.classId,
+              team: tank.team,
+              color: tank.color,
+              accent: mirrorColor,
+              x: p.x + Math.cos(sAng) * 4,
+              y: p.y + Math.sin(sAng) * 4,
+              vx: Math.cos(sAng) * outSpd,
+              vy: Math.sin(sAng) * outSpd,
+              angle: sAng,
+              cruiseSpd: outSpd,
+              baseSpd: outSpd,
+              radius: Math.max(5.5, pr * 0.92),
+              baseRadius: Math.max(5.5, pr * 0.92),
+              hp: newHp,
+              maxHp: newMaxHp,
+              baseHp: newMaxHp,
+              dmg: newDmg,
+              baseDmg: newDmg,
+              kbPower: p.kbPower ?? 0.85,
+              life: Math.max(1.65, p.life),
+              maxLife: Math.max(1.65, p.maxLife || 1.65),
+              alpha: 1,
+              reflected: true,
+              _reflectCd: 0.20,
+              age: 0,
+            });
+          }
+
+          tank.wallFlash = 1.0;
+          this.spawnRingFx(p.x, p.y, Math.max(4, pr * 0.5), Math.max(16, pr * 2.4), mirrorColor);
+          if (tank === this.player && (!tank._reflectSfxCd || tank._reflectSfxCd <= 0)) {
+            sfx.playShot('railSlug', 0.045);
+            tank._reflectSfxCd = 0.065;
+          }
+        }
+
+        // Physical crystalline wall bumper against hostile tanks & polygons ramming straight into the Mirror Wall
+        this.forEachNear('tanks', tank.x, tank.y, wallR + 115, (other) => {
+          if (!other.alive || other === tank) return;
+          if (tank.team && other.team && tank.team === other.team) return;
+          const dx = other.x - tank.x;
+          const dy = other.y - tank.y;
+          const minD = wallR + band * 0.45 + other.radius;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= minD * minD || d2 < 0.01) return;
+          const dist = Math.sqrt(d2);
+          const ang = Math.atan2(dy, dx);
+          let hitArc = false;
+          for (let wi = 0; wi < wCfg.walls.length; wi++) {
+            if (Math.abs(wrapAngle(ang - (tank.angle + wCfg.walls[wi]))) <= halfArc) {
+              hitArc = true;
+              break;
+            }
+          }
+          if (!hitArc) return;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          other.x = tank.x + nx * minD;
+          other.y = tank.y + ny * minD;
+          const inward = -(other.vx * nx + other.vy * ny);
+          if (inward > 0) {
+            other.vx += nx * (inward * 1.45 + 95);
+            other.vy += ny * (inward * 1.45 + 95);
+          }
+          tank.wallFlash = Math.max(tank.wallFlash || 0, 0.55);
+          if (other.invuln <= 0) {
+            other.hp -= (14 + tank.stats.bodyDmg * 4) * dt;
+            other.hitFlash = Math.max(other.hitFlash, 0.35);
+            other.lastHitBy = tank;
+          }
+        });
+
+        this.forEachNear('polys', tank.x, tank.y, wallR + 100, (poly) => {
+          if (poly.hp <= 0) return;
+          const dx = poly.x - tank.x;
+          const dy = poly.y - tank.y;
+          const minD = wallR + band * 0.40 + poly.radius;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= minD * minD || d2 < 0.01) return;
+          const dist = Math.sqrt(d2);
+          const ang = Math.atan2(dy, dx);
+          let hitArc = false;
+          for (let wi = 0; wi < wCfg.walls.length; wi++) {
+            if (Math.abs(wrapAngle(ang - (tank.angle + wCfg.walls[wi]))) <= halfArc) {
+              hitArc = true;
+              break;
+            }
+          }
+          if (!hitArc) return;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          poly.x = tank.x + nx * minD;
+          poly.y = tank.y + ny * minD;
+          poly.vx += nx * 130 * dt * 8;
+          poly.vy += ny * 130 * dt * 8;
+          poly.hp -= (22 + tank.stats.bodyDmg * 6) * dt;
+          poly.hitFlash = Math.max(poly.hitFlash || 0, 0.3);
+          poly.lastHitBy = tank;
+        });
+      }
+    }
+
+    if (extraReflected.length) {
+      for (let i = 0; i < extraReflected.length; i++) {
+        this.projectiles.push(extraReflected[i]);
+      }
+    }
+
+    // Smoothly restore velocity of projectiles that passed cleanly out of all Reflecter slow Auras
+    const restoreK = Math.min(1, dt * 6.5);
+    for (let pi = 0; pi < this.projectiles.length; pi++) {
+      const p = this.projectiles[pi];
+      if (!p._auraTouched && p._auraOrigSpd && !p.infinitySlowed && !p.infinityFrozen) {
+        const curSpd = Math.hypot(p.vx, p.vy);
+        if (curSpd > 15 && curSpd < p._auraOrigSpd * 0.985) {
+          const nextSpd = curSpd + (p._auraOrigSpd - curSpd) * restoreK;
+          const s = nextSpd / curSpd;
+          p.vx *= s;
+          p.vy *= s;
+        } else {
+          p._auraOrigSpd = 0;
+        }
+      }
+    }
+  }
+
   firePlasmaBeam(tank, sx, sy, angle, dmg, penHp, barrel, width, kbPower = 1) {
     const def = TANKS[tank.classId] || TANKS.tank;
     const maxLen = (def.beamRange || 440) + tank.stats.bulletSpd * 34;
@@ -7132,7 +7471,8 @@ export class GameEngine {
       const spBloatWeight = this.getSpecialLevel(tank, 'bloatReservoir');
       const spRingSpd = this.getSpecialLevel(tank, 'ringStorm');
       const spFanWeight = this.getSpecialLevel(tank, 'fanBarrage');
-      const specialSpdMult = (1 + spThrust * 0.05 + spRingSpd * 0.06) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight) * Math.pow(0.965, spFanWeight);
+      const spReflect = this.getSpecialLevel(tank, 'reflectPower');
+      const specialSpdMult = (1 + spThrust * 0.05 + spRingSpd * 0.06) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight) * Math.pow(0.965, spFanWeight) * Math.pow(0.97, spReflect);
       const lvSlow = Math.max(0.76, 1 - (tank.level - 1) * 0.0020);
       if (tank.slowTimer > 0) {
         tank.slowTimer = Math.max(0, tank.slowTimer - dt);
@@ -8929,6 +9269,8 @@ export class GameEngine {
 
     // 4C. Gojo's Passive Limitless / Infinity — asymptotically decelerates & freezes incoming enemy bullets right before Gojo!
     this.updateGojoInfinity(dt);
+    // 4D. Reflecter Path — Infinity-lite bullet-slowing Aura & curved crystalline Mirror Wall reflection!
+    this.updateReflecterAurasAndWalls(dt);
 
     // 5. Spatial-Hash Collisions (Authentic Diep.io Penetration vs Body Damage clashing!)
     this.handleCollisions(dt, ownerMap);
@@ -9957,6 +10299,11 @@ export class GameEngine {
           r2(t.gojoPurpleCharge || 0), r2(t.gojoRedCd || 0), r2(t.gojoPurpleCd || 0), r1(t.gojoDomainTimer || 0),
         ]);
       }
+      if (def?.reflectWall || def?.reflectAura) {
+        if (t.wallFlash > 0.02) setEx('wf', r2(t.wallFlash));
+        const spRef = this.getSpecialLevel(t, 'reflectPower');
+        if (spRef > 0) setEx('rl', spRef);
+      }
       if (t.smolUnits && t.smolUnits.length) {
         setEx('su', t.smolUnits.map((u) => [
           r0(u.x), r0(u.y), r1(u.radius), r2(u.angle), u.alive ? 1 : 0,
@@ -10049,7 +10396,8 @@ export class GameEngine {
       if (p.isStasis) setPex('st', 1);
       if (p.decoyShape) setPex('dc', p.decoyShape);
       if (p.mineArmed || p.shrapnelArmed) setPex('ar', 1);
-      if (p.infinityFrozen || p.infinitySlowed) setPex('inf', p.infinityFrozen ? 2 : 1);
+      if (p.infinityFrozen || p.infinitySlowed || p.auraSlowed > 0) setPex('inf', p.infinityFrozen ? 2 : 1);
+      if (p.reflected) setPex('rf', 1);
       if (p.kind === 'scaleBullet') {
         setPex('tm', p.scaleMode === 'grow' ? 'g' : p.scaleMode === 'shrink' ? 's' : 'p');
       } else if (p.kind === 'stallBullet') {
@@ -10133,7 +10481,8 @@ export class GameEngine {
     const spBloatWeight = this.getSpecialLevel(tank, 'bloatReservoir');
     const spRingSpd = this.getSpecialLevel(tank, 'ringStorm');
     const spFanWeight = this.getSpecialLevel(tank, 'fanBarrage');
-    const specialSpdMult = (1 + spThrust * 0.05 + spRingSpd * 0.06) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight) * Math.pow(0.965, spFanWeight);
+    const spReflect = this.getSpecialLevel(tank, 'reflectPower');
+    const specialSpdMult = (1 + spThrust * 0.05 + spRingSpd * 0.06) * Math.pow(0.97, spSniper) * Math.pow(0.975, spSwarmWeight) * Math.pow(0.98, spBloatWeight) * Math.pow(0.965, spFanWeight) * Math.pow(0.97, spReflect);
     const lvSlow = Math.max(0.76, 1 - ((tank.level || 1) - 1) * 0.0020);
     const slowMult = (tank.slowTimer || 0) > 0 ? clamp(tank.slowFactor || 0.55, 0.25, 1) : 1;
     const moveSpd = tank.stats?.moveSpd || 0;
@@ -10313,6 +10662,8 @@ export class GameEngine {
         tk.gojoBandanaOff = false;
         tk.gojoPurpleCharge = 0;
       }
+      tk.wallFlash = ex?.wf || 0;
+      tk.reflectPowerLevel = ex?.rl || 0;
       if (!isMe || tk.smolAnchorVisible === undefined) tk.smolAnchorVisible = !!(flags & 64);
 
       if (ex?.su) {
@@ -10552,6 +10903,7 @@ export class GameEngine {
         const inf = pex?.inf || 0;
         p.infinitySlowed = inf >= 1;
         p.infinityFrozen = inf >= 2;
+        p.reflected = !!pex?.rf;
         p.trickMode = pex?.tm || null;
         p.mergeCount = pex?.mc || 0;
       } else {

@@ -3,8 +3,8 @@
 // 4 Distinct Mindsets: Aggressive, Farmer, Greedy, and Dumb.
 // Realistic human-like imperfections: noobs accidentally strafe/freeze, pros occasionally whiff straight shots!
 
-import { TANKS, getAvailableUpgrades } from './tanks.js?v=46';
-import { getSpecialStatCost } from './config.js?v=46';
+import { TANKS, getAvailableUpgrades } from './tanks.js?v=47';
+import { getSpecialStatCost } from './config.js?v=47';
 
 function assessUnwinnableThreat(tank, other, def, otherDef) {
   if (!other || !other.alive || other === tank || tank.isBoss) return false;
@@ -482,6 +482,39 @@ const PATH_ARCHETYPES = [
       ['trick_t8_helix', 'trick_t8_halo'], ['trick_t9_helix'], ['megaship_trickster_helix'],
     ],
   },
+  {
+    name: 'Reflecter Mirror Bastion',
+    mindsets: ['aggressive', 'farmer', 'greedy'],
+    build: ['maxHp', 'regen', 'bulletDmg', 'bulletPen', 'reload', 'moveSpd', 'bulletSpd', 'knockback'],
+    steps: [
+      ['reflecter'], ['aegis_mirror'], ['twin_mirror', 'fortress_wall'],
+      ['bastion_mirror', 'titan_wall'], ['citadel_mirror', 'great_wall'],
+      ['mirror_sanctum', 'aegis_horizon'], ['reflect_t8_fortress'], ['reflect_t9_citadel'],
+      ['megaship_reflecter_bastion'],
+    ],
+  },
+  {
+    name: 'Reflecter Prism Parry',
+    mindsets: ['aggressive', 'greedy', 'farmer'],
+    build: ['bulletDmg', 'bulletPen', 'bulletSpd', 'reload', 'moveSpd', 'maxHp', 'regen', 'knockback'],
+    steps: [
+      ['reflecter'], ['prism_parry'], ['split_mirror', 'hyper_parry'],
+      ['shatter_prism', 'perfect_parry'], ['fractal_mirror', 'counter_lance'],
+      ['prism_cascade', 'perfect_counter'], ['reflect_t8_parry'], ['reflect_t9_prism'],
+      ['megaship_reflecter_prism'],
+    ],
+  },
+  {
+    name: 'Reflecter Infinity Aura',
+    mindsets: ['aggressive', 'greedy', 'farmer'],
+    build: ['maxHp', 'bulletDmg', 'bulletPen', 'reload', 'moveSpd', 'regen', 'bulletSpd', 'knockback'],
+    steps: [
+      ['reflecter'], ['veil_warden'], ['chrono_veil', 'void_mirror'],
+      ['infinity_veil', 'eclipse_aura'], ['domain_veil', 'astral_mirror'],
+      ['true_veil', 'celestial_ward'], ['reflect_t8_infinity'], ['reflect_t9_infinity'],
+      ['megaship_reflecter_infinity'],
+    ],
+  },
 ];
 
 function pickWeightedSkill() {
@@ -631,7 +664,8 @@ export function updateBotAI(tank, engine, dt) {
           : tank.specialKey === 'moreMinions' ? 0.45
           : (tank.specialKey === 'prismPierce' || tank.specialKey === 'electricRange' || tank.specialKey === 'splitterCount'
             || tank.specialKey === 'scaleMorph' || tank.specialKey === 'stallTempo' || tank.specialKey === 'amalgamFusion'
-            || tank.specialKey === 'helixOrbit' || tank.specialKey === 'rapidFire' || tank.specialKey === 'rocketSalvo') ? 0.38
+            || tank.specialKey === 'helixOrbit' || tank.specialKey === 'rapidFire' || tank.specialKey === 'rocketSalvo'
+            || tank.specialKey === 'reflectPower') ? 0.38
           : 0.28;
         const wantSpecial = tank.specialKey
           && tank.skillPoints >= spCost

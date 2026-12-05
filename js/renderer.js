@@ -2,8 +2,8 @@
 // Crisp 3px darkened vector outlines, animated recoiling barrels, spinning Smasher hulls,
 // glowing plasma beams, chain lightning arcs, gravity vortex wells, boomerangs, and live minimap.
 
-import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=46';
-import { TANKS, ensureMutantTankDef } from './tanks.js?v=46';
+import { THEMES, COLORS, TEAM_COLORS, darkenHex, lightenHex } from './config.js?v=47';
+import { TANKS, ensureMutantTankDef } from './tanks.js?v=47';
 
 function drawRegularPoly(ctx, x, y, r, sides, angle = 0) {
   ctx.beginPath();
@@ -54,6 +54,13 @@ function shadeHex(hex, factor) {
   const g = Math.max(0, Math.min(255, Math.round(((n >> 8) & 255) * factor)));
   const b = Math.max(0, Math.min(255, Math.round((n & 255) * factor)));
   return `rgb(${r},${g},${b})`;
+}
+
+function hexToRgba(hex, alpha = 1) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return `rgba(103, 232, 249, ${alpha})`;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
 const MESH_3D = (() => {
@@ -1720,6 +1727,20 @@ export function drawTankVector(ctx, opts) {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  } else if (def.body === 'megaship_reflecter') {
+    // Reflecter Megaship: 12-point faceted crystal prism crown + mirrored bevel ring
+    const accent = def.reflectWall?.color || '#67e8f9';
+    ctx.save();
+    ctx.fillStyle = strokeColor;
+    drawStarPoly(ctx, 0, 0, radius * 1.26, radius * 0.99, 12, spinAngle * 0.35);
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.70);
+    drawStarPoly(ctx, 0, 0, radius * 1.16, radius * 0.95, 12, -spinAngle * 0.25);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   } else if (def.body === 'megaship_scavenger') {
     // Devourer Megaship: 14-tooth armored crusher-jaw dreadnought crown
     ctx.save();
@@ -1985,6 +2006,28 @@ export function drawTankVector(ctx, opts) {
     ctx.fillStyle = '#e879f9';
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
+  } else if (def.body === 'megaship_reflecter') {
+    // Reflecter Megaship: 12-sided crystalline hull + layered spinning 6-point prism star + mirrored white core
+    const accent = def.reflectWall?.color || '#67e8f9';
+    drawRegularPoly(ctx, 0, 0, radius * 1.06, 12, angle);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    drawRegularPoly(ctx, 0, 0, radius * 0.72, 6, -spinAngle * 0.42);
+    ctx.fillStyle = darkenHex(fillCol, 0.14);
+    ctx.strokeStyle = bodyStroke;
+    ctx.lineWidth = Math.max(1.8, lineWidth * 0.76);
+    ctx.fill();
+    ctx.stroke();
+    drawStarPoly(ctx, 0, 0, radius * 0.46, radius * 0.22, 4, spinAngle * 0.9);
+    ctx.fillStyle = accent;
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.16, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
     ctx.restore();
   } else if (def.body === 'megaship_scavenger') {
     drawRegularPoly(ctx, 0, 0, radius * 1.04, 10, angle);
@@ -2746,11 +2789,36 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     ctx.restore();
   }
 
+  // Reflecter Preview Radiant Aura Ring (behind preview tank!)
+  if (def.reflectAura) {
+    const auraCol = def.reflectAura.color || '#67e8f9';
+    const auraR = Math.min(w, h) * (def.reflectAura.visualOnly ? 0.36 : 0.45);
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    const g = ctx.createRadialGradient(0, 0, r * 0.6, 0, 0, auraR);
+    g.addColorStop(0, hexToRgba(auraCol, 0.24));
+    g.addColorStop(0.65, hexToRgba(auraCol, 0.10));
+    g.addColorStop(1, hexToRgba(auraCol, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = hexToRgba(auraCol, def.reflectAura.visualOnly ? 0.45 : 0.72);
+    ctx.lineWidth = Math.max(1.2, w * 0.018);
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(0, 0, auraR * 0.94, angle * 0.7, angle * 0.7 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  const drawR = def.reflectWall ? r * 0.84 : r;
   drawTankVector(ctx, {
     def,
     x: w * 0.5,
     y: def.shotgun ? h * 0.45 : h * 0.5,
-    radius: r,
+    radius: drawR,
     angle,
     spinAngle: angle * 0.6,
     color: col,
@@ -2758,6 +2826,49 @@ export function renderTankPreview(canvas, tankId, angle = -0.55, colorOverride =
     strokeColor: '#555555',
     lineWidth: Math.max(1.8, w * 0.032),
   });
+
+  // Reflecter Preview Curved Mirror Wall Arc(s) — unmistakable in upgrade cards & Class Tree!
+  if (def.reflectWall && Array.isArray(def.reflectWall.walls)) {
+    const wCfg = def.reflectWall;
+    const mCol = wCfg.color || '#67e8f9';
+    const wallR = Math.min(Math.min(w, h) * 0.41, drawR * 1.92);
+    const halfArc = Math.min(Math.PI, (wCfg.arcDeg || 108) * 0.5 * (Math.PI / 180));
+    const lwBase = Math.max(2.6, w * 0.044);
+    ctx.save();
+    ctx.translate(w * 0.5, h * 0.5);
+    ctx.lineCap = 'round';
+    for (let wi = 0; wi < wCfg.walls.length; wi++) {
+      const a0 = angle + wCfg.walls[wi] - halfArc;
+      const a1 = angle + wCfg.walls[wi] + halfArc;
+      // Outer aura bloom
+      ctx.strokeStyle = hexToRgba(mCol, 0.34);
+      ctx.lineWidth = lwBase * 2.1;
+      ctx.beginPath();
+      ctx.arc(0, 0, wallR, a0, a1);
+      ctx.stroke();
+      // Dark metallic bevel
+      ctx.strokeStyle = darkenHex(mCol, 0.45);
+      ctx.lineWidth = lwBase * 1.35;
+      ctx.beginPath();
+      ctx.arc(0, 0, wallR, a0, a1);
+      ctx.stroke();
+      // Crystalline mirror core
+      ctx.strokeStyle = mCol;
+      ctx.lineWidth = lwBase * 0.82;
+      ctx.beginPath();
+      ctx.arc(0, 0, wallR, a0, a1);
+      ctx.stroke();
+      // Bright specular glint
+      const midA = (a0 + a1) * 0.5;
+      const glintSpan = Math.min(0.32, halfArc * 0.45);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.0, lwBase * 0.34);
+      ctx.beginPath();
+      ctx.arc(0, 0, wallR, midA - glintSpan, midA + glintSpan);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   // Compact mini Shotgun charge circle tucked neatly underneath the preview tank!
   if (def.shotgun) {
@@ -4939,13 +5050,13 @@ export class ArenaRenderer {
         ctx.stroke();
       }
 
-      // Limitless / Infinity cyan spatial freeze refraction ring on slowed or halted enemy projectiles!
-      if (p.infinityFrozen || p.infinitySlowed) {
+      // Limitless / Infinity & Reflecter Aura cyan spatial slow refraction ring on slowed or halted enemy projectiles!
+      if (p.infinityFrozen || p.infinitySlowed || (p.auraSlowed || 0) > 0) {
         ctx.save();
-        ctx.strokeStyle = p.infinityFrozen ? '#e0f2fe' : 'rgba(125, 211, 252, 0.72)';
-        ctx.lineWidth = p.infinityFrozen ? 2.6 : 1.7;
+        ctx.strokeStyle = p.infinityFrozen ? '#e0f2fe' : 'rgba(125, 211, 252, 0.78)';
+        ctx.lineWidth = p.infinityFrozen ? 2.6 : 1.9;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius + (p.infinityFrozen ? 4.2 : 2.5), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.radius + (p.infinityFrozen ? 4.2 : 2.8), 0, Math.PI * 2);
         ctx.stroke();
         if (p.infinityFrozen) {
           ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
@@ -4956,6 +5067,21 @@ export class ArenaRenderer {
           ctx.stroke();
           ctx.setLineDash([]);
         }
+        ctx.restore();
+      }
+      // Reflected Bullet prismatic mirror-glint halo!
+      if (p.reflected) {
+        ctx.save();
+        const rCol = p.accent || '#67e8f9';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + 2.4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = hexToRgba(rCol, 0.72);
+        ctx.lineWidth = 1.4;
+        drawStarPoly(ctx, p.x, p.y, p.radius + 5.2, p.radius + 1.8, 4, nowSec * 5.2 + p.id);
+        ctx.stroke();
         ctx.restore();
       }
       ctx.restore();
@@ -4983,9 +5109,9 @@ export class ArenaRenderer {
     // 8. Tanks & Orbiting Defense Shields
     for (const tank of engine.tanks) {
       if (!tank.alive) continue;
-      if (tank.x < minX - 100 || tank.x > maxX + 100 || tank.y < minY - 100 || tank.y > maxY + 100) continue;
-
       const def = ensureMutantTankDef(tank.classId) || TANKS[tank.classId] || TANKS.tank;
+      const cullPad = (def.reflectAura && !def.reflectAura.visualOnly) ? 680 : 120;
+      if (tank.x < minX - cullPad || tank.x > maxX + cullPad || tank.y < minY - cullPad || tank.y > maxY + cullPad) continue;
       if (tank.radBurnTimer > 0 && tank.alive) {
         const rp = 0.5 + 0.5 * Math.sin(nowSec * 14 + tank.id);
         ctx.save();
@@ -5295,6 +5421,101 @@ export class ArenaRenderer {
             ctx.restore();
           }
 
+          // Reflecter Path — Unmistakable Radiant Protagonist Aura + Infinity-Lite Bullet-Slowing Field!
+          const spRef = tank.specialKey === 'reflectPower'
+            ? (tank.specialLevel || 0)
+            : (tank.reflectPowerLevel || 0);
+          if (def.reflectAura) {
+            const auraCfg = def.reflectAura;
+            const auraCol = auraCfg.color || '#67e8f9';
+            const auraAcc = auraCfg.accent || '#e0f2fe';
+            const auraTier = Math.max(1, auraCfg.tier || 1);
+            const pulse = 0.5 + 0.5 * Math.sin(nowSec * 3.8 + tank.id * 1.7);
+            const flashBoost = Math.max(0, Math.min(1, tank.wallFlash || 0));
+
+            ctx.save();
+            ctx.globalAlpha = visAlpha;
+
+            // 1. Infinity-lite Slowing Aura Zone (when unlocked on Tier 3+ Veil / Tier 4+ evolutions!)
+            if (!auraCfg.visualOnly) {
+              const auraR = (auraCfg.radius + spRef * 32) * Math.max(0.90, Math.min(1.50, tank.radius / 25));
+              const fieldGrad = ctx.createRadialGradient(tank.x, tank.y, visualRadius * 0.9, tank.x, tank.y, auraR);
+              fieldGrad.addColorStop(0, hexToRgba(auraCol, 0.16 + pulse * 0.05 + flashBoost * 0.08));
+              fieldGrad.addColorStop(0.55, hexToRgba(auraCol, 0.075 + pulse * 0.03));
+              fieldGrad.addColorStop(0.88, hexToRgba(auraAcc, 0.045));
+              fieldGrad.addColorStop(1, hexToRgba(auraCol, 0));
+              ctx.fillStyle = fieldGrad;
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, auraR, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Outer rotating crystalline boundary ring
+              ctx.strokeStyle = hexToRgba(auraCol, 0.34 + pulse * 0.16 + flashBoost * 0.22);
+              ctx.lineWidth = 2.2 + Math.min(1.4, auraTier * 0.14);
+              ctx.setLineDash([16, 11]);
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, auraR, nowSec * 0.42, nowSec * 0.42 + Math.PI * 2);
+              ctx.stroke();
+
+              // Counter-rotating mid-field spatial refraction ring
+              ctx.strokeStyle = hexToRgba(auraAcc, 0.22 + pulse * 0.10);
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([8, 14]);
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, auraR * 0.68, -nowSec * 0.65, -nowSec * 0.65 + Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Sweeping luminous energy-ribbon arcs along the Aura perimeter
+              const ribbonCount = Math.min(5, 2 + Math.floor(auraTier / 2));
+              ctx.lineCap = 'round';
+              ctx.strokeStyle = hexToRgba(auraAcc, 0.48 + pulse * 0.20);
+              ctx.lineWidth = 2.6;
+              for (let ri = 0; ri < ribbonCount; ri++) {
+                const rStart = nowSec * (0.75 + (ri % 2) * 0.22) + (ri / ribbonCount) * Math.PI * 2;
+                ctx.beginPath();
+                ctx.arc(tank.x, tank.y, auraR - 3, rStart, rStart + 0.46);
+                ctx.stroke();
+              }
+            }
+
+            // 2. Signature Protagonist Aura Halo & Orbiting Diamond Sparks (on EVERY Reflecter from Lv 20 → Lv 200!)
+            const haloR = visualRadius * (1.68 + Math.min(0.55, auraTier * 0.055) + pulse * 0.10);
+            const haloGrad = ctx.createRadialGradient(tank.x, tank.y, visualRadius * 0.72, tank.x, tank.y, haloR);
+            haloGrad.addColorStop(0, hexToRgba(auraCol, 0.34 + pulse * 0.12 + flashBoost * 0.18));
+            haloGrad.addColorStop(0.58, hexToRgba(auraCol, 0.14 + pulse * 0.06));
+            haloGrad.addColorStop(1, hexToRgba(auraCol, 0));
+            ctx.fillStyle = haloGrad;
+            ctx.beginPath();
+            ctx.arc(tank.x, tank.y, haloR, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Crisp counter-rotating inner aura ring hugging the hull
+            ctx.strokeStyle = hexToRgba(auraAcc, 0.42 + pulse * 0.24 + flashBoost * 0.24);
+            ctx.lineWidth = 1.9 + Math.min(1.2, auraTier * 0.12);
+            ctx.setLineDash([7, 6]);
+            ctx.beginPath();
+            ctx.arc(tank.x, tank.y, visualRadius * (1.28 + pulse * 0.05), -nowSec * 1.45, -nowSec * 1.45 + Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Orbiting radiant Aura diamond sparks & rising energy motes
+            const sparkCount = Math.min(10, 3 + auraTier);
+            for (let si = 0; si < sparkCount; si++) {
+              const frac = si / sparkCount;
+              const orbAng = nowSec * (1.15 + (si % 3) * 0.28) * (si % 2 === 0 ? 1 : -1) + frac * Math.PI * 2 + tank.id;
+              const wave = 0.5 + 0.5 * Math.sin(nowSec * 3.4 + si * 2.1);
+              const orbR = visualRadius * (1.22 + wave * (0.48 + auraTier * 0.045));
+              const sx = tank.x + Math.cos(orbAng) * orbR;
+              const sy = tank.y + Math.sin(orbAng) * orbR;
+              const sz = 2.6 + Math.min(2.6, auraTier * 0.26) * (0.65 + wave * 0.5);
+              ctx.fillStyle = si % 2 === 0 ? auraAcc : auraCol;
+              drawStarPoly(ctx, sx, sy, sz * 1.35, sz * 0.45, 4, orbAng);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+
           const cosm = isMe ? this.cosmetics : null;
           const effBarrelColor = tank.barrelColor || (cosm && cosm.barrelFill) || theme.barrel;
           drawTankVector(ctx, {
@@ -5315,6 +5536,74 @@ export class ArenaRenderer {
             hitFlash: tank.hitFlash,
             lineWidth: visualRadius > 42 ? 4 : 3,
           });
+
+          // Reflecter Path — Curved Crystalline Mirror Wall Arc(s) with sliding specular glare & impact flash!
+          if (def.reflectWall && Array.isArray(def.reflectWall.walls) && def.reflectWall.walls.length) {
+            const wCfg = def.reflectWall;
+            const mCol = wCfg.color || '#67e8f9';
+            const wallR = tank.radius * (wCfg.distMult || 2.15) + 8;
+            const halfArc = Math.min(Math.PI, ((wCfg.arcDeg || 108) + spRef * 10) * 0.5 * (Math.PI / 180));
+            const flash = Math.max(0, Math.min(1, tank.wallFlash || 0));
+            const coreCol = flash > 0.08 ? lightenHex(mCol, 0.35 + flash * 0.55) : mCol;
+
+            ctx.save();
+            ctx.globalAlpha = visAlpha;
+            ctx.lineCap = 'round';
+            for (let wi = 0; wi < wCfg.walls.length; wi++) {
+              const centerA = tank.angle + wCfg.walls[wi];
+              const a0 = centerA - halfArc;
+              const a1 = centerA + halfArc;
+
+              // 1. Soft prismatic outer glow (flares dramatically on parry impact!)
+              ctx.strokeStyle = hexToRgba(flash > 0.3 ? '#ffffff' : mCol, 0.24 + flash * 0.42);
+              ctx.lineWidth = 17 + flash * 9;
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, wallR, a0, a1);
+              ctx.stroke();
+
+              // 2. Dark crystal bevel rim (Diep-crisp outline)
+              ctx.strokeStyle = darkenHex(mCol, 0.46);
+              ctx.lineWidth = 10.6;
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, wallR, a0, a1);
+              ctx.stroke();
+
+              // 3. Reflective crystal glass body
+              ctx.strokeStyle = coreCol;
+              ctx.lineWidth = 6.2;
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, wallR, a0, a1);
+              ctx.stroke();
+
+              // 4. Animated sliding white mirror-sheen glint sweeping back & forth along the curved glass!
+              const sweep = Math.sin(nowSec * 2.6 + wi * 1.9 + tank.id) * 0.55;
+              const gMid = centerA + sweep * halfArc;
+              const gSpan = Math.max(0.10, Math.min(0.42, halfArc * 0.36));
+              ctx.strokeStyle = `rgba(255, 255, 255, ${(0.70 + flash * 0.30).toFixed(2)})`;
+              ctx.lineWidth = 2.8 + flash * 1.4;
+              ctx.beginPath();
+              ctx.arc(tank.x, tank.y, wallR, Math.max(a0, gMid - gSpan), Math.min(a1, gMid + gSpan));
+              ctx.stroke();
+
+              // 5. Crisp diamond crystal end-caps on open mirror arcs
+              if (halfArc < Math.PI * 0.96) {
+                const capSize = 6.2 + flash * 2.2;
+                const endAngles = [a0, a1];
+                for (let ei = 0; ei < 2; ei++) {
+                  const ea = endAngles[ei];
+                  const ex = tank.x + Math.cos(ea) * wallR;
+                  const ey = tank.y + Math.sin(ea) * wallR;
+                  ctx.fillStyle = '#ffffff';
+                  ctx.strokeStyle = darkenHex(mCol, 0.46);
+                  ctx.lineWidth = 1.8;
+                  drawRegularPoly(ctx, ex, ey, capSize, 4, ea);
+                  ctx.fill();
+                  ctx.stroke();
+                }
+              }
+            }
+            ctx.restore();
+          }
 
           // Unlockable Diep-Clean Player Cosmetics (crisp muzzle cuff + subtle hull rim / crest)
           if (cosm && visAlpha >= 0.12) {

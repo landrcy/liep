@@ -243,6 +243,12 @@ export const SPECIAL_STAT_DEFS = {
     desc: 'Adds +5 Halo orbiting bullet cap/pip, +12% Right-Click fling burst, +10% bullet penetration & +12% helix weave/spiral sweep power per pip.',
     debuff: '−3% reload speed per pip',
   },
+  reflectPower: {
+    key: 'reflectPower', label: 'Mirror Aura', color: '#67e8f9',
+    maxLevel: 5,
+    desc: 'Boosts reflected bullet dmg/HP (+12%/pip), widens Mirror Walls (+10°/pip), expands Infinity-lite slowing Aura (+32 px/pip) & deepens bullet-time slow!',
+    debuff: '−3% movement speed per pip',
+  },
   bulletSize: {
     key: 'bulletSize', label: 'Mega Caliber', color: '#f43f5e',
     maxLevel: 5,

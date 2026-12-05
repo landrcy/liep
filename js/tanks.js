@@ -2,10 +2,11 @@
 // Full classic Diep.io Tiers 1–4 (Lv 1 / 15 / 30 / 45) + 2 brand-new Liep.io Tier 2–4 branches
 // (Artificer & Javelin) + 28 Tier 5 Apex Evolutions (Lv 60) + Bosses & Admin OP Tanks!
 
-import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=46';
-import { applyBranchExpansions } from './tanks_expansions.js?v=46';
-import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=46';
-import { applyTricksterPath } from './tanks_trickster.js?v=46';
+import { buildAdminPathTanks, ADMIN_STAGE_LEVELS } from './admin_path.js?v=47';
+import { applyBranchExpansions } from './tanks_expansions.js?v=47';
+import { applyHighTierExpansions, applyCanonicalBarrelShapes } from './tanks_high_tiers.js?v=47';
+import { applyTricksterPath } from './tanks_trickster.js?v=47';
+import { applyReflecterPath } from './tanks_reflecter.js?v=47';
 export { ADMIN_STAGE_LEVELS };
 
 const DEG = Math.PI / 180;
@@ -95,7 +96,7 @@ export const TANKS = {
     desc: 'Classic balanced starter tank.',
     barrels: [b()],
     upgrades: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier'],
-    ignoreUpgrades: { 20: ['scavenger', 'brawler', 'trickster'], 25: ['smol'] },
+    ignoreUpgrades: { 20: ['scavenger', 'brawler', 'trickster', 'reflecter'], 25: ['smol'] },
   },
 
   // ==================== TIER 2 (LEVEL 15) ====================
@@ -7299,6 +7300,7 @@ applyBranchExpansions(TANKS, { b, ringBarrels, autoTurret });
 // and canonical mechanical barrel silhouettes so every distinct weapon has an unmistakable cannon!
 applyHighTierExpansions(TANKS, { b, ringBarrels, autoTurret });
 applyTricksterPath(TANKS, { b, ringBarrels, autoTurret });
+applyReflecterPath(TANKS, { b, ringBarrels, autoTurret });
 applyCanonicalBarrelShapes(TANKS);
 
 // Backfill `id`, `parents`, `cap12`, `baseChainRange`, `specialStat`, and verify every upgrade target exists!
@@ -7439,11 +7441,12 @@ export function getAvailableUpgrades(tankId, level, ignoredTier = 0) {
 
 export const ALL_TANK_LIST = Object.values(TANKS);
 export const BOT_UPGRADE_CLASSES = {
-  2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier', 'trickster', 'scavenger', 'brawler', 'smol'],
-  3: ['triple_shot', 'quad_tank', 'shotgun', 'twin_launcher', 'assassin', 'overseer', 'javelin', 'destroyer', 'bloated', 'launcher', 'tri_angle', 'hexa_tank', 'jet_guard', 'smasher', 'charger', 'vanguard', 'rocket_ram', 'aegis_ram', 'arc_coil', 'prism', 'graviton', 'dynamo', 'propulsor', 'grand_stratagier', 'electric_gate', 'snare_layer', 'sapper', 'tactician', 'scaler', 'stallshot', 'amalgam', 'helix', 'gulper', 'recycler', 'siphon', 'combustor', 'harvester', 'smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm'],
+  2: ['twin', 'sniper', 'machine_gun', 'flank_guard', 'artificer', 'stratagier', 'trickster', 'reflecter', 'scavenger', 'brawler', 'smol'],
+  3: ['triple_shot', 'quad_tank', 'shotgun', 'twin_launcher', 'assassin', 'overseer', 'javelin', 'destroyer', 'bloated', 'launcher', 'tri_angle', 'hexa_tank', 'jet_guard', 'smasher', 'charger', 'vanguard', 'rocket_ram', 'aegis_ram', 'arc_coil', 'prism', 'graviton', 'dynamo', 'propulsor', 'grand_stratagier', 'electric_gate', 'snare_layer', 'sapper', 'tactician', 'scaler', 'stallshot', 'amalgam', 'helix', 'aegis_mirror', 'prism_parry', 'veil_warden', 'gulper', 'recycler', 'siphon', 'combustor', 'harvester', 'smol_twin', 'smol_sniper', 'smol_machine_gun', 'smol_flank_guard', 'smol_smasher', 'smol_swarm'],
   4: [
     'triplet', 'penta_shot', 'octo_tank', 'ricochet_buck', 'slug_breacher', 'scatter_trap', 'vortex_blast', 'twin_glider', 'twin_auto_shell', 'ranger', 'overlord', 'necromancer', 'annihilator', 'skimmer', 'rocketeer', 'glider', 'sidewinder', 'auto_sheller', 'trap_launcher', 'geyser', 'burst_pod', 'swollen', 'rupture', 'booster', 'fighter', 'auto_triangle', 'auto_quad', 'hexa_auto', 'glider_angle', 'skimmer_flank', 'cruiser_flank', 'spike', 'colossus', 'battering_ram', 'berserker', 'mace_knight', 'jet_rammer', 'auto_spike', 'bulwark', 'paladin', 'tesla', 'helios', 'singularity', 'arc_skimmer', 'beam_glider', 'dynamo_twin', 'ion_carrier', 'railgun', 'boomerang', 'mortar', 'ricochet', 'caltrop', 'volt_cage', 'tether_snare', 'tripwire', 'decoy_mine', 'wall_builder', 'scout_tactician', 'pelican', 'devourer', 'scrap_cannon', 'salvo_hopper', 'vortex_maw', 'swarm_feeder', 'jet_combustor', 'hive_harvester',
     'grower', 'shrinker', 'pulsar_shot', 'snap_lock', 'volley_hold', 'skip_blink', 'converger', 'glutton_shot', 'bola_twin', 'double_helix', 'halo_ring', 'spiro_arm',
+    'twin_mirror', 'fortress_wall', 'split_mirror', 'hyper_parry', 'chrono_veil', 'void_mirror',
     'smol_triple_shot', 'smol_quad_tank', 'smol_twin_flank', 'smol_assassin', 'smol_hunter', 'smol_trapper', 'smol_spark', 'smol_destroyer', 'smol_gunner', 'smol_sprayer', 'smol_rocketeer', 'smol_tri_angle', 'smol_spike', 'smol_landmine', 'smol_vanguard', 'smol_twin_swarm', 'smol_piranha_swarm', 'smol_micro_swarm',
   ],
   5: [
@@ -7453,6 +7456,7 @@ export const BOT_UPGRADE_CLASSES = {
     'tempest', 'hyperion', 'prism_weaver', 'event_horizon', 'gravity_pulsar', 'thunderhead', 'dynamo_quad', 'aero_pulse', 'gauss', 'railcannon', 'chakram', 'cyclone',
     'cluster', 'barrage', 'prism_maze', 'faraday_grid', 'ambush_architect', 'citadel_builder', 'viper_tactician', 'gorger', 'furnace', 'singularity_maw', 'skim_furnace', 'wing_furnace', 'auto_fabricator',
     'snowball_cannon', 'needle_press', 'heartbeat', 'ambush_lock', 'firing_squad', 'phase_hopper', 'tri_converger', 'feast_cannon', 'chain_whip', 'dna_cannon', 'saturn_halo', 'galaxy_arm',
+    'bastion_mirror', 'titan_wall', 'shatter_prism', 'perfect_parry', 'infinity_veil', 'eclipse_aura',
     'smol_triplet', 'smol_octo', 'smol_triple_twin', 'smol_ranger', 'smol_rail', 'smol_fortress', 'smol_storm',
     'smol_annihilator', 'smol_streamliner', 'smol_skimmer', 'smol_fighter', 'smol_sawblade', 'smol_phantom', 'smol_viper_swarm', 'smol_saw_swarm', 'smol_nano_swarm',
   ],
@@ -7462,6 +7466,7 @@ export const BOT_UPGRADE_CLASSES = {
     'phantom_saw', 'storm_archon', 'aurora_spire', 'void_nexus', 'kinetic_nexus', 'solar_wing', 'ascendmancer', 'trimancer', 'ion_lance', 'maelstrom',
     'cataclysm', 'labyrinthine', 'gridlock', 'bastion_painter', 'wing_tactician', 'world_eater', 'abyssal_siphon', 'turbo_furnace', 'auto_foundry',
     'avalanche_gun', 'hyper_needle', 'super_pulsar', 'deadlock_snap', 'grand_volley', 'quantum_skip', 'forge_matrix', 'abyss_orb', 'cyclone_bola', 'braid_storm', 'orbital_halo', 'nebula_spiro',
+    'citadel_mirror', 'great_wall', 'fractal_mirror', 'counter_lance', 'domain_veil', 'astral_mirror',
     'smol_barrage', 'smol_tempest', 'smol_cataclysm', 'smol_glider', 'smol_sentinel', 'smol_hyperion', 'smol_dreadnought', 'smol_legion',
   ],
   7: [
@@ -7472,6 +7477,7 @@ export const BOT_UPGRADE_CLASSES = {
     'zeus', 'arc_monarch', 'chroma_core', 'solaris', 'hyper_prism', 'black_hole', 'singularity_prime', 'omni_dynamo', 'star_propulsor',
     'bastion_prime', 'citadel', 'aegis_monolith', 'auto_12', 'orbital_nexus', 'grandmaster', 'volt_architect', 'master_tactician', 'grand_wallsmith', 'ouroboros', 'void_gulper', 'prime_harvester', 'star_furnace',
     'colossus_grower', 'singularity_needle', 'cosmic_pulsar', 'chrono_snipe', 'armada_volley', 'blink_storm', 'super_amalgam', 'world_devour_shot', 'reaper_bola', 'serpent_helix', 'celestial_halo', 'quasar_spiro',
+    'mirror_sanctum', 'aegis_horizon', 'prism_cascade', 'perfect_counter', 'true_veil', 'celestial_ward',
     'smol_omni_squad', 'smol_rail_storm', 'smol_nova_squad', 'smol_valkyrie_wing', 'smol_saw_titan', 'smol_ultra_swarm', 'smol_rocket_armada', 'smol_swarm_pods',
   ],
   8: [
@@ -7482,6 +7488,7 @@ export const BOT_UPGRADE_CLASSES = {
     'art_t8_thunder', 'art_t8_solar', 'art_t8_void', 'art_t8_dynamo', 'art_t8_propulsor', 'art_t8_obelisk', 'art_t8_gravity_saw',
     'strat_t8_labyrinth', 'strat_t8_prism_gate', 'strat_t8_ambush', 'strat_t8_sapper', 'strat_t8_tactician', 'strat_t8_caltrop_king', 'strat_t8_stasis_nexus',
     'trick_t8_grower', 'trick_t8_shrinker', 'trick_t8_stall', 'trick_t8_blink', 'trick_t8_amalgam', 'trick_t8_bola', 'trick_t8_helix', 'trick_t8_halo',
+    'reflect_t8_fortress', 'reflect_t8_parry', 'reflect_t8_infinity',
     'scav_t8_furnace', 'scav_t8_vortex', 'scav_t8_leviathan', 'scav_t8_combustor', 'scav_t8_harvester', 'scav_t8_plasma_maw', 'scav_t8_scrap_carrier',
     'melee_t8_flail', 'melee_t8_reaper', 'melee_t8_ram', 'melee_t8_meteor', 'melee_t8_aegis', 'melee_t8_vortex_ram', 'melee_t8_eclipse_saw',
     'smol_t8_gunfleet', 'smol_t8_arcfleet', 'smol_t8_ironwing', 'smol_t8_hivecloud', 'smol_t8_prismfleet', 'smol_t8_siegefleet',
@@ -7494,6 +7501,7 @@ export const BOT_UPGRADE_CLASSES = {
     'art_t9_plasma_storm', 'art_t9_cosmic_well', 'art_t9_radiant', 'art_t9_prism_monolith', 'art_t9_maelstrom_well',
     'strat_t9_matrix', 'strat_t9_trapsmith', 'strat_t9_citadel', 'strat_t9_bramble_keep', 'strat_t9_prism_labyrinth',
     'trick_t9_scaler', 'trick_t9_chrono', 'trick_t9_amalgam', 'trick_t9_helix',
+    'reflect_t9_citadel', 'reflect_t9_prism', 'reflect_t9_infinity',
     'scav_t9_behemoth', 'scav_t9_singularity', 'scav_t9_foundry', 'scav_t9_abyss_maw', 'scav_t9_fleet_recycler',
     'melee_t9_dreadnought', 'melee_t9_wraith', 'melee_t9_colossus', 'melee_t9_gravity_titan', 'melee_t9_phantom_reaper',
     'smol_t9_vanguard', 'smol_t9_armada', 'smol_t9_starwing', 'smol_t9_siegewing',
@@ -7506,6 +7514,7 @@ export const BOT_UPGRADE_CLASSES = {
     'megaship_artificer', 'megaship_artificer_void', 'megaship_artificer_tesla', 'megaship_artificer_prism', 'megaship_artificer_gravity',
     'megaship_stratagier', 'megaship_stratagier_web', 'megaship_stratagier_splitter', 'megaship_stratagier_minefield',
     'megaship_trickster_scaler', 'megaship_trickster_stall', 'megaship_trickster_amalgam', 'megaship_trickster_helix',
+    'megaship_reflecter_bastion', 'megaship_reflecter_prism', 'megaship_reflecter_infinity',
     'megaship_scavenger', 'megaship_scavenger_reactor', 'megaship_scavenger_maw', 'megaship_scavenger_carrier',
     'megaship_melee', 'megaship_melee_eclipse', 'megaship_melee_spike', 'megaship_melee_aegis',
     'smol_final_boss', 'smol_final_eclipse', 'smol_final_gunfleet', 'smol_final_ironwing',

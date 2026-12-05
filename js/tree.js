@@ -3,11 +3,11 @@
 // + Secret Admin-Panel-Only 20-Stage Branching Tree, curved SVG branch connectors,
 // Linear Upward Tree & 360° Radial Wheel modes, O(lineage) hover tracing, and progressive batched sprite hydration.
 
-import { SPECIAL_STAT_DEFS } from './config.js?v=46';
-import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=46';
-import { getTankPreviewDataURL } from './renderer.js?v=46';
-import { tooltip } from './tooltip.js?v=46';
-import { progression } from './progression.js?v=46';
+import { SPECIAL_STAT_DEFS } from './config.js?v=47';
+import { TANKS, ALL_TANK_LIST, TIER_LEVELS, ADMIN_STAGE_LEVELS } from './tanks.js?v=47';
+import { getTankPreviewDataURL } from './renderer.js?v=47';
+import { tooltip } from './tooltip.js?v=47';
+import { progression } from './progression.js?v=47';
 
 export const BRANCH_TABS = [
   { id: 'all',          label: 'Full Tree',             color: '#ffffff' },
@@ -18,6 +18,7 @@ export const BRANCH_TABS = [
   { id: 'artificer',    label: 'Artificer',             color: '#7b9dff' },
   { id: 'stratagier',   label: 'Stratagier',            color: '#38f2c2' },
   { id: 'trickster',    label: 'Trickster',             color: '#e879f9' },
+  { id: 'reflecter',    label: 'Reflecter',             color: '#67e8f9' },
   { id: 'scavenger',    label: 'Scavenger',             color: '#34d399' },
   { id: 'smol',         label: 'Smol',                  color: '#38bdf8' },
   { id: 'brawler',      label: 'Melee',                 color: '#ffab6b' },
@@ -33,6 +34,7 @@ const BRANCH_COLORS = {
   artificer: '#7b9dff',
   stratagier: '#38f2c2',
   trickster: '#e879f9',
+  reflecter: '#67e8f9',
   scavenger: '#34d399',
   smol: '#38bdf8',
   brawler: '#ffab6b',
@@ -53,6 +55,7 @@ const BRANCH_LABELS = {
   artificer: 'ARTIFICER & DYNAMO',
   stratagier: 'STRATAGIER & SAPPER',
   trickster: 'TRICKSTER (LV 20) — SCALER, STALL, AMALGAM & HELIX',
+  reflecter: 'REFLECTER (LV 20) — MIRROR WALLS & INFINITY AURA',
   scavenger: 'SCAVENGER & HARVESTER',
   smol: 'SMOL SQUAD (LV 25 SKIP)',
   brawler: 'MELEE & SMASHER (LV 20)',
@@ -584,6 +587,7 @@ export class ClassTreeView {
       artificer: 'artificer', arc_coil: 'artificer', prism: 'artificer', graviton: 'artificer', dynamo: 'artificer', propulsor: 'artificer',
       stratagier: 'stratagier', grand_stratagier: 'stratagier', electric_gate: 'stratagier', snare_layer: 'stratagier', sapper: 'stratagier', tactician: 'stratagier',
       trickster: 'trickster', scaler: 'trickster', stallshot: 'trickster', amalgam: 'trickster', helix: 'trickster',
+      reflecter: 'reflecter', aegis_mirror: 'reflecter', prism_parry: 'reflecter', veil_warden: 'reflecter',
       scavenger: 'scavenger', gulper: 'scavenger', recycler: 'scavenger', siphon: 'scavenger', combustor: 'scavenger', harvester: 'scavenger',
       brawler: 'brawler', smasher: 'brawler', charger: 'brawler', vanguard: 'brawler', rocket_ram: 'brawler', aegis_ram: 'brawler',
       smol: 'smol',
@@ -594,6 +598,7 @@ export class ClassTreeView {
       megaship_artificer: 'artificer', megaship_artificer_void: 'artificer', megaship_artificer_tesla: 'artificer', megaship_artificer_prism: 'artificer', megaship_artificer_gravity: 'artificer',
       megaship_stratagier: 'stratagier', megaship_stratagier_web: 'stratagier', megaship_stratagier_splitter: 'stratagier', megaship_stratagier_minefield: 'stratagier',
       megaship_trickster_scaler: 'trickster', megaship_trickster_stall: 'trickster', megaship_trickster_amalgam: 'trickster', megaship_trickster_helix: 'trickster',
+      megaship_reflecter_bastion: 'reflecter', megaship_reflecter_prism: 'reflecter', megaship_reflecter_infinity: 'reflecter',
       megaship_scavenger: 'scavenger', megaship_scavenger_reactor: 'scavenger', megaship_scavenger_maw: 'scavenger', megaship_scavenger_carrier: 'scavenger',
       megaship_melee: 'brawler', megaship_melee_eclipse: 'brawler', megaship_melee_spike: 'brawler', megaship_melee_aegis: 'brawler',
       smol_final_boss: 'smol', smol_final_eclipse: 'smol', smol_final_gunfleet: 'smol', smol_final_ironwing: 'smol',
@@ -610,6 +615,7 @@ export class ClassTreeView {
       else if (id.startsWith('art_t')) home.set(id, 'artificer');
       else if (id.startsWith('strat_t')) home.set(id, 'stratagier');
       else if (id.startsWith('trick_t')) home.set(id, 'trickster');
+      else if (id.startsWith('reflect_t')) home.set(id, 'reflecter');
       else if (id.startsWith('scav_t')) home.set(id, 'scavenger');
       else if (id.startsWith('melee_t')) home.set(id, 'brawler');
       else if (id.startsWith('smol_')) home.set(id, 'smol');
